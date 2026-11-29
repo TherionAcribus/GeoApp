@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { flushSync } from 'react-dom';
-import { ApplicationShell, ConfirmDialog, Dialog, Message, StatefulWidget } from '@theia/core/lib/browser';
+import { ApplicationShell, ConfirmDialog, Dialog, Message, StatefulWidget, Widget } from '@theia/core/lib/browser';
+import { MessageLoop } from '@lumino/messaging';
 import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
 import { CommandService, MessageService } from '@theia/core/lib/common';
 import { PreferenceScope, PreferenceService } from '@theia/core/lib/common/preferences';
@@ -649,7 +650,7 @@ export class EarthCoachWorkspaceWidget extends ReactWidget implements StatefulWi
         if (geocacheId !== undefined) {
             writeStoredReplyDrafts(geocacheId, this.replyDrafts);
         }
-        this.update();
+        this.renderNow();
     }
 
     setContext(context: EarthCoachContext, options: EarthCoachWorkspaceOpenOptions = {}): void {
@@ -812,7 +813,19 @@ export class EarthCoachWorkspaceWidget extends ReactWidget implements StatefulWi
         // d'avant le conflit ne reflète plus son intention, on l'oublie.
         this.conflictBackup = undefined;
         this.scheduleSave();
-        this.update();
+        this.renderNow();
+    }
+
+    /**
+     * Rend le widget immédiatement plutôt qu'au prochain tour de boucle :
+     * en fin d'événement `input`, React réécrit `value` des champs
+     * contrôlés avec les props du fiber (restoreControlledState) — si le
+     * render n'a pas encore eu lieu, il écrit la valeur périmée et le
+     * curseur saute en fin de champ. Le render synchrone met les props à
+     * jour avant cette réécriture.
+     */
+    protected renderNow(): void {
+        MessageLoop.sendMessage(this, Widget.Msg.UpdateRequest);
     }
 
     protected scheduleSave(): void {
@@ -1335,7 +1348,7 @@ export class EarthCoachWorkspaceWidget extends ReactWidget implements StatefulWi
         } : result);
         this.pendingEdits.set(resultId, mergeProposalEdits(this.pendingEdits.get(resultId), new Map([[proposalIndex, patch]])));
         this.scheduleResultSave(resultId);
-        this.update();
+        this.renderNow();
     }
 
     protected scheduleResultSave(resultId: number): void {
@@ -1952,7 +1965,7 @@ export class EarthCoachWorkspaceWidget extends ReactWidget implements StatefulWi
             this.finalSaveTimers.delete(resultId);
             void this.writeFinalDraft(resultId);
         }, delay));
-        this.update();
+        this.renderNow();
     }
 
     protected dropFinalDraft(resultId: number): void {
@@ -2746,11 +2759,10 @@ export class EarthCoachWorkspaceWidget extends ReactWidget implements StatefulWi
      * calculé avant une frappe peut se commettre après que le navigateur a
      * mis à jour le champ, et React réécrit alors `value` — le curseur
      * saute en fin de texte. `flushSync` rend chaque commit atomique
-     * vis-à-vis des frappes (render() relit toujours l'état courant), et la
-     * sélection est restaurée si `value` a malgré tout été réécrite.
+     * vis-à-vis des frappes (render() relit toujours l'état courant), donc
+     * aucun rendu périmé ne peut écraser la saisie en cours.
      */
     protected override onUpdateRequest(msg: Message): void {
-        const caret = this.captureTextCaret();
         let rendered = false;
         try {
             flushSync(() => {
@@ -2762,33 +2774,6 @@ export class EarthCoachWorkspaceWidget extends ReactWidget implements StatefulWi
             // rendu différé habituel si le render n'a pas été enregistré.
             if (!rendered) {
                 super.onUpdateRequest(msg);
-            }
-        }
-        this.restoreTextCaret(caret);
-    }
-
-    protected captureTextCaret(): { element: HTMLTextAreaElement | HTMLInputElement; start: number; end: number; direction: 'forward' | 'backward' | 'none' } | undefined {
-        const active = document.activeElement;
-        if (!(active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) || !this.node.contains(active)) {
-            return undefined;
-        }
-        if (active.selectionStart === null || active.selectionEnd === null) {
-            return undefined;
-        }
-        return { element: active, start: active.selectionStart, end: active.selectionEnd, direction: active.selectionDirection };
-    }
-
-    protected restoreTextCaret(caret: { element: HTMLTextAreaElement | HTMLInputElement; start: number; end: number; direction: 'forward' | 'backward' | 'none' } | undefined): void {
-        if (!caret) {
-            return;
-        }
-        const { element, start, end, direction } = caret;
-        if (document.activeElement === element && element.isConnected
-            && (element.selectionStart !== start || element.selectionEnd !== end)) {
-            try {
-                element.setSelectionRange(start, end, direction);
-            } catch {
-                // Certains types d'input ne supportent pas setSelectionRange.
             }
         }
     }
