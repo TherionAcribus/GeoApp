@@ -45,9 +45,13 @@ def list_stored_keys() -> list[str]:
 
 def list_preferences() -> Dict[str, Any]:
     properties = load_preference_schema().get('properties', {})
+    if not properties:
+        return {}
+    rows = AppConfig.query.filter(AppConfig.key.in_(list(properties.keys()))).all()
+    stored_values = {row.key: row.value for row in rows}
     preferences: Dict[str, Any] = {}
     for key, definition in properties.items():
-        stored = AppConfig.get_value(key)
+        stored = stored_values.get(key)
         if stored is not None:
             preferences[key] = _deserialize_value(stored)
         elif 'default' in definition:
@@ -122,7 +126,7 @@ def reset_preference_value(key: str) -> bool:
     if not definition:
         raise KeyError(f"Préférence inconnue: {key}")
 
-    entry = AppConfig.query.get(key)
+    entry = db.session.get(AppConfig, key)
     if entry is None:
         return False
     db.session.delete(entry)

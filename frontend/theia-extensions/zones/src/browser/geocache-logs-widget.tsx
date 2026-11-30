@@ -409,7 +409,6 @@ const RemoteLogsBanner: React.FC<RemoteLogsBannerProps> = ({
 export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
     static readonly ID = 'geocache.logs.widget';
 
-    protected backendBaseUrl = 'http://localhost:8000';
     protected geocacheId?: number;
     protected geocacheCode?: string;
     protected geocacheName?: string;
@@ -477,6 +476,11 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
         this.title.closable = true;
         this.title.iconClass = 'fa fa-comments';
         this.addClass('theia-geocache-logs-widget');
+    }
+
+    protected getBackendBaseUrl(): string {
+        const value = String(this.preferenceService.get('geoApp.backend.apiBaseUrl', 'http://localhost:8000') || 'http://localhost:8000');
+        return value.replace(/\/+$/, '');
     }
 
     @postConstruct()
@@ -734,7 +738,7 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
 
         try {
             const count = this.preferenceService.get<number>('geoApp.logs.recentSummaryCount', 5);
-            const url = `${this.backendBaseUrl}/api/geocaches/${this.geocacheId}/logs/recent-summary?count=${count}`;
+            const url = `${this.getBackendBaseUrl()}/api/geocaches/${this.geocacheId}/logs/recent-summary?count=${count}`;
             const response = await fetch(url);
 
             if (!response.ok) {
@@ -766,7 +770,7 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
         try {
             const friendsParam = this.friendsOnly ? '&friends_only=true' : '';
             const ownParam = this.ownOnly ? '&own_only=true' : '';
-            const url = `${this.backendBaseUrl}/api/geocaches/${this.geocacheId}/logs`
+            const url = `${this.getBackendBaseUrl()}/api/geocaches/${this.geocacheId}/logs`
                 + `?limit=${this.limit}&offset=${this.offset}${friendsParam}${ownParam}`;
             const response = await fetch(url);
 
@@ -934,7 +938,7 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
      * backend.
      */
     protected resolveUrl = (url: string): string =>
-        url.startsWith('/') ? `${this.backendBaseUrl}${url}` : url;
+        url.startsWith('/') ? `${this.getBackendBaseUrl()}${url}` : url;
 
     /**
      * Télécharge les photos des logs affichés, si la préférence l'autorise.
@@ -1025,7 +1029,7 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
         }
 
         try {
-            const url = `${this.backendBaseUrl}/api/geocaches/${this.geocacheId}`;
+            const url = `${this.getBackendBaseUrl()}/api/geocaches/${this.geocacheId}`;
             const response = await fetch(url);
             
             if (!response.ok) {

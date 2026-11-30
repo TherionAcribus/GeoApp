@@ -14,7 +14,7 @@ export interface ImportPocketQueryDialogProps {
     onCancel: () => void;
     onCancelImport?: () => void;
     isImporting: boolean;
-    backendUrl?: string;
+    backendUrl: string;
 }
 
 export const ImportPocketQueryDialog: React.FC<ImportPocketQueryDialogProps> = ({
@@ -24,7 +24,7 @@ export const ImportPocketQueryDialog: React.FC<ImportPocketQueryDialogProps> = (
     onCancel,
     onCancelImport,
     isImporting,
-    backendUrl = 'http://localhost:8000'
+    backendUrl
 }) => {
     const [queries, setQueries] = React.useState<PocketQuery[]>([]);
     const [selectedGuid, setSelectedGuid] = React.useState('');

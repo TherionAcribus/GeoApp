@@ -54,12 +54,12 @@ class AppConfig(db.Model):
 
     @staticmethod
     def get_value(key: str, default: str | None = None) -> str | None:
-        entry = AppConfig.query.get(key)
+        entry = db.session.get(AppConfig, key)
         return entry.value if entry is not None else default
 
     @staticmethod
     def set_value(key: str, value: str | None) -> None:
-        entry = AppConfig.query.get(key)
+        entry = db.session.get(AppConfig, key)
         if entry is None:
             entry = AppConfig(key=key, value=value)
             db.session.add(entry)

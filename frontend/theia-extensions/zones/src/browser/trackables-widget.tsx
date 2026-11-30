@@ -17,6 +17,7 @@ import * as React from 'react';
 import { injectable, inject, postConstruct } from '@theia/core/shared/inversify';
 import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
 import { MessageService } from '@theia/core';
+import { PreferenceService } from '@theia/core/lib/common/preferences/preference-service';
 import DOMPurify from '@theia/core/shared/dompurify';
 import '../../src/browser/style/trackables-widget.css';
 import { formatIsoDateTimeFr } from './log-editor/helpers';
@@ -152,7 +153,6 @@ const DETAIL_LOGS_PER_PAGE = 10;
 export class TrackablesWidget extends ReactWidget {
     static readonly ID = 'geoapp-trackables-widget';
 
-    protected backendBaseUrl = 'http://localhost:8000';
     protected activeTab: TrackablesWidgetTab = 'inventory';
     protected inventory: InventoryState = { ...EMPTY_INVENTORY };
     protected inventoryFilter = '';
@@ -183,6 +183,7 @@ export class TrackablesWidget extends ReactWidget {
 
     constructor(
         @inject(MessageService) protected readonly messages: MessageService,
+        @inject(PreferenceService) protected readonly preferenceService: PreferenceService,
     ) {
         super();
         this.id = TrackablesWidget.ID;
@@ -191,6 +192,11 @@ export class TrackablesWidget extends ReactWidget {
         this.title.closable = true;
         this.title.iconClass = 'fa fa-bug';
         this.addClass('theia-trackables-widget');
+    }
+
+    protected getBackendBaseUrl(): string {
+        const value = String(this.preferenceService.get('geoApp.backend.apiBaseUrl', 'http://localhost:8000') || 'http://localhost:8000');
+        return value.replace(/\/+$/, '');
     }
 
     @postConstruct()
@@ -323,7 +329,7 @@ export class TrackablesWidget extends ReactWidget {
         const query = mode === 'refresh' ? '?refresh=1'
             : mode === 'local' ? '' : `?max_age=${TRACKABLE_INVENTORY_MAX_AGE_SECONDS}`;
         try {
-            const res = await fetch(`${this.backendBaseUrl}/api/trackables/inventory${query}`, {
+            const res = await fetch(`${this.getBackendBaseUrl()}/api/trackables/inventory${query}`, {
                 credentials: 'include',
             });
             const body = await res.json().catch(() => undefined);
@@ -386,7 +392,7 @@ export class TrackablesWidget extends ReactWidget {
         try {
             let publicCode = code;
             if (!isLikelyPublicCode(code)) {
-                const lookupRes = await fetch(`${this.backendBaseUrl}/api/trackables/lookup`, {
+                const lookupRes = await fetch(`${this.getBackendBaseUrl()}/api/trackables/lookup`, {
                     method: 'POST',
                     credentials: 'include',
                     headers: { 'Content-Type': 'application/json' },
@@ -405,7 +411,7 @@ export class TrackablesWidget extends ReactWidget {
                 publicCode = ref;
             }
             const res = await fetch(
-                `${this.backendBaseUrl}/api/trackables/${encodeURIComponent(publicCode)}${refresh ? '?refresh=1' : ''}`,
+                `${this.getBackendBaseUrl()}/api/trackables/${encodeURIComponent(publicCode)}${refresh ? '?refresh=1' : ''}`,
                 { credentials: 'include' },
             );
             const body = await res.json().catch(() => undefined);
@@ -508,7 +514,7 @@ export class TrackablesWidget extends ReactWidget {
                 }
                 this.patchQueueItem(item.key, { status: 'preflight' });
                 try {
-                    const lookupRes = await fetch(`${this.backendBaseUrl}/api/trackables/lookup`, {
+                    const lookupRes = await fetch(`${this.getBackendBaseUrl()}/api/trackables/lookup`, {
                         method: 'POST',
                         credentials: 'include',
                         headers: { 'Content-Type': 'application/json' },
@@ -540,7 +546,7 @@ export class TrackablesWidget extends ReactWidget {
                     let logInfoOk = false;
                     try {
                         const infoRes = await fetch(
-                            `${this.backendBaseUrl}/api/trackables/${encodeURIComponent(ref)}/log-info`,
+                            `${this.getBackendBaseUrl()}/api/trackables/${encodeURIComponent(ref)}/log-info`,
                             { credentials: 'include' },
                         );
                         const info = await infoRes.json().catch(() => undefined);
@@ -640,7 +646,7 @@ export class TrackablesWidget extends ReactWidget {
                 const operationId = crypto.randomUUID();
                 try {
                     const res = await fetch(
-                        `${this.backendBaseUrl}/api/trackables/${encodeURIComponent(item.reference_code)}/logs`,
+                        `${this.getBackendBaseUrl()}/api/trackables/${encodeURIComponent(item.reference_code)}/logs`,
                         {
                             method: 'POST',
                             credentials: 'include',

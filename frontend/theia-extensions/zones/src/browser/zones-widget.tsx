@@ -2,6 +2,7 @@ import * as React from 'react';
 import { injectable, inject } from '@theia/core/shared/inversify';
 import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
 import { ConfirmDialog, Dialog } from '@theia/core/lib/browser';
+import { PreferenceService } from '@theia/core/lib/common/preferences/preference-service';
 import { ZoneTabsManager } from './zone-tabs-manager';
 
 type ZoneDto = { id: number; name: string; description?: string; created_at?: string; geocaches_count: number };
@@ -12,11 +13,11 @@ export class ZonesWidget extends ReactWidget {
 
     protected zones: ZoneDto[] = [];
     protected activeZoneId: number | undefined;
-    protected backendBaseUrl = 'http://localhost:8000';
     protected readonly versionStamp = 'zones-widget@' + new Date().toISOString();
 
     constructor(
         @inject(ZoneTabsManager) protected readonly zoneTabsManager: ZoneTabsManager,
+        @inject(PreferenceService) protected readonly preferenceService: PreferenceService,
     ) {
         super();
         this.id = ZonesWidget.ID;
@@ -29,6 +30,11 @@ export class ZonesWidget extends ReactWidget {
         // eslint-disable-next-line no-console
     }
 
+    protected getBackendBaseUrl(): string {
+        const value = String(this.preferenceService.get('geoApp.backend.apiBaseUrl', 'http://localhost:8000') || 'http://localhost:8000');
+        return value.replace(/\/+$/, '');
+    }
+
     onAfterAttach(msg: any): void {
         super.onAfterAttach(msg);
         // eslint-disable-next-line no-console
@@ -37,11 +43,11 @@ export class ZonesWidget extends ReactWidget {
 
     protected async refresh(): Promise<void> {
         try {
-            const res = await fetch(`${this.backendBaseUrl}/api/zones`, { credentials: 'include' });
+            const res = await fetch(`${this.getBackendBaseUrl()}/api/zones`, { credentials: 'include' });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             this.zones = await res.json();
             // Charger la zone active
-            const act = await fetch(`${this.backendBaseUrl}/api/active-zone`, { credentials: 'include' });
+            const act = await fetch(`${this.getBackendBaseUrl()}/api/active-zone`, { credentials: 'include' });
             this.activeZoneId = act.ok ? (await act.json())?.id : undefined;
             // eslint-disable-next-line no-console
             this.update();
@@ -65,7 +71,7 @@ export class ZonesWidget extends ReactWidget {
     protected async deleteZone(zoneId: number, zoneName: string): Promise<void> {
         try {
             // eslint-disable-next-line no-console
-            const res = await fetch(`${this.backendBaseUrl}/api/zones/${zoneId}`, {
+            const res = await fetch(`${this.getBackendBaseUrl()}/api/zones/${zoneId}`, {
                 method: 'DELETE',
                 credentials: 'include'
             });
@@ -76,7 +82,7 @@ export class ZonesWidget extends ReactWidget {
 
             // Si la zone supprimée était active, désactiver
             if (this.activeZoneId === zoneId) {
-                await fetch(`${this.backendBaseUrl}/api/active-zone`, {
+                await fetch(`${this.getBackendBaseUrl()}/api/active-zone`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'include',
@@ -102,7 +108,7 @@ export class ZonesWidget extends ReactWidget {
         const description = (formData.get('description') as string || '').trim();
         if (!name) { return; }
         try {
-            const res = await fetch(`${this.backendBaseUrl}/api/zones`, {
+            const res = await fetch(`${this.getBackendBaseUrl()}/api/zones`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
@@ -130,7 +136,7 @@ export class ZonesWidget extends ReactWidget {
                             <button
                                 onClick={async () => {
                                     // eslint-disable-next-line no-console
-                                    await fetch(`${this.backendBaseUrl}/api/active-zone`, {
+                                    await fetch(`${this.getBackendBaseUrl()}/api/active-zone`, {
                                         method: 'POST',
                                         headers: { 'Content-Type': 'application/json' },
                                         credentials: 'include',

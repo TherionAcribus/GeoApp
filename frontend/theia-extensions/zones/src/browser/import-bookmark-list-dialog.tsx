@@ -15,7 +15,7 @@ export interface ImportBookmarkListDialogProps {
     onCancel: () => void;
     onCancelImport?: () => void;
     isImporting: boolean;
-    backendUrl?: string;
+    backendUrl: string;
 }
 
 export const ImportBookmarkListDialog: React.FC<ImportBookmarkListDialogProps> = ({
@@ -25,7 +25,7 @@ export const ImportBookmarkListDialog: React.FC<ImportBookmarkListDialogProps> =
     onCancel,
     onCancelImport,
     isImporting,
-    backendUrl = 'http://localhost:8000'
+    backendUrl
 }) => {
     const [lists, setLists] = React.useState<BookmarkList[]>([]);
     const [selectedCode, setSelectedCode] = React.useState('');

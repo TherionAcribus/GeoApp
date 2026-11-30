@@ -230,8 +230,6 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
     /** Horodatage du brouillon restauré à l'ouverture, affiché tant que l'utilisateur n'a pas fermé le bandeau. */
     protected restoredDraftAt: string | undefined;
 
-    protected backendBaseUrl = 'http://localhost:8000';
-
     protected geocacheIds: number[] = [];
     protected geocaches: GeocacheListItem[] = [];
     /** Signaux de la dernière analyse IA de sortie, par code GC : badges du tableau. */
@@ -465,6 +463,11 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
         this.addClass('theia-geocache-log-editor-widget');
         this.toDispose.push(this.aiExecutionService.onDidStartExecution(() => this.update()));
         this.toDispose.push(this.aiExecutionService.onDidFinishExecution(() => this.update()));
+    }
+
+    protected getBackendBaseUrl(): string {
+        const value = String(this.preferenceService.get('geoApp.backend.apiBaseUrl', 'http://localhost:8000') || 'http://localhost:8000');
+        return value.replace(/\/+$/, '');
     }
 
     protected getLogHistoryMaxItems(): number {
@@ -1479,7 +1482,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
     }
 
     protected async uploadOneLogImage(geocacheId: number, img: SelectedLogImage): Promise<SelectedLogImage> {
-        return uploadOneLogImagePure(this.backendBaseUrl, geocacheId, img);
+        return uploadOneLogImagePure(this.getBackendBaseUrl(), geocacheId, img);
     }
 
     protected async uploadImagesForGeocache(
@@ -1639,7 +1642,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
     /** Codes des TBs de l'inventaire relu sur Geocaching.com (undefined si injoignable). */
     protected async fetchRemoteInventoryCodes(): Promise<Set<string> | undefined> {
         try {
-            const res = await fetch(`${this.backendBaseUrl}/api/trackables/inventory?refresh=1`, {
+            const res = await fetch(`${this.getBackendBaseUrl()}/api/trackables/inventory?refresh=1`, {
                 credentials: 'include',
             });
             const body = await res.json().catch(() => undefined);
@@ -1681,7 +1684,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
         this.update();
 
         try {
-            const stats = await fetchUserStats(this.backendBaseUrl);
+            const stats = await fetchUserStats(this.getBackendBaseUrl());
             this.favoritePointsKnown = stats.awardedFavoritePoints !== undefined;
             this.totalFavoritePoints = stats.awardedFavoritePoints ?? 0;
             this.userFindsCount = stats.findsCount;
@@ -1719,7 +1722,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
         this.update();
 
         try {
-            const stats = await refreshUserStats(this.backendBaseUrl, { force: options.force ?? false });
+            const stats = await refreshUserStats(this.getBackendBaseUrl(), { force: options.force ?? false });
             if (stats.awardedFavoritePoints !== undefined) {
                 this.totalFavoritePoints = stats.awardedFavoritePoints;
                 this.favoritePointsKnown = true;
@@ -1762,7 +1765,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
         this.update();
 
         try {
-            const stats = await refreshUserStats(this.backendBaseUrl);
+            const stats = await refreshUserStats(this.getBackendBaseUrl());
             if (stats.findsCount !== undefined) {
                 this.userFindsCount = stats.findsCount;
             }
@@ -1796,7 +1799,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
 
         try {
             const result = await fetchGeocachesBatch(
-                this.backendBaseUrl,
+                this.getBackendBaseUrl(),
                 this.geocacheIds,
                 this.perCacheLogType,
                 this.logType
@@ -2448,7 +2451,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
             ? '?refresh=1'
             : mode === 'auto' ? `?max_age=${TRACKABLE_INVENTORY_MAX_AGE_SECONDS}` : '';
         try {
-            const res = await fetch(`${this.backendBaseUrl}/api/trackables/inventory${query}`, {
+            const res = await fetch(`${this.getBackendBaseUrl()}/api/trackables/inventory${query}`, {
                 credentials: 'include',
             });
             const body = await res.json().catch(() => undefined);
@@ -2678,7 +2681,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
                 <GeocacheTrackablesSection
                     key={selected}
                     gcCode={selected}
-                    apiBaseUrl={this.backendBaseUrl}
+                    apiBaseUrl={this.getBackendBaseUrl()}
                     collapsed={this.cacheTrackablesCollapsed}
                     onSectionCollapsedChange={(_sectionId, collapsed) => {
                         this.cacheTrackablesCollapsed = collapsed;
@@ -2883,7 +2886,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
                 );
 
                 dropTracker.markSubmitted(gc.id);
-                const result = await submitOneLog(this.backendBaseUrl, gc.id, payload);
+                const result = await submitOneLog(this.getBackendBaseUrl(), gc.id, payload);
                 if (result.ok) {
                     ok += 1;
                     submittedCodes.push(gc.gc_code);
@@ -3079,7 +3082,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
     /** Un seul essai : un doublon de signalement ne serait pas forcément refusé par Geocaching.com. */
     protected async sendProblemReport(gc: GeocacheListItem): Promise<ProblemSubmitStatus> {
         const report = this.perCacheProblem[gc.id];
-        const result = await submitProblemReport(this.backendBaseUrl, gc.id, {
+        const result = await submitProblemReport(this.getBackendBaseUrl(), gc.id, {
             category: report.category,
             text: report.text.trim(),
             date: this.logDate,

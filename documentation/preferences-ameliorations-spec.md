@@ -1,5 +1,13 @@
 # Préférences GeoApp — spec des améliorations (audit du 2026-09-29)
 
+> **État d'avancement (mis à jour le 2026-11-29)** : les lots 1 à 5 sont **livrés**
+> (commits `bee449c` à `bf5ea3f`, septembre/octobre 2026). Seul le **lot 6**
+> (fonctionnalités complémentaires, optionnel) reste éventuellement à faire — le reste
+> de ce document est conservé pour référence historique. Les corrections postérieures
+> à cet audit (schéma zones consolidé, validation stricte, PATCH atomique, rattrapage
+> de la synchro) sont décrites dans `documentation/preferences-technique.md`.
+
+
 Ce document est destiné au LLM qui implémentera les corrections. Il suppose la lecture préalable de
 `documentation/preferences-technique.md` (architecture) et `documentation/preferences-ajout-rapide.md`
 (conventions du schéma). Les numéros de ligne sont ceux du commit `7ae2afa`.

@@ -9,6 +9,7 @@
 import { injectable, inject } from '@theia/core/shared/inversify';
 import { ApplicationShell } from '@theia/core/lib/browser';
 import { Widget } from '@theia/core/lib/browser/widgets/widget';
+import { PreferenceService } from '@theia/core/lib/common/preferences/preference-service';
 import { SearchOptions, DEFAULT_SEARCH_OPTIONS } from '../common/search-protocol';
 import { searchInDomNode, buildSearchRegex } from './search-engine';
 import { SearchService } from './search-service';
@@ -18,9 +19,6 @@ import { SearchService } from './search-service';
  * (évite la dérive entre les multiples signatures qui la redéclaraient).
  */
 export type SearchScope = 'all' | 'open_tabs' | 'database' | 'geocaches' | 'plugins' | 'alphabets' | 'logs' | 'notes';
-
-/** Endpoint de l'API de recherche backend. */
-const SEARCH_API_URL = 'http://localhost:8000/api/search';
 
 /** Longueur minimale de requête avant de déclencher une recherche. */
 export const MIN_QUERY_LENGTH = 2;
@@ -232,10 +230,18 @@ export class GlobalSearchService {
     @inject(SearchService)
     protected readonly searchService!: SearchService;
 
+    @inject(PreferenceService)
+    protected readonly preferenceService!: PreferenceService;
+
     private state: GlobalSearchState = { ...INITIAL_GLOBAL_SEARCH_STATE };
     private listeners: GlobalSearchStateListener[] = [];
     private debounceTimer: ReturnType<typeof setTimeout> | null = null;
     private abortController: AbortController | null = null;
+
+    protected getBackendBaseUrl(): string {
+        const value = String(this.preferenceService.get('geoApp.backend.apiBaseUrl', 'http://localhost:8000') || 'http://localhost:8000');
+        return value.replace(/\/+$/, '');
+    }
 
     get currentState(): GlobalSearchState {
         return { ...this.state };
@@ -629,7 +635,7 @@ export class GlobalSearchService {
             limit: String(limit)
         });
 
-        const response = await fetch(`${SEARCH_API_URL}?${params}`, signal ? { signal } : {});
+        const response = await fetch(`${this.getBackendBaseUrl()}/api/search?${params}`, signal ? { signal } : {});
 
         if (!response.ok) {
             let message = `HTTP ${response.status}`;

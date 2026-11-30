@@ -32,6 +32,7 @@ export interface ZoneGeocachesViewProps {
     tableVisibleColumnIds: GeocachesTableColumnId[];
     loading: boolean;
     isImporting: boolean;
+    backendUrl: string;
     /** Vrai pendant l'import d'une géocache par code GC : le bouton « Importer » passe en attente. */
     isAddingGeocache: boolean;
     showImportDialog: boolean;
@@ -542,6 +543,7 @@ export const ZoneGeocachesView: React.FC<ZoneGeocachesViewProps> = props => {
             <ImportBookmarkListDialog
                 zoneId={importZoneId}
                 zoneName={importZoneName}
+                backendUrl={props.backendUrl}
                 onImport={props.onImportBookmarkList}
                 onCancel={props.onCancelBookmarkListDialog}
                 onCancelImport={props.onCancelImport}
@@ -553,6 +555,7 @@ export const ZoneGeocachesView: React.FC<ZoneGeocachesViewProps> = props => {
             <ImportPocketQueryDialog
                 zoneId={importZoneId}
                 zoneName={importZoneName}
+                backendUrl={props.backendUrl}
                 onImport={props.onImportPocketQuery}
                 onCancel={props.onCancelPocketQueryDialog}
                 onCancelImport={props.onCancelImport}

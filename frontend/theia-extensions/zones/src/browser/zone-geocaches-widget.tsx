@@ -406,6 +406,11 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
 
     }
 
+    protected getBackendBaseUrl(): string {
+        const value = String(this.preferenceService.get('geoApp.backend.apiBaseUrl', 'http://localhost:8000') || 'http://localhost:8000');
+        return value.replace(/\/+$/, '');
+    }
+
     private readTableVisibleColumnIds(): GeocachesTableColumnId[] {
         const raw = this.preferenceService.get<unknown>(
             this.tableVisibleColumnsPreferenceKey,
@@ -415,6 +420,10 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
     }
 
     private handlePreferenceChanged(event: PreferenceChange): void {
+        if (event.preferenceName === 'geoApp.backend.apiBaseUrl') {
+            this.update();
+            return;
+        }
         if (event.preferenceName !== this.tableVisibleColumnsPreferenceKey) {
             return;
         }
@@ -2810,6 +2819,7 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
                 onClearDistanceOrigin={this.handleClearDistanceOrigin}
                 loading={this.loading}
                 isImporting={this.isImporting}
+                backendUrl={this.getBackendBaseUrl()}
                 isAddingGeocache={this.isAddingGeocache}
                 exportingGpx={this.exportingGpx}
                 showImportDialog={this.showImportDialog}

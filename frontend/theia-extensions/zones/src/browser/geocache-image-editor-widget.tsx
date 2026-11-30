@@ -3,8 +3,9 @@
  */
 
 import * as React from 'react';
-import { injectable } from '@theia/core/shared/inversify';
+import { injectable, inject } from '@theia/core/shared/inversify';
 import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
+import { PreferenceService } from '@theia/core/lib/common/preferences/preference-service';
 import { fabric } from 'fabric';
 import { CurvesEditor, CurveChannel, CurvePoint } from './curves-editor-component';
 import { EmptyState, LoadingState, ErrorState } from './state-views';
@@ -51,7 +52,6 @@ export interface GeocacheImageEditorContext {
 export class GeocacheImageEditorWidget extends ReactWidget {
     static readonly ID = 'geocache.image.editor.widget';
 
-    protected backendBaseUrl = 'http://localhost:8000';
     protected geocacheId?: number;
     protected imageId?: number;
 
@@ -144,7 +144,9 @@ export class GeocacheImageEditorWidget extends ReactWidget {
     protected shapeStrokeWidth = 4;
     protected shapeOpacity = 1;
 
-    constructor() {
+    constructor(
+        @inject(PreferenceService) protected readonly preferenceService: PreferenceService,
+    ) {
         super();
         this.id = GeocacheImageEditorWidget.ID;
         this.title.label = 'Image Editor';
@@ -157,8 +159,12 @@ export class GeocacheImageEditorWidget extends ReactWidget {
         this.node.addEventListener('keydown', this.onEditorKeyDown);
     }
 
+    protected getBackendBaseUrl(): string {
+        const value = String(this.preferenceService.get('geoApp.backend.apiBaseUrl', 'http://localhost:8000') || 'http://localhost:8000');
+        return value.replace(/\/+$/, '');
+    }
+
     setContext(context: GeocacheImageEditorContext): void {
-        this.backendBaseUrl = context.backendBaseUrl;
         this.geocacheId = context.geocacheId;
         this.imageId = context.imageId;
         this.didApplyRemoteEditorState = false;
@@ -209,9 +215,9 @@ export class GeocacheImageEditorWidget extends ReactWidget {
             return url;
         }
         if (url.startsWith('/')) {
-            return `${this.backendBaseUrl}${url}`;
+            return `${this.getBackendBaseUrl()}${url}`;
         }
-        return `${this.backendBaseUrl}/${url}`;
+        return `${this.getBackendBaseUrl()}/${url}`;
     }
 
     protected async resolveImageUrlForCanvas(url: string): Promise<string> {
@@ -220,7 +226,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
             return resolved;
         }
 
-        if (resolved.startsWith(this.backendBaseUrl)) {
+        if (resolved.startsWith(this.getBackendBaseUrl())) {
             try {
                 const res = await fetch(resolved, { credentials: 'include' });
                 if (!res.ok) {
@@ -256,7 +262,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
         this.update();
 
         try {
-            const res = await fetch(`${this.backendBaseUrl}/api/geocaches/${this.geocacheId}/images`, {
+            const res = await fetch(`${this.getBackendBaseUrl()}/api/geocaches/${this.geocacheId}/images`, {
                 credentials: 'include',
             });
             if (!res.ok) {
@@ -292,7 +298,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
 
     protected async fetchRemoteEditorStateJson(imageId: number): Promise<string | null> {
         try {
-            const res = await fetch(`${this.backendBaseUrl}/api/geocache-images/${imageId}/editor-state`, {
+            const res = await fetch(`${this.getBackendBaseUrl()}/api/geocache-images/${imageId}/editor-state`, {
                 credentials: 'include',
             });
             if (!res.ok) {
@@ -330,7 +336,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
                 form.append('title', this.image.title);
             }
 
-            const endpoint = `${this.backendBaseUrl}/api/geocache-images/${this.imageId}/edits/new`;
+            const endpoint = `${this.getBackendBaseUrl()}/api/geocache-images/${this.imageId}/edits/new`;
             const res = await fetch(endpoint, {
                 method: 'POST',
                 credentials: 'include',
@@ -380,7 +386,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
         this.didApplyRemoteEditorState = true;
 
         try {
-            const res = await fetch(`${this.backendBaseUrl}/api/geocache-images/${this.imageId}/editor-state`, {
+            const res = await fetch(`${this.getBackendBaseUrl()}/api/geocache-images/${this.imageId}/editor-state`, {
                 credentials: 'include',
             });
             if (!res.ok) {
@@ -826,7 +832,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
             form.append('mime_type', 'image/png');
             form.append('crop_rect_json', JSON.stringify({ left, top, width, height }));
 
-            const endpoint = `${this.backendBaseUrl}/api/geocache-images/${this.imageId}/snippets/new`;
+            const endpoint = `${this.getBackendBaseUrl()}/api/geocache-images/${this.imageId}/snippets/new`;
             const res = await fetch(endpoint, {
                 method: 'POST',
                 credentials: 'include',
@@ -891,7 +897,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
 
     protected async patchImageMetadata(imageId: number, payload: Partial<GeocacheImageV2Dto>): Promise<GeocacheImageV2Dto | null> {
         try {
-            const res = await fetch(`${this.backendBaseUrl}/api/geocache-images/${imageId}`, {
+            const res = await fetch(`${this.getBackendBaseUrl()}/api/geocache-images/${imageId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
@@ -917,7 +923,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
 
     protected async executeImagePlugin(pluginName: 'easyocr_ocr' | 'qr_code_detector', image: GeocacheImageV2Dto): Promise<any> {
         const imageUrl = this.resolveImageUrl(image.url);
-        const res = await fetch(`${this.backendBaseUrl}/api/plugins/${pluginName}/execute`, {
+        const res = await fetch(`${this.getBackendBaseUrl()}/api/plugins/${pluginName}/execute`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
@@ -1145,7 +1151,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
         this.update();
 
         try {
-            const res = await fetch(`${this.backendBaseUrl}/api/geocaches/${this.geocacheId}/notes`, {
+            const res = await fetch(`${this.getBackendBaseUrl()}/api/geocaches/${this.geocacheId}/notes`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
@@ -1161,7 +1167,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
             }
             this.lastActionMessage = 'Résultat ajouté aux notes.';
             window.dispatchEvent(new CustomEvent('open-geocache-notes', {
-                detail: { backendBaseUrl: this.backendBaseUrl, geocacheId: this.geocacheId }
+                detail: { backendBaseUrl: this.getBackendBaseUrl(), geocacheId: this.geocacheId }
             }));
         } catch (e) {
             console.error('[GeocacheImageEditorWidget] add extraction to notes error', e);
@@ -1187,7 +1193,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
         this.update();
 
         try {
-            const res = await fetch(`${this.backendBaseUrl}/api/geocaches/${this.geocacheId}/notes`, {
+            const res = await fetch(`${this.getBackendBaseUrl()}/api/geocaches/${this.geocacheId}/notes`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
@@ -1203,7 +1209,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
             }
             this.lastActionMessage = 'Pistes détectées ajoutées aux notes.';
             window.dispatchEvent(new CustomEvent('open-geocache-notes', {
-                detail: { backendBaseUrl: this.backendBaseUrl, geocacheId: this.geocacheId }
+                detail: { backendBaseUrl: this.getBackendBaseUrl(), geocacheId: this.geocacheId }
             }));
         } catch (e) {
             console.error('[GeocacheImageEditorWidget] add extraction hints to notes error', e);
@@ -1872,7 +1878,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
         }
 
         try {
-            const res = await fetch(`${this.backendBaseUrl}/api/geocache-images/${image.id}/store`, {
+            const res = await fetch(`${this.getBackendBaseUrl()}/api/geocache-images/${image.id}/store`, {
                 method: 'POST',
                 credentials: 'include',
             });
@@ -3227,7 +3233,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
             }
 
             const isDerived = Boolean(this.image.parent_image_id);
-            const initialEndpoint = `${this.backendBaseUrl}/api/geocache-images/${this.imageId}/edits`;
+            const initialEndpoint = `${this.getBackendBaseUrl()}/api/geocache-images/${this.imageId}/edits`;
             const initialMethod = isDerived ? 'PUT' : 'POST';
 
             let res = await fetch(initialEndpoint, {
@@ -3240,7 +3246,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
                 const conflictPayload = await res.json().catch(() => null);
                 let existingId = conflictPayload?.existing_image_id;
                 if (typeof existingId !== 'number') {
-                    const listRes = await fetch(`${this.backendBaseUrl}/api/geocaches/${this.geocacheId}/images`, {
+                    const listRes = await fetch(`${this.getBackendBaseUrl()}/api/geocaches/${this.geocacheId}/images`, {
                         method: 'GET',
                         credentials: 'include',
                     });
@@ -3254,7 +3260,7 @@ export class GeocacheImageEditorWidget extends ReactWidget {
                 }
 
                 if (typeof existingId === 'number') {
-                    res = await fetch(`${this.backendBaseUrl}/api/geocache-images/${existingId}/edits`, {
+                    res = await fetch(`${this.getBackendBaseUrl()}/api/geocache-images/${existingId}/edits`, {
                         method: 'PUT',
                         credentials: 'include',
                         body: form,
