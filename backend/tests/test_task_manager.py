@@ -452,7 +452,10 @@ class TestCustomTasks:
             raise ValueError("boom")
 
         task_id = task_manager.submit_custom('p', {}, work)
-        time.sleep(0.3)
+
+        # Attente déterministe : le future ne se termine qu'après l'écriture
+        # du statut FAILED dans _execute_custom.
+        task_manager.tasks[task_id].future.result(timeout=5)
 
         status = task_manager.get_task_status(task_id)
         assert status['status'] == 'failed'
