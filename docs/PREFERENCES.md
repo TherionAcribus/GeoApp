@@ -10,7 +10,6 @@ Ce document décrit la stratégie de gestion des préférences GeoApp commune à
 - Chaque entrée reprend le format `PreferenceSchema` de Theia et ajoute :  
   - `x-category` : famille fonctionnelle (ai, map, ui, plugins, ...).  
   - `x-targets` : `frontend`, `backend` ou les deux.  
-  - `x-backendKey` : clé persistée dans `AppConfig` lorsqu'une synchronisation Flask est nécessaire.  
   - `x-tags` : métadonnées libres (diagnostic, UI hints, etc.).
   - `x-ui` : métadonnées d'affichage et d'assistance (`section`, `label`, `shortDescription`, `order`, `advanced`, `enumLabels`, `keywords`).
 - Le champ `default` sert à la fois pour Theia et pour l'API Flask.

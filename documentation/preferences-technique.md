@@ -72,7 +72,6 @@ Exemple minimal :
   - `backend` : synchronisée vers Flask et disponible via `get_value_or_default`. À réserver aux clés réellement lues côté Python (sinon envois inutiles et badge « Flask » trompeur).
 - `x-tags` : tags fonctionnels utilisés par la recherche, les guides et `@Aide`.
 - `x-sensitive` : masque et protège les valeurs sensibles (champ mot de passe dans l'UI, valeur masquée par l'API et les logs backend, accès refusé à `@Aide`). Exige `x-ui.advanced: true`.
-- `x-backendKey` : métadonnée de correspondance backend. La persistance actuelle reste faite sous la clé complète `geoApp.*`.
 
 ### Guides par usage
 

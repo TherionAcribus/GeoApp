@@ -9,7 +9,6 @@ export type GeoPreferenceKey = keyof typeof schemaJson.properties;
 export type GeoPreferenceDefinition = (typeof schemaJson.properties)[GeoPreferenceKey] & {
     'x-category'?: string;
     'x-targets'?: Array<'frontend' | 'backend'>;
-    'x-backendKey'?: string;
     'x-tags'?: string[];
     'x-sensitive'?: boolean;
     'x-ui'?: {
