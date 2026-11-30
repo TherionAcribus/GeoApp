@@ -183,6 +183,20 @@ Au démarrage :
    - en excluant les clés `x-sensitive` (renvoyées masquées) et les clés qui venaient
      d'être rejouées vers le backend.
 
+Cette séquence flush puis pull est retentée en boucle tant que le backend est
+injoignable (~2 min au total, délais croissants). Si la boucle s'épuise sans succès,
+la synchronisation n'est plus abandonnée jusqu'au redémarrage : un rattrapage
+périodique (toutes les 60 s) retente une passe unique flush+pull jusqu'au premier
+pull abouti. Deux autres mécanismes de rattrapage complètent ce minuteur :
+
+- après toute écriture directe réussie (`PUT`/`DELETE` — le backend est donc
+  joignable), une passe flush+pull silencieuse est déclenchée en arrière-plan si la
+  file n'est pas vide ou si le pull initial n'a jamais abouti ;
+- une exclusion mutuelle garantit qu'il n'y a jamais deux passes flush+pull en
+  parallèle (ni deux rattrapages, ni un rattrapage pendant la boucle de démarrage) :
+  toute demande reçue pendant une passe en cours est ignorée, la passe en cours
+  suffisant puisqu'elle relit la file au moment du flush.
+
 Politique : **Theia est la source de vérité** ; Flask ne l'emporte au démarrage que
 pour une valeur qu'il a réellement stockée et qui n'est pas en attente d'envoi.
 
@@ -196,10 +210,22 @@ pour une valeur qu'il a réellement stockée et qui n'est pas en attente d'envoi
    - valeur absente (réinitialisation) → `DELETE /api/preferences/<key>`,
      qui supprime la ligne `AppConfig` au lieu d'y copier le défaut.
 5. Sur erreur réseau, l'intention (`set`/`reset`) est empilée dans la file
-   `pendingSync` et sera rejouée au prochain démarrage. Sur erreur HTTP (400),
+   `pendingSync` ; elle sera rejouée au prochain démarrage, par le rattrapage
+   périodique ou dès la prochaine écriture directe réussie. Sur erreur HTTP (400),
    le toast affiche le `message` renvoyé par Flask.
 
-Le flag interne `applyingRemote` évite une boucle de synchronisation quand une valeur vient du backend.
+Les valeurs appliquées par le pull sont enregistrées par clé dans une map interne
+(`remoteAppliedValues`) juste avant chaque écriture dans `PreferenceService`. À la
+réception d'un événement de changement, si la valeur courante est identique à celle
+enregistrée pour la clé, il s'agit de l'écho du pull (ou d'une réécriture d'une valeur
+déjà connue du backend) et l'événement est ignoré — ce mécanisme par comparaison de
+valeur évite la boucle de synchronisation sans masquer les vraies modifications
+utilisateur faites pendant le pull. Dès qu'une valeur différente est observée, l'entrée
+est consommée : le backend recevant alors une nouvelle valeur, une entrée obsolète ne
+peut pas masquer une réécriture ultérieure identique à celle du pull. De plus, toute
+vraie modification utilisateur marque sa clé dans `userEditedKeys` : la boucle
+d'application du pull, qui travaille sur un snapshot potentiellement périmé, saute ces
+clés (la modification, plus récente, prime) puis l'ensemble est vidé en fin de pull.
 
 ## Backend Flask
 

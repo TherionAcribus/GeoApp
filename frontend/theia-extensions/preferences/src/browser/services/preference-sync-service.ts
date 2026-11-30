@@ -22,7 +22,27 @@ export class PreferenceSyncService implements FrontendApplicationContribution {
     /** Clé localStorage de la file d'attente des écritures à rejouer vers Flask. */
     private static readonly PENDING_SYNC_STORAGE_KEY = 'geoApp.preferences.pendingSync.v1';
 
-    private applyingRemote = false;
+    /**
+     * Valeurs que le pull vient d'appliquer, par clé. Sert à reconnaître l'écho de
+     * nos propres écritures dans `onPreferenceChanged` sans masquer les vraies
+     * modifications utilisateur : une entrée n'est consommée que lorsque la valeur
+     * courante diverge de celle enregistrée (vraie modification).
+     */
+    private readonly remoteAppliedValues = new Map<string, unknown>();
+    /**
+     * Clés modifiées par l'utilisateur (vraie modification, pas un écho) depuis le
+     * dernier pull. La boucle d'application du pull peut être longue et travaille sur
+     * un snapshot potentiellement périmé : une clé présente ici a une version locale
+     * plus récente que celle du snapshot — elle prime, le pull ne doit pas l'écraser.
+     * L'ensemble est vidé à la fin de chaque pull.
+     */
+    private readonly userEditedKeys = new Set<string>();
+    /** Vrai dès qu'un pull backend a abouti (démarrage, rattrapage périodique ou événementiel). */
+    private initialPullCompleted = false;
+    /** Passe flush+pull en cours (initialisation ou rattrapage) : jamais deux en parallèle. */
+    private syncPassInFlight: Promise<void> | undefined;
+    /** Minuteur du rattrapage périodique activé après épuisement de la boucle de démarrage. */
+    private catchUpTimer: ReturnType<typeof setTimeout> | undefined;
     private initializationTask: Promise<void> | undefined;
     private initializationScheduled = false;
     private readonly backendDefinitions: Map<string, GeoPreferenceDefinition>;
@@ -62,30 +82,133 @@ export class PreferenceSyncService implements FrontendApplicationContribution {
     /** Délais de retry quand le backend n'est pas encore joignable (~2 min au total). */
     private static readonly BACKEND_RETRY_DELAYS_MS = [2000, 4000, 8000, 16000, 30000, 30000, 30000];
 
+    /**
+     * Propriétés d'instance (et non constantes) pour que les tests puissent réduire
+     * les délais sans attendre les temporisations réelles.
+     */
+    protected backendRetryDelaysMs: readonly number[] = PreferenceSyncService.BACKEND_RETRY_DELAYS_MS;
+    /** Délai entre deux passes du rattrapage périodique (après épuisement de la boucle de démarrage). */
+    protected catchUpRetryDelayMs = 60000;
+
     private async doInitialize(): Promise<void> {
-        for (const delayMs of [0, ...PreferenceSyncService.BACKEND_RETRY_DELAYS_MS]) {
+        for (const delayMs of [0, ...this.backendRetryDelaysMs]) {
             if (delayMs > 0) {
                 await new Promise(resolve => setTimeout(resolve, delayMs));
             }
             this.apiClient.setBaseUrl(String(this.preferenceService.get('geoApp.backend.apiBaseUrl', 'http://localhost:8000')));
 
-            // Les écritures faites backend arrêté sont rejouées AVANT le pull : Theia
-            // est la source de vérité, Flask ne l'emporte que sur les valeurs qu'il a
-            // réellement stockées et qui ne sont pas en attente d'envoi.
-            const pendingKeys = new Set(Object.keys(this.loadPendingSync()));
-            const flushOutcome = await this.flushPendingSync();
-            if (flushOutcome === 'unreachable') {
-                console.warn(`[GeoPreferences] Backend injoignable, nouvel essai dans ${Math.max(delayMs, 2000) / 1000}s...`);
-                continue;
-            }
-
-            const outcome = await this.pullFromBackend(pendingKeys);
+            const outcome = await this.runFlushAndPullOnce();
             if (outcome !== 'unreachable') {
                 return;
             }
             console.warn(`[GeoPreferences] Backend injoignable, nouvel essai dans ${Math.max(delayMs, 2000) / 1000}s...`);
         }
-        console.warn('[GeoPreferences] Backend toujours injoignable, abandon du pull initial des préférences.');
+        // La fenêtre de démarrage est épuisée sans que le backend ait répondu : au lieu
+        // d'abandonner jusqu'au prochain redémarrage, un rattrapage périodique retente
+        // une passe flush+pull jusqu'au premier pull abouti.
+        console.warn('[GeoPreferences] Backend toujours injoignable après les essais initiaux, rattrapage périodique activé.');
+        this.startCatchUpTimer();
+    }
+
+    /**
+     * Une passe unique flush+pull. Les clés en attente sont lues AVANT le flush pour
+     * être exclues du pull : les écritures faites backend arrêté sont rejouées avant
+     * le pull, Theia est la source de vérité et Flask ne l'emporte que sur les valeurs
+     * qu'il a réellement stockées et qui ne sont pas en attente d'envoi.
+     */
+    private async runFlushAndPullOnce(): Promise<'ok' | 'unreachable' | 'error'> {
+        const pendingKeys = new Set(Object.keys(this.loadPendingSync()));
+        const flushOutcome = await this.flushPendingSync();
+        if (flushOutcome === 'unreachable') {
+            return 'unreachable';
+        }
+
+        const pullOutcome = await this.pullFromBackend(pendingKeys);
+        if (pullOutcome === 'unreachable') {
+            return 'unreachable';
+        }
+        return flushOutcome === 'error' || pullOutcome === 'error' ? 'error' : 'ok';
+    }
+
+    /**
+     * Exclusion mutuelle des passes flush+pull : si une passe est déjà en cours
+     * (initialisation ou rattrapage), la demande est ignorée — la passe en cours
+     * suffit, elle relit la file au moment du flush. Retourne `undefined` dans ce cas.
+     */
+    private runGuardedSyncPass(pass: () => Promise<void>): Promise<void> | undefined {
+        if (this.syncPassInFlight) {
+            return undefined;
+        }
+        const promise = (async () => {
+            try {
+                await pass();
+            } catch (error) {
+                console.error('[GeoPreferences] Erreur pendant une passe de synchronisation backend', error);
+            } finally {
+                this.syncPassInFlight = undefined;
+            }
+        })();
+        this.syncPassInFlight = promise;
+        return promise;
+    }
+
+    /**
+     * Minuteur de rattrapage après épuisement de la boucle de démarrage : une passe
+     * flush+pull par intervalle jusqu'au premier pull abouti. Le minuteur est « unref »
+     * sous Node (hors navigateur) et de toute façon nettoyé à la première réussite.
+     */
+    private startCatchUpTimer(): void {
+        if (this.catchUpTimer !== undefined || this.initialPullCompleted) {
+            return;
+        }
+        const tick = (): void => {
+            if (this.initialPullCompleted) {
+                this.stopCatchUpTimer();
+                return;
+            }
+            // Passe silencieuse : pas de toast, les erreurs restent en console.
+            this.triggerCatchUpPass();
+            this.catchUpTimer = setTimeout(tick, this.catchUpRetryDelayMs);
+            this.unrefTimer(this.catchUpTimer);
+        };
+        this.catchUpTimer = setTimeout(tick, this.catchUpRetryDelayMs);
+        this.unrefTimer(this.catchUpTimer);
+    }
+
+    private stopCatchUpTimer(): void {
+        if (this.catchUpTimer !== undefined) {
+            clearTimeout(this.catchUpTimer);
+            this.catchUpTimer = undefined;
+        }
+    }
+
+    /** Node expose `unref()` sur les minuteurs ; dans le navigateur le handle est un simple nombre. */
+    private unrefTimer(timer: unknown): void {
+        if (timer !== null && typeof timer === 'object' && typeof (timer as { unref?: unknown }).unref === 'function') {
+            (timer as { unref: () => void }).unref();
+        }
+    }
+
+    /**
+     * Rattrapage silencieux en arrière-plan : une passe unique flush+pull, utile quand
+     * le backend redevient joignable après la fenêtre de démarrage. Ignorée s'il n'y a
+     * rien à rattraper (pull initial déjà abouti et file vide) — l'exclusion mutuelle
+     * des passes est assurée par `runGuardedSyncPass`.
+     */
+    private triggerCatchUpPass(): void {
+        if (this.initialPullCompleted && Object.keys(this.loadPendingSync()).length === 0) {
+            return;
+        }
+        this.runGuardedSyncPass(async () => {
+            this.apiClient.setBaseUrl(String(this.preferenceService.get('geoApp.backend.apiBaseUrl', 'http://localhost:8000')));
+            await this.runFlushAndPullOnce();
+        });
+    }
+
+    /** Premier pull abouti (le backend a répondu) : arrête le rattrapage périodique s'il tourne. */
+    private markInitialPullCompleted(): void {
+        this.initialPullCompleted = true;
+        this.stopCatchUpTimer();
     }
 
     private scheduleInitialization(): void {
@@ -99,9 +222,17 @@ export class PreferenceSyncService implements FrontendApplicationContribution {
             if (this.initializationTask) {
                 return;
             }
-            this.initializationTask = this.doInitialize().catch(error => {
-                console.error('[GeoPreferences] Could not initialize backend preference sync', error);
-            });
+            // L'initialisation passe par le même garde-fou que les rattrapages : aucune
+            // passe flush+pull ne peut démarrer tant qu'elle tourne (y compris pendant
+            // ses temporisations de retry).
+            const started = this.runGuardedSyncPass(() => this.doInitialize());
+            if (started) {
+                this.initializationTask = started;
+            } else {
+                // Race quasi impossible : une passe de rattrapage aurait démarré avant
+                // l'initialisation. On réessaie une fois la passe en cours terminée.
+                setTimeout(() => this.scheduleInitialization(), 2000);
+            }
         });
     }
 
@@ -261,10 +392,12 @@ export class PreferenceSyncService implements FrontendApplicationContribution {
                 return 'unreachable';
             }
             console.error('[GeoPreferences] Could not fetch backend preferences', error);
+            // Le backend a répondu (erreur HTTP non-réseau) : il est joignable,
+            // le rattrapage périodique n'a plus lieu de tourner.
+            this.markInitialPullCompleted();
             return 'error';
         }
         try {
-            this.applyingRemote = true;
             for (const [key, value] of Object.entries(preferences)) {
                 if (!key.startsWith('geoApp.')) {
                     continue;
@@ -286,10 +419,21 @@ export class PreferenceSyncService implements FrontendApplicationContribution {
                 if (!storedKeys.has(key)) {
                     continue;
                 }
+                // Modifiée par l'utilisateur depuis le snapshot (avant ou pendant cette
+                // boucle) : sa version locale est plus récente que celle du pull et prime.
+                // La clé n'est pas écrasée et aucune entrée `remoteAppliedValues` n'est
+                // créée pour elle — rien ne masque donc ses événements ultérieurs.
+                if (this.userEditedKeys.has(key)) {
+                    continue;
+                }
                 if (this.areValuesEqual(this.getCurrentValue(key), value)) {
                     continue;
                 }
                 try {
+                    // Enregistrée AVANT le set : l'événement de changement peut partir
+                    // pendant l'await. L'entrée reste en place ensuite — elle reconnaît
+                    // l'écho de ce pull et n'est consommée que par une vraie modification.
+                    this.remoteAppliedValues.set(key, value);
                     await this.withTimeout(
                         this.preferenceService.set(key, value, PreferenceScope.User),
                         PreferenceSyncService.PREFERENCE_SET_TIMEOUT_MS,
@@ -301,11 +445,17 @@ export class PreferenceSyncService implements FrontendApplicationContribution {
             }
         } catch (error) {
             console.error('[GeoPreferences] Could not apply backend preferences', error);
+            this.markInitialPullCompleted();
             return 'error';
         } finally {
-            this.applyingRemote = false;
+            // Les éditions utilisateur ont fait leur office pour CE pull : les pulls
+            // suivants repartent d'un snapshot frais (qui contient déjà ces valeurs si
+            // les PUT ont réussi ; sinon les clés sont dans la file `pendingSync`, déjà
+            // exclues du pull par `excludedKeys`).
+            this.userEditedKeys.clear();
             this.apiClient.setBaseUrl(String(this.preferenceService.get('geoApp.backend.apiBaseUrl', 'http://localhost:8000')));
         }
+        this.markInitialPullCompleted();
         return 'ok';
     }
 
@@ -321,10 +471,6 @@ export class PreferenceSyncService implements FrontendApplicationContribution {
             return;
         }
 
-        if (this.applyingRemote) {
-            return;
-        }
-
         const key = event.preferenceName;
         if (key === 'geoApp.backend.apiBaseUrl') {
             this.apiClient.setBaseUrl(String(this.getCurrentValue(key) || 'http://localhost:8000'));
@@ -334,6 +480,25 @@ export class PreferenceSyncService implements FrontendApplicationContribution {
         if (!this.backendDefinitions.has(key)) {
             return;
         }
+
+        // Écho de notre propre pull (ou réécriture d'une valeur déjà connue du backend) :
+        // la valeur courante est identique à celle enregistrée — ignorer l'événement.
+        // L'entrée n'est PAS supprimée ici : elle doit reconnaître d'éventuels échos
+        // redélivrés. En revanche une valeur différente est une vraie modification :
+        // l'entrée est alors consommée, sinon elle masquerait plus tard une réécriture
+        // de cette même valeur alors que le backend aurait entre-temps reçu autre chose.
+        if (this.remoteAppliedValues.has(key)) {
+            if (this.areValuesEqual(this.getCurrentValue(key), this.remoteAppliedValues.get(key))) {
+                return;
+            }
+            this.remoteAppliedValues.delete(key);
+        }
+
+        // Vraie modification utilisateur (ce n'est pas un écho) : la clé est marquée —
+        // que l'envoi réussisse ou échoue ensuite — pour qu'un pull éventuellement en
+        // cours, qui travaille sur un snapshot antérieur à cette modification, ne
+        // l'écrase pas en appliquant la valeur périmée.
+        this.userEditedKeys.add(key);
 
         // `set(key, undefined)` retire la clé du scope utilisateur : l'intention est alors
         // un `reset` (DELETE côté Flask), pas un `set` de la valeur par défaut.
@@ -346,6 +511,13 @@ export class PreferenceSyncService implements FrontendApplicationContribution {
                 await this.apiClient.reset(key);
             }
             this.dequeuePendingSync(key);
+            // L'envoi direct a réussi : le backend est visiblement joignable. S'il reste
+            // des écritures en file ou si le pull initial n'a jamais abouti (backend
+            // arrivé après la fenêtre de démarrage), en profiter pour rattraper en
+            // arrière-plan une passe flush+pull — silencieuse, sans toast.
+            if (!this.initialPullCompleted || Object.keys(this.loadPendingSync()).length > 0) {
+                this.triggerCatchUpPass();
+            }
         } catch (error) {
             console.error(`[GeoPreferences] Failed to synchronize ${key}`, error);
             if (this.isBackendUnreachable(error)) {
