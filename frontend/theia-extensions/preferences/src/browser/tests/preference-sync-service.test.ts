@@ -52,6 +52,9 @@ function makeService(): {
         calls: string[];
         lastBulk: Record<string, unknown> | undefined;
         unreachable: boolean;
+        bulkError: unknown;
+        putErrors: Map<string, unknown>;
+        deleteErrors: Map<string, unknown>;
         fetchResponse: { preferences: Record<string, unknown>; storedKeys?: string[]; sensitiveKeys?: string[] };
         setBaseUrl(): void;
         fetchAll(): Promise<{ preferences: Record<string, unknown>; storedKeys?: string[] }>;
@@ -63,12 +66,14 @@ function makeService(): {
     inspected: Map<string, unknown>;
     applied: Array<[string, unknown]>;
     messages: string[];
+    warns: string[];
     fire(preferenceName: string): Promise<void>;
 } {
     const values = new Map<string, unknown>();
     const inspected = new Map<string, unknown>();
     const applied: Array<[string, unknown]> = [];
     const messages: string[] = [];
+    const warns: string[] = [];
     let listener: ((event: { preferenceName: string }) => void) | undefined;
 
     const preferenceService = {
@@ -94,6 +99,9 @@ function makeService(): {
         calls: [] as string[],
         lastBulk: undefined as Record<string, unknown> | undefined,
         unreachable: false,
+        bulkError: undefined as unknown,
+        putErrors: new Map<string, unknown>(),
+        deleteErrors: new Map<string, unknown>(),
         fetchResponse: { preferences: {} as Record<string, unknown>, storedKeys: [] as string[] },
         setBaseUrl(): void { /* noop */ },
         async fetchAll() {
@@ -107,6 +115,9 @@ function makeService(): {
             if (this.unreachable) {
                 throw axiosUnreachable();
             }
+            if (this.putErrors.has(key)) {
+                throw this.putErrors.get(key);
+            }
         },
         async updateBulk(bulk: Record<string, unknown>) {
             this.calls.push(`patch:${Object.keys(bulk).join(',')}`);
@@ -114,16 +125,25 @@ function makeService(): {
             if (this.unreachable) {
                 throw axiosUnreachable();
             }
+            if (this.bulkError !== undefined) {
+                throw this.bulkError;
+            }
         },
         async reset(key: string) {
             this.calls.push(`delete:${key}`);
             if (this.unreachable) {
                 throw axiosUnreachable();
             }
+            if (this.deleteErrors.has(key)) {
+                throw this.deleteErrors.get(key);
+            }
         },
     };
 
-    const messageService = { error: (message: string) => { messages.push(message); } };
+    const messageService = {
+        error: (message: string) => { messages.push(message); },
+        warn: (message: string) => { warns.push(message); }
+    };
 
     const service = new PreferenceSyncService(
         preferenceService as never,
@@ -139,8 +159,18 @@ function makeService(): {
         inspected,
         applied,
         messages,
+        warns,
         fire: preferenceName => Promise.resolve(listener!({ preferenceName }) as unknown as void)
     };
+}
+
+/** Erreur axios avec réponse HTTP (statut + message backend éventuel). */
+function axiosHttpError(status: number, message?: string): { isAxiosError: boolean; response: { status: number; data: { message?: string } } } {
+    return { isAxiosError: true, response: { status, data: message ? { message } : {} } };
+}
+
+function setPendingSync(entries: Record<string, string>): void {
+    storage.setItem(PENDING_KEY, JSON.stringify(entries));
 }
 
 function pendingSync(): Record<string, string> {
@@ -149,7 +179,7 @@ function pendingSync(): Record<string, string> {
 }
 
 async function main(): Promise<void> {
-    const { service, api, values, inspected, applied, messages, fire } = makeService();
+    const { service, api, values, inspected, applied, messages, warns, fire } = makeService();
     const internals = service as unknown as {
         flushPendingSync(): Promise<string>;
         pullFromBackend(excludedKeys: Set<string>): Promise<string>;
@@ -238,6 +268,72 @@ async function main(): Promise<void> {
     api.unreachable = true;
     const outcome = await internals.pullFromBackend(new Set());
     assert.equal(outcome, 'unreachable');
+
+    // ── 12. PATCH groupé refusé 400 → repli unitaire, clé 400 droppée ─────
+    api.unreachable = false;
+    api.calls.length = 0;
+    warns.length = 0;
+    values.set(BACKEND_A, 'okA');
+    values.set(BACKEND_B, 'mauvaiseValeur');
+    setPendingSync({ [BACKEND_A]: 'set', [BACKEND_B]: 'set' });
+    api.bulkError = axiosHttpError(400, 'lot invalide');
+    api.putErrors.set(BACKEND_B, axiosHttpError(400, 'valeur invalide'));
+    const flushRejected = await internals.flushPendingSync();
+    assert.equal(flushRejected, 'ok', 'une clé droppée ne fait pas échouer le flush');
+    assert.deepEqual(api.calls, [`patch:${BACKEND_A},${BACKEND_B}`, `put:${BACKEND_A}`, `put:${BACKEND_B}`],
+        'le PATCH refusé est suivi d\'un PUT unitaire par clé');
+    assert.deepEqual(pendingSync(), {}, 'clés acceptées et refusées sortent toutes de la file');
+    assert.equal(warns.length, 1, 'un seul warn récapitulatif est affiché');
+    assert.ok(warns[0].includes('« B »'), 'le warn cite le libellé de la clé refusée');
+    assert.ok(!warns[0].includes('« A »'), 'le warn ne cite pas la clé acceptée');
+    api.bulkError = undefined;
+    api.putErrors.clear();
+
+    // ── 13. Erreur réseau sur le PATCH groupé → file inchangée ────────────
+    api.calls.length = 0;
+    setPendingSync({ [BACKEND_A]: 'set', [BACKEND_B]: 'set' });
+    api.unreachable = true;
+    const flushNetwork = await internals.flushPendingSync();
+    assert.equal(flushNetwork, 'unreachable');
+    assert.deepEqual(pendingSync(), { [BACKEND_A]: 'set', [BACKEND_B]: 'set' }, 'toute la file est conservée');
+    assert.deepEqual(api.calls, [`patch:${BACKEND_A},${BACKEND_B}`], 'aucun envoi unitaire n\'est tenté');
+    api.unreachable = false;
+
+    // ── 14. DELETE 404 → la clé reset sort de la file sans warning ────────
+    api.calls.length = 0;
+    warns.length = 0;
+    storage.removeItem(PENDING_KEY);
+    setPendingSync({ [BACKEND_B]: 'reset' });
+    api.deleteErrors.set(BACKEND_B, axiosHttpError(404));
+    const flushDelete404 = await internals.flushPendingSync();
+    assert.equal(flushDelete404, 'ok');
+    assert.deepEqual(pendingSync(), {}, 'le reset 404 est retiré de la file');
+    assert.equal(warns.length, 0, 'un reset 404 n\'est pas signalé comme un rejet');
+    api.deleteErrors.clear();
+
+    // ── 15. Cas nominal : PATCH réussi + DELETE réussi → file vide ────────
+    api.calls.length = 0;
+    warns.length = 0;
+    setPendingSync({ [BACKEND_A]: 'set', [BACKEND_B]: 'reset' });
+    const flushNominal = await internals.flushPendingSync();
+    assert.equal(flushNominal, 'ok');
+    assert.deepEqual(api.calls, [`patch:${BACKEND_A}`, `delete:${BACKEND_B}`]);
+    assert.deepEqual(pendingSync(), {}, 'la file est vidée');
+    assert.equal(warns.length, 0, 'aucun warning au nominal');
+
+    // ── 16. PUT unitaire en 5xx → la clé reste en file, retour 'error' ────
+    api.calls.length = 0;
+    warns.length = 0;
+    setPendingSync({ [BACKEND_A]: 'set', [BACKEND_B]: 'set' });
+    api.bulkError = axiosHttpError(400, 'lot invalide');
+    api.putErrors.set(BACKEND_B, axiosHttpError(500));
+    const flush5xx = await internals.flushPendingSync();
+    assert.equal(flush5xx, 'error', 'un reste 5xx donne un outcome error');
+    assert.deepEqual(pendingSync(), { [BACKEND_B]: 'set' }, 'seule la clé en 5xx reste en file');
+    assert.equal(warns.length, 0, 'un 5xx n\'est pas un rejet définitif');
+    api.bulkError = undefined;
+    api.putErrors.clear();
+    storage.removeItem(PENDING_KEY);
 
     console.log('preference-sync-service: OK');
 }

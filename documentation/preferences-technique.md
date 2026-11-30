@@ -168,7 +168,12 @@ Au démarrage :
 1. Le service lit `geoApp.backend.apiBaseUrl`.
 2. Il rejoue d'abord la file d'attente des écritures échouées (`localStorage`, clé
    `geoApp.preferences.pendingSync.v1`) : un seul `PATCH /api/preferences` pour les
-   `set` (valeurs relues au moment de l'envoi), un `DELETE` par `reset`.
+   `set` (valeurs relues au moment de l'envoi), un `DELETE` par `reset`. Le PATCH
+   est atomique côté backend (toutes les valeurs sont validées avant la moindre
+   écriture) : s'il est refusé, chaque clé est retentée unitairement pour isoler
+   le rejet. Une clé refusée en 4xx sort définitivement de la file (avec un toast
+   récapitulatif) au lieu d'y rester bloquée indéfiniment ; seules les erreurs
+   réseau et 5xx l'y conservent.
 3. Il appelle ensuite `GET /api/preferences` et applique les valeurs dans
    `PreferenceService`, en ne retenant que :
    - les clés `x-targets` contenant `backend` ;
@@ -213,7 +218,9 @@ Routes :
   sont journalisées `<masquée>` dans les logs.
 - `DELETE /api/preferences/<key>` : supprime la ligne `AppConfig` (retour au
   défaut du schéma).
-- `PATCH /api/preferences` : modification en lot.
+- `PATCH /api/preferences` : modification en lot, atomique — toutes les valeurs
+  sont validées et normalisées avant la moindre écriture, puis enregistrées en un
+  seul commit ; un lot invalide n'est jamais partiellement appliqué.
 
 La logique métier est dans `backend/gc_backend/utils/preferences.py`.
 
@@ -234,7 +241,7 @@ Les valeurs backend sont stockées dans `AppConfig` sous la clé complète `geoA
 
 ### Types supportés côté backend
 
-La normalisation backend gère les types scalaires (`boolean`, `integer`, `number`, `string`) avec enum et bornes, **ainsi que `array` et `object`** : `_normalize_value` route les tableaux vers `_normalize_array_value` (coercition par `items.type`, contrôle de `items.enum`, dédoublonnage si `uniqueItems`) et laisse passer les objets tels quels, sans validation de `properties`. Une préférence `array`/`object` peut donc déclarer `x-targets: ["frontend", "backend"]` sans travail préalable — c'est déjà le cas de `geoApp.alphabets.favoriteIds`. Couverture : `backend/tests/test_preferences_api.py`.
+La normalisation backend est **stricte** : `null` est rejeté partout (la réinitialisation passe par `DELETE`), les booléens n'acceptent que les booléens et les chaînes `true/false/1/0/yes/no/on/off`, les entiers rejettent les booléens et les floats non entiers (3.9), les nombres doivent être finis (pas de NaN/inf), les chaînes n'acceptent que des chaînes. Elle gère les types scalaires (`boolean`, `integer`, `number`, `string`) avec enum et bornes, **ainsi que `array` et `object`** : `_normalize_value` route les tableaux vers `_normalize_array_value` (coercition par `items.type`, contrôle de `items.enum`, dédoublonnage si `uniqueItems`) ; les objets sont validés contre `additionalProperties` lorsqu'il est déclaré (type et enum des valeurs), sans validation des `properties` imbriquées. Une préférence `array`/`object` peut donc déclarer `x-targets: ["frontend", "backend"]` sans travail préalable — c'est déjà le cas de `geoApp.alphabets.favoriteIds`. Couverture : `backend/tests/test_preferences_api.py`.
 
 ## Outils `@Aide`
 

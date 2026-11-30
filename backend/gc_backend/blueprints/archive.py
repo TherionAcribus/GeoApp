@@ -299,12 +299,9 @@ def update_archive_settings():
         if 'auto_sync_enabled' not in data:
             return jsonify({'error': 'Champ "auto_sync_enabled" requis'}), 400
 
-        from ..models import AppConfig
-        from ..database import db
+        from ..utils.preferences import set_preference_value
 
-        value = bool(data['auto_sync_enabled'])
-        AppConfig.set_value('geoApp.archive.autoSync.enabled', str(value).lower())
-        db.session.commit()
+        value = set_preference_value('geoApp.archive.autoSync.enabled', data['auto_sync_enabled'])
 
         if not value:
             logger.warning("Archive auto-sync DISABLED by user via settings API")
@@ -313,6 +310,8 @@ def update_archive_settings():
             'auto_sync_enabled': value,
             'warning': None if value else '⚠️ L\'archivage automatique est désactivé. Les données de résolution ne seront plus sauvegardées automatiquement.',
         })
+    except ValueError as e:
+        return jsonify({'error': 'Valeur invalide', 'message': str(e)}), 400
     except Exception as e:
         from ..database import db
         db.session.rollback()

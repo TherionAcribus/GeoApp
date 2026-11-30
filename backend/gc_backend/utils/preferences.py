@@ -1,4 +1,5 @@
 import json
+import math
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -78,22 +79,37 @@ def get_value_or_default(key: str, fallback: Any = None) -> Any:
         return fallback
 
 
-def set_preference_value(key: str, value: Any) -> Any:
+def _validate_and_normalize(key: str, value: Any) -> Any:
+    """Validation + normalisation d'une préférence, sans aucune écriture en base."""
     definition = get_preference_definition(key)
     if not definition:
         raise KeyError(f"Préférence inconnue: {key}")
 
-    normalized = _normalize_value(definition, value)
+    try:
+        return _normalize_value(definition, value)
+    except ValueError as error:
+        raise ValueError(f"{key} : {error}") from error
+
+
+def set_preference_value(key: str, value: Any) -> Any:
+    normalized = _validate_and_normalize(key, value)
     AppConfig.set_value(key, json.dumps(normalized))
     db.session.commit()
     return normalized
 
 
 def set_preferences_bulk(values: Dict[str, Any]) -> Dict[str, Any]:
-    updated: Dict[str, Any] = {}
+    # Phase 1 : validation de toutes les clés avant la moindre écriture,
+    # pour qu'un PATCH invalide ne soit jamais partiellement appliqué.
+    normalized_values: Dict[str, Any] = {}
     for key, value in values.items():
-        updated[key] = set_preference_value(key, value)
-    return updated
+        normalized_values[key] = _validate_and_normalize(key, value)
+
+    # Phase 2 : écriture de toutes les lignes puis un commit unique.
+    for key, normalized in normalized_values.items():
+        AppConfig.set_value(key, json.dumps(normalized))
+    db.session.commit()
+    return normalized_values
 
 
 def reset_preference_value(key: str) -> bool:
@@ -114,39 +130,23 @@ def reset_preference_value(key: str) -> bool:
     return True
 
 
+_BOOLEAN_STRINGS = {
+    'true': True,
+    'false': False,
+    '1': True,
+    '0': False,
+    'yes': True,
+    'no': False,
+    'on': True,
+    'off': False,
+}
+
+
 def _normalize_value(definition: Dict[str, Any], value: Any) -> Any:
-    pref_type = definition.get('type')
+    if value is None:
+        raise ValueError('Valeur nulle non autorisée (utiliser DELETE pour réinitialiser)')
 
-    if pref_type == 'boolean':
-        if isinstance(value, bool):
-            normalized = value
-        elif isinstance(value, str):
-            normalized = value.lower() in ('true', '1', 'yes', 'on')
-        else:
-            raise ValueError('Valeur booléenne attendue')
-    elif pref_type == 'integer':
-        try:
-            normalized = int(value)
-        except (TypeError, ValueError):
-            raise ValueError('Valeur entière attendue')
-    elif pref_type == 'number':
-        try:
-            normalized = float(value)
-        except (TypeError, ValueError):
-            raise ValueError('Valeur numérique attendue')
-    elif pref_type == 'array':
-        if not isinstance(value, list):
-            raise ValueError('Valeur tableau attendue')
-        normalized = _normalize_array_value(definition, value)
-    elif pref_type == 'object':
-        if not isinstance(value, dict):
-            raise ValueError('Valeur objet attendue')
-        normalized = value
-    else:
-        normalized = str(value) if value is not None else None
-
-    if normalized is None:
-        return None
+    normalized = _coerce_typed_value(definition.get('type'), value, definition)
 
     enum_values = definition.get('enum')
     if enum_values and normalized not in enum_values:
@@ -159,6 +159,92 @@ def _normalize_value(definition: Dict[str, Any], value: Any) -> Any:
     if maximum is not None and normalized > maximum:
         raise ValueError(f"Valeur maximale {maximum}")
 
+    return normalized
+
+
+def _coerce_typed_value(pref_type: Optional[str], value: Any, definition: Dict[str, Any]) -> Any:
+    if pref_type == 'boolean':
+        return _coerce_boolean(value)
+    if pref_type == 'integer':
+        return _coerce_integer(value)
+    if pref_type == 'number':
+        return _coerce_number(value)
+    if pref_type == 'array':
+        if not isinstance(value, list):
+            raise ValueError('Valeur tableau attendue')
+        return _normalize_array_value(definition, value)
+    if pref_type == 'object':
+        if not isinstance(value, dict):
+            raise ValueError('Valeur objet attendue')
+        return _normalize_object_value(definition, value)
+    if isinstance(value, str):
+        return value
+    raise ValueError('Valeur chaîne attendue')
+
+
+def _coerce_boolean(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        mapped = _BOOLEAN_STRINGS.get(value.strip().lower())
+        if mapped is not None:
+            return mapped
+    raise ValueError('Valeur booléenne attendue')
+
+
+def _coerce_integer(value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValueError('Valeur entière attendue')
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        if value.is_integer():
+            return int(value)
+        raise ValueError('Valeur entière attendue')
+    if isinstance(value, str):
+        try:
+            return int(value.strip())
+        except ValueError:
+            raise ValueError('Valeur entière attendue')
+    raise ValueError('Valeur entière attendue')
+
+
+def _coerce_number(value: Any) -> float:
+    if isinstance(value, bool):
+        raise ValueError('Valeur numérique attendue')
+    if isinstance(value, (int, float)):
+        normalized = float(value)
+    elif isinstance(value, str):
+        try:
+            normalized = float(value.strip())
+        except ValueError:
+            raise ValueError('Valeur numérique attendue')
+    else:
+        raise ValueError('Valeur numérique attendue')
+    if not math.isfinite(normalized):
+        raise ValueError('Valeur numérique finie attendue')
+    return normalized
+
+
+def _normalize_object_value(definition: Dict[str, Any], value: Dict[str, Any]) -> Dict[str, Any]:
+    additional = definition.get('additionalProperties')
+    if not isinstance(additional, dict):
+        return value
+
+    value_type = additional.get('type')
+    value_enum = additional.get('enum')
+    if not value_type and not value_enum:
+        return value
+
+    normalized: Dict[str, Any] = {}
+    for object_key, object_value in value.items():
+        if value_type:
+            coerced = _coerce_typed_value(value_type, object_value, {})
+        else:
+            coerced = object_value
+        if value_enum and coerced not in value_enum:
+            raise ValueError(f"Valeur invalide dans l'objet. Options: {value_enum}")
+        normalized[object_key] = coerced
     return normalized
 
 

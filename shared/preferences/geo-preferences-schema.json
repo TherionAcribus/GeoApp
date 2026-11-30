@@ -769,7 +769,7 @@
         "strong",
         "web"
       ],
-      "default": "fast",
+      "default": "default",
       "title": "Chat IA - profil codes secrets",
       "description": "Profil IA prefere pour les workflows GeoApp centres sur les codes secrets. Utiliser 'default' pour reutiliser geoApp.chat.defaultProfile.",
       "x-ui": {
@@ -808,7 +808,7 @@
         "strong",
         "web"
       ],
-      "default": "strong",
+      "default": "default",
       "title": "Chat IA - profil formules",
       "description": "Profil IA prefere pour les workflows GeoApp de type formule. Utiliser 'default' pour reutiliser geoApp.chat.defaultProfile.",
       "x-ui": {
@@ -847,7 +847,7 @@
         "strong",
         "web"
       ],
-      "default": "web",
+      "default": "default",
       "title": "Chat IA - profil checkers",
       "description": "Profil IA prefere pour les workflows GeoApp impliquant des checkers. Utiliser 'default' pour reutiliser geoApp.chat.defaultProfile.",
       "x-ui": {
@@ -886,7 +886,7 @@
         "strong",
         "web"
       ],
-      "default": "strong",
+      "default": "default",
       "title": "Chat IA - profil contenu caché",
       "description": "Profil IA prefere pour les workflows GeoApp centres sur le contenu cache HTML, CSS ou texte. Utiliser 'default' pour reutiliser geoApp.chat.defaultProfile.",
       "x-ui": {
@@ -925,7 +925,7 @@
         "strong",
         "web"
       ],
-      "default": "strong",
+      "default": "default",
       "title": "Chat IA - profil énigmes image",
       "description": "Profil IA prefere pour les workflows GeoApp lies aux enigmes image, OCR et analyse visuelle. Utiliser 'default' pour reutiliser geoApp.chat.defaultProfile.",
       "x-ui": {
@@ -965,7 +965,7 @@
         "automation",
         "debug"
       ],
-      "default": "guided",
+      "default": "automation",
       "description": "Profil comportemental GeoApp appliqué aux conversations IA. Les profils modèle fast/strong/web restent séparés ; offline force aussi l'agent local et exige un modèle vérifiable comme local.",
       "x-ui": {
         "section": "Comportement",
@@ -1179,24 +1179,53 @@
         "image"
       ]
     },
+    "geoApp.chat.images.recommendedLimit": {
+      "type": "integer",
+      "default": 5,
+      "minimum": 1,
+      "maximum": 50,
+      "title": "Chat IA - Nombre d'images conseillé",
+      "description": "Nombre d'images conseillé pour les envois Chat IA depuis la galerie GeoApp. Cette valeur pilote la présélection ; il reste possible de dépasser cette limite avec un avertissement.",
+      "x-ui": {
+        "section": "Images",
+        "label": "Images conseillées par envoi",
+        "order": 10,
+        "keywords": [
+          "images",
+          "galerie",
+          "envoi"
+        ]
+      },
+      "x-category": "chat",
+      "x-targets": [
+        "frontend"
+      ],
+      "x-tags": [
+        "chat",
+        "geoapp",
+        "images"
+      ]
+    },
     "geoApp.chat.promptPack": {
       "type": "string",
       "title": "Chat IA - Pack de prompt",
       "enum": [
+        "auto",
         "guided",
         "safe",
         "offline",
         "automation",
         "debug"
       ],
-      "default": "guided",
-      "description": "Pack de prompt systeme GeoApp utilise par l'agent. Les variantes sont resolues via PromptService Theia.",
+      "default": "auto",
+      "description": "Pack de prompt système GeoApp utilisé par l'agent. 'auto' fait suivre le pack au profil comportemental courant. Les variantes sont résolues via PromptService Theia.",
       "x-ui": {
         "section": "Policy tools et skills",
         "label": "Pack de prompt",
         "advanced": true,
         "order": 300,
         "enumLabels": {
+          "auto": "Automatique (suit le comportement)",
           "guided": "Guidé",
           "safe": "Prudent",
           "offline": "Hors ligne",
@@ -1262,6 +1291,14 @@
       "type": "object",
       "title": "Chat IA - Overrides skills",
       "default": {},
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "default",
+          "enabled",
+          "disabled"
+        ]
+      },
       "description": "Overrides par nom de skill GeoApp. Valeurs supportees: \"enabled\", \"disabled\" ou \"default\".",
       "x-ui": {
         "section": "Policy tools et skills",
@@ -1289,6 +1326,15 @@
       "type": "object",
       "title": "Chat IA - Overrides tools",
       "default": {},
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "default",
+          "enabled",
+          "disabled",
+          "confirm"
+        ]
+      },
       "description": "Overrides par registryId de tool GeoApp. Valeurs supportees: \"enabled\", \"disabled\", \"confirm\" ou \"default\".",
       "x-ui": {
         "section": "Policy tools et skills",
@@ -1765,6 +1811,53 @@
       "x-tags": [
         "zones",
         "geocaches",
+        "ui"
+      ]
+    },
+    "geoApp.zones.sort": {
+      "type": "object",
+      "default": {
+        "key": "name",
+        "direction": "asc"
+      },
+      "properties": {
+        "key": {
+          "type": "string",
+          "enum": [
+            "name",
+            "created_at",
+            "geocaches_count",
+            "latest_geocache_created_at",
+            "latest_resolution_updated_at"
+          ]
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        }
+      },
+      "title": "Tri de la liste des zones",
+      "description": "Dernier tri utilisé pour la liste des zones, restauré à l'ouverture du panneau.",
+      "x-ui": {
+        "section": "Zones",
+        "label": "Tri de la liste des zones",
+        "order": 40,
+        "advanced": true,
+        "keywords": [
+          "tri",
+          "zones",
+          "liste"
+        ]
+      },
+      "x-category": "ui",
+      "x-targets": [
+        "frontend"
+      ],
+      "x-tags": [
+        "zones",
         "ui"
       ]
     },
@@ -4547,22 +4640,304 @@
         "sources"
       ]
     },
+    "geoApp.earthCoach.analysis.maxImages": {
+      "type": "integer",
+      "default": 8,
+      "minimum": 1,
+      "maximum": 20,
+      "title": "EarthCoach - Images maximum d'un dossier terrain",
+      "description": "Nombre maximal d'images qu'un dossier terrain EarthCoach peut envoyer au modèle. L'envoi est bloqué au-delà, sans troncature silencieuse.",
+      "x-ui": {
+        "section": "Analyse",
+        "label": "Images maximum par dossier",
+        "order": 10,
+        "keywords": [
+          "images",
+          "dossier terrain",
+          "vision"
+        ]
+      },
+      "x-category": "earthcoach",
+      "x-targets": [
+        "frontend"
+      ],
+      "x-tags": [
+        "earthcoach",
+        "images"
+      ]
+    },
+    "geoApp.earthCoach.listing.language": {
+      "type": "string",
+      "default": "fr",
+      "title": "EarthCoach - Langue de listing préférée",
+      "description": "Langue de listing préférée par EarthCoach avant le repli français, anglais, puis première version complète.",
+      "x-ui": {
+        "section": "Analyse",
+        "label": "Langue de listing préférée",
+        "order": 20,
+        "keywords": [
+          "listing",
+          "langue",
+          "traduction"
+        ]
+      },
+      "x-category": "earthcoach",
+      "x-targets": [
+        "frontend"
+      ],
+      "x-tags": [
+        "earthcoach",
+        "language"
+      ]
+    },
+    "geoApp.earthCoach.response.language": {
+      "type": "string",
+      "enum": [
+        "fr",
+        "en",
+        "de",
+        "es",
+        "it",
+        "nl",
+        "pt"
+      ],
+      "default": "fr",
+      "title": "EarthCoach - Langue de réponse",
+      "description": "Langue utilisée pour traduire les questions EarthCache et générer la réponse finale EarthCoach.",
+      "x-ui": {
+        "section": "Réponse",
+        "label": "Langue de la réponse",
+        "order": 10,
+        "enumLabels": {
+          "fr": "Français",
+          "en": "Anglais",
+          "de": "Allemand",
+          "es": "Espagnol",
+          "it": "Italien",
+          "nl": "Néerlandais",
+          "pt": "Portugais"
+        },
+        "keywords": [
+          "langue",
+          "traduction",
+          "réponse"
+        ]
+      },
+      "x-category": "earthcoach",
+      "x-targets": [
+        "frontend"
+      ],
+      "x-tags": [
+        "earthcoach",
+        "language"
+      ]
+    },
+    "geoApp.outing.analysis.detailLevel": {
+      "type": "string",
+      "enum": [
+        "light",
+        "standard",
+        "full"
+      ],
+      "default": "standard",
+      "title": "Analyse de sortie - Niveau de détail",
+      "description": "Analyse IA de sortie : niveau de détail proposé par défaut. 'light' n'envoie pas le listing, 'full' envoie un extrait long et davantage de logs.",
+      "x-ui": {
+        "section": "Analyse de sortie",
+        "label": "Niveau de détail",
+        "order": 10,
+        "enumLabels": {
+          "light": "Léger",
+          "standard": "Standard",
+          "full": "Complet"
+        },
+        "keywords": [
+          "sortie",
+          "analyse",
+          "détail"
+        ]
+      },
+      "x-category": "ai",
+      "x-targets": [
+        "frontend"
+      ],
+      "x-tags": [
+        "outing",
+        "analysis"
+      ]
+    },
+    "geoApp.outing.analysis.recentLogsCount": {
+      "type": "integer",
+      "default": 5,
+      "minimum": 0,
+      "maximum": 20,
+      "title": "Analyse de sortie - Logs récents par cache",
+      "description": "Analyse IA de sortie : nombre de logs récents transmis par géocache.",
+      "x-ui": {
+        "section": "Analyse de sortie",
+        "label": "Logs récents par cache",
+        "order": 20,
+        "keywords": [
+          "sortie",
+          "logs",
+          "historique"
+        ]
+      },
+      "x-category": "ai",
+      "x-targets": [
+        "frontend"
+      ],
+      "x-tags": [
+        "outing",
+        "analysis"
+      ]
+    },
+    "geoApp.outing.analysis.gearLogsCount": {
+      "type": "integer",
+      "default": 8,
+      "minimum": 0,
+      "maximum": 20,
+      "title": "Analyse de sortie - Logs matériel par cache",
+      "description": "Analyse IA de sortie : nombre maximum de logs mentionnant du matériel transmis par géocache. Ces logs sont sélectionnés sur tout l'historique, pas seulement les plus récents.",
+      "x-ui": {
+        "section": "Analyse de sortie",
+        "label": "Logs matériel par cache",
+        "order": 30,
+        "keywords": [
+          "sortie",
+          "matériel",
+          "logs"
+        ]
+      },
+      "x-category": "ai",
+      "x-targets": [
+        "frontend"
+      ],
+      "x-tags": [
+        "outing",
+        "analysis"
+      ]
+    },
+    "geoApp.outing.analysis.warnAboveCount": {
+      "type": "integer",
+      "default": 25,
+      "minimum": 1,
+      "maximum": 60,
+      "title": "Analyse de sortie - Avertissement de volume",
+      "description": "Analyse IA de sortie : au-delà de ce nombre de géocaches, un avertissement signale le volume envoyé au modèle.",
+      "x-ui": {
+        "section": "Analyse de sortie",
+        "label": "Avertissement de volume",
+        "order": 40,
+        "keywords": [
+          "sortie",
+          "volume",
+          "avertissement"
+        ]
+      },
+      "x-category": "ai",
+      "x-targets": [
+        "frontend"
+      ],
+      "x-tags": [
+        "outing",
+        "analysis"
+      ]
+    },
+    "geoApp.outing.analysis.adaptiveBudget": {
+      "type": "boolean",
+      "default": true,
+      "title": "Analyse de sortie - Budget adaptatif",
+      "description": "Analyse IA de sortie : budget adaptatif. Actif, le listing n'est transmis que pour les caches qui posent une question (drapeau matériel non résolu, santé dégradée, étapes, questions sur place, terrain élevé) ; les caches saines sans particularité se contentent de leurs attributs, de leur hint et du matériel repéré par balayage. Inactif, le niveau de détail s'applique uniformément à toute la sélection.",
+      "x-ui": {
+        "section": "Analyse de sortie",
+        "label": "Budget adaptatif",
+        "order": 50,
+        "keywords": [
+          "sortie",
+          "budget",
+          "tokens"
+        ]
+      },
+      "x-category": "ai",
+      "x-targets": [
+        "frontend"
+      ],
+      "x-tags": [
+        "outing",
+        "analysis"
+      ]
+    },
+    "geoApp.outing.analysis.maxPromptTokens": {
+      "type": "integer",
+      "default": 30000,
+      "minimum": 0,
+      "maximum": 400000,
+      "title": "Analyse de sortie - Plafond de tokens du prompt",
+      "description": "Analyse IA de sortie : plafond dur du prompt, en tokens estimés, prompt système compris. Au-delà, le contenu est réduit automatiquement (listings d'abord, logs ensuite) et la réduction est annoncée au modèle comme à l'utilisateur. Mettre 0 pour désactiver le plafond.",
+      "x-ui": {
+        "section": "Analyse de sortie",
+        "label": "Plafond de tokens du prompt",
+        "order": 60,
+        "keywords": [
+          "sortie",
+          "tokens",
+          "prompt"
+        ]
+      },
+      "x-category": "ai",
+      "x-targets": [
+        "frontend"
+      ],
+      "x-tags": [
+        "outing",
+        "analysis"
+      ]
+    },
+    "geoApp.outing.analysis.refreshLogsCount": {
+      "type": "integer",
+      "default": 25,
+      "minimum": 5,
+      "maximum": 100,
+      "title": "Analyse de sortie - Logs rafraîchis par cache",
+      "description": "Analyse IA de sortie : nombre de logs récupérés par géocache lors du rafraîchissement proposé avant l'analyse. Plus haut donne un historique plus long à la santé calculée, au prix d'une collecte plus lente.",
+      "x-ui": {
+        "section": "Analyse de sortie",
+        "label": "Logs rafraîchis par cache",
+        "order": 70,
+        "keywords": [
+          "sortie",
+          "rafraîchissement",
+          "logs"
+        ]
+      },
+      "x-category": "ai",
+      "x-targets": [
+        "frontend"
+      ],
+      "x-tags": [
+        "outing",
+        "analysis"
+      ]
+    },
     "geoApp.geocache.externalLinks.openMode": {
       "type": "string",
       "enum": [
-        "new-tab",
-        "new-window"
+        "same-group",
+        "new-group",
+        "external-window"
       ],
-      "default": "new-tab",
+      "default": "same-group",
       "title": "Mode d'ouverture des liens externes",
-      "description": "Contrôle comment les liens externes dans les détails de géocache sont ouverts (nouvel onglet du navigateur ou nouvelle fenêtre).",
+      "description": "Ouverture des liens externes de la fiche géocache (description, GC.com) : 'same-group' ouvre un onglet mini-navigateur dans le groupe courant, 'new-group' dans un nouveau groupe d'onglets (split), 'external-window' dans une fenêtre externe.",
       "x-ui": {
         "section": "Navigation",
         "label": "Liens externes des fiches",
         "order": 320,
         "enumLabels": {
-          "new-tab": "Nouvel onglet",
-          "new-window": "Nouvelle fenêtre"
+          "same-group": "Même groupe d'onglets",
+          "new-group": "Nouveau groupe d'onglets",
+          "external-window": "Fenêtre externe"
         },
         "keywords": [
           "liens",
@@ -4577,6 +4952,34 @@
       "x-tags": [
         "ui",
         "navigation"
+      ]
+    },
+    "geoApp.geocache.details.collapsedSections": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Sections repliées de la fiche géocache",
+      "description": "Sections repliées de la fiche détail géocache (trackables, description, hints, images, waypoints, checkers). Gérée automatiquement par les boutons de bascule des en-têtes de section.",
+      "x-ui": {
+        "section": "Fiche géocache",
+        "label": "Sections repliées",
+        "order": 340,
+        "advanced": true,
+        "keywords": [
+          "sections",
+          "repli",
+          "fiche"
+        ]
+      },
+      "x-category": "ui",
+      "x-targets": [
+        "frontend"
+      ],
+      "x-tags": [
+        "ui",
+        "geocache"
       ]
     },
     "geoApp.checkers.linkOpenMode": {

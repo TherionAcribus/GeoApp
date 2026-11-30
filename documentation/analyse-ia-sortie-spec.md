@@ -82,7 +82,7 @@ Tous livrés. Récapitulatif des fichiers produits :
 | 7 | `outing_lexicons.py`, `outing_gear_signals.py`, `outing_analysis_service.py`, `outing-analysis-prompt.ts`, `geoapp-chat-system-prompts.ts` (voir § LOT 7 en fin de document) |
 | 8 | `outing_geography.py`, `outing_sun.py`, `tests/test_outing_geography.py`, endpoint, `outing_analysis_service.py`, les trois fichiers `outing-analysis-*.ts`, `geocaches-service.ts`, `geoapp-chat-system-prompts.ts` |
 | 9 | `outing_time_estimate.py`, `tests/test_outing_time_estimate.py`, `outing_analysis_service.py`, `outing-analysis-types.ts`, `outing-analysis-prompt.ts`, `geoapp-chat-system-prompts.ts` (voir § LOT 9 en fin de document) |
-| 10 | `outing-analysis-budget.ts`, `tests/outing-analysis-budget.test.ts` (27 tests), `outing-analysis-types.ts`, `outing-analysis-prompt.ts`, `outing-analysis-controller.ts`, `geoapp-preference-contribution.ts`, `geoapp-chat-system-prompts.ts` (voir § LOT 10 en fin de document) |
+| 10 | `outing-analysis-budget.ts`, `tests/outing-analysis-budget.test.ts` (27 tests), `outing-analysis-types.ts`, `outing-analysis-prompt.ts`, `outing-analysis-controller.ts`, `geoapp-preference-contribution.ts` (depuis remplacé par le schéma partagé `shared/preferences/geo-preferences-schema.json`), `geoapp-chat-system-prompts.ts` (voir § LOT 10 en fin de document) |
 
 Ordre imposé : 1 → 2 → 3 → 4 → 5. Le lot 3 n'est testable de bout en bout qu'après le
 lot 4 (sans agent dédié, la session s'ouvre sur l'agent GeoApp par défaut, ce qui reste
@@ -823,7 +823,9 @@ son modèle effectif s'affiche dans le panneau de diagnostic.
 
 ### 4.4 Préférences
 
-**Fichier** : `frontend/theia-extensions/zones/src/browser/geoapp-preference-contribution.ts`
+**Fichier** : `shared/preferences/geo-preferences-schema.json` (schéma partagé unique,
+enregistré par l'extension `@mysterai/theia-preferences` — l'ancien
+`geoapp-preference-contribution.ts` de l'extension zones a été supprimé)
 (constantes dans `geoapp-chat-shared.ts`, comme les préférences existantes)
 
 Les constantes vivent dans `outing-analysis-types.ts` (le module de contrat de la

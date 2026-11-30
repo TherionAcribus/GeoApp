@@ -226,6 +226,109 @@ def test_patch_bulk_plugin_preference_refreshes_manager(client, app):
     assert app.plugin_manager.allow_long_running is True
 
 
+INTEGER_KEY = 'geoApp.gpxExport.maxGeocachingLogs'  # integer, min 0 max 50
+NUMBER_KEY = 'geoApp.map.defaultZoom'  # number, min 2 max 18
+STRING_KEY = 'geoApp.backend.apiBaseUrl'  # string sans enum
+BOOLEAN_KEY = 'geoApp.plugins.lazyMode'
+
+
+def test_put_boolean_rejects_unknown_string(client):
+    response = client.put(f'/api/preferences/{BOOLEAN_KEY}', json={'value': 'abc'})
+    assert response.status_code == 400
+
+
+def test_put_boolean_accepts_false_string(client):
+    response = client.put(f'/api/preferences/{BOOLEAN_KEY}', json={'value': 'false'})
+    assert response.status_code == 200
+    assert json.loads(response.data)['value'] is False
+
+
+def test_put_boolean_accepts_true(client):
+    response = client.put(f'/api/preferences/{BOOLEAN_KEY}', json={'value': True})
+    assert response.status_code == 200
+    assert json.loads(response.data)['value'] is True
+
+
+@pytest.mark.parametrize('invalid', [3.9, True, '3.9', 'abc'])
+def test_put_integer_rejects_non_integer_values(client, invalid):
+    response = client.put(f'/api/preferences/{INTEGER_KEY}', json={'value': invalid})
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize('raw,expected', [('7', 7), (3.0, 3), (5, 5)])
+def test_put_integer_accepts_integer_valued_inputs(client, raw, expected):
+    response = client.put(f'/api/preferences/{INTEGER_KEY}', json={'value': raw})
+    assert response.status_code == 200
+    payload = json.loads(response.data)
+    assert payload['value'] == expected
+    assert isinstance(payload['value'], int)
+
+
+@pytest.mark.parametrize('invalid', ['nan', 'inf', True])
+def test_put_number_rejects_non_finite_or_boolean(client, invalid):
+    response = client.put(f'/api/preferences/{NUMBER_KEY}', json={'value': invalid})
+    assert response.status_code == 400
+
+
+def test_put_number_accepts_decimal(client):
+    response = client.put(f'/api/preferences/{NUMBER_KEY}', json={'value': 2.5})
+    assert response.status_code == 200
+    assert json.loads(response.data)['value'] == 2.5
+
+
+@pytest.mark.parametrize('invalid', [{'a': 1}, ['a'], 42, True])
+def test_put_string_rejects_non_string_values(client, invalid):
+    response = client.put(f'/api/preferences/{STRING_KEY}', json={'value': invalid})
+    assert response.status_code == 400
+
+
+def test_put_null_value_is_rejected(client):
+    response = client.put(f'/api/preferences/{BOOLEAN_KEY}', json={'value': None})
+    assert response.status_code == 400
+
+    response = client.get('/api/preferences')
+    assert BOOLEAN_KEY not in json.loads(response.data)['storedKeys']
+
+
+def test_patch_bulk_is_atomic_on_error(client):
+    response = client.patch('/api/preferences', json={'values': {
+        BOOLEAN_KEY: False,
+        INTEGER_KEY: 'abc',
+    }})
+    assert response.status_code == 400
+
+    # La première clé, pourtant valide, ne doit pas avoir été stockée.
+    response = client.get('/api/preferences')
+    payload = json.loads(response.data)
+    assert BOOLEAN_KEY not in payload['storedKeys']
+    assert INTEGER_KEY not in payload['storedKeys']
+
+
+def test_patch_bulk_error_message_includes_key(client):
+    response = client.patch('/api/preferences', json={'values': {
+        INTEGER_KEY: 'abc',
+    }})
+    assert response.status_code == 400
+    payload = json.loads(response.data)
+    assert INTEGER_KEY in payload['message']
+
+
+def test_patch_bulk_valid_stores_all_keys(client):
+    response = client.patch('/api/preferences', json={'values': {
+        BOOLEAN_KEY: False,
+        INTEGER_KEY: 12,
+    }})
+    assert response.status_code == 200
+    payload = json.loads(response.data)
+    assert payload['updated'][BOOLEAN_KEY] is False
+    assert payload['updated'][INTEGER_KEY] == 12
+
+    response = client.get('/api/preferences')
+    stored = json.loads(response.data)['storedKeys']
+    assert BOOLEAN_KEY in stored
+    assert INTEGER_KEY in stored
+
+
 def test_plugin_preference_refresh_failure_does_not_break_response(
     client, app, monkeypatch
 ):

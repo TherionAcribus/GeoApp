@@ -29,7 +29,6 @@ Le widget est un **singleton** (un seul panneau), contrairement aux widgets de d
 | `zone-tabs-manager.ts` | Ouverture du tableau d'une zone (`ZoneGeocachesWidget`). |
 | `geocache-tabs-manager.ts` | Ouverture de la fiche d'une géocache (`GeocacheDetailsWidget`). |
 | `geoapp-widget-events-service.ts` | Bus d'événements inter-widgets (rafraîchissement des zones, changement de géocache). |
-| `geoapp-preference-contribution.ts` | Enregistre auprès de Theia le tri des zones (`geoApp.zones.sort`, non exposé dans la page Préférences). |
 | `style/zones-tree.css` | Styles de l'arbre (lignes, survol, focus, cible de dépôt, formulaire, tri). |
 
 ### Fichiers backend
@@ -139,7 +138,7 @@ C'est le contrat exact de l'endpoint allégé (voir ci-dessous). Ne pas y ajoute
 
 Deux tris **indépendants** :
 
-- **Zones** : clé (`name`, `created_at`, `geocaches_count`, `latest_geocache_created_at`, `latest_resolution_updated_at`) + sens, via les contrôles en haut du panneau. Persisté dans `geoApp.zones.sort` (objet, enregistré par `geoapp-preference-contribution.ts` ; **non** exposé dans la page Préférences — c'est une mémoire de « dernier tri »).
+- **Zones** : clé (`name`, `created_at`, `geocaches_count`, `latest_geocache_created_at`, `latest_resolution_updated_at`) + sens, via les contrôles en haut du panneau. Persisté dans `geoApp.zones.sort` (objet, déclaré dans le schéma partagé `shared/preferences/geo-preferences-schema.json` ; **non** exposé dans la page Préférences — c'est une mémoire de « dernier tri »).
 - **Géocaches** (dans chaque zone) : clé (`gc_code`, `name`, `cache_type`, `created_at`) + sens, via le **sous-menu du clic droit sur une zone** (« Trier les caches par… ») **et** via la page Préférences. Persisté en deux préférences enum **exposées** :
   - `geoApp.zones.geocacheSortKey`
   - `geoApp.zones.geocacheSortDirection`

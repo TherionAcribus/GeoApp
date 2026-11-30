@@ -942,12 +942,12 @@ Valeurs :
 
 ### Schéma de préférences Theia
 
-Les préférences `geoApp.chat.*` sont aussi déclarées dans un schéma Theia (`geoapp-preference-contribution.ts`), ce qui les rend visibles, décrites et validées dans l'éditeur de Settings. Les enums correspondent aux valeurs acceptées (profils modèle, profils comportementaux, `default`/`enabled`/`disabled`/`confirm` pour les overrides).
+Les préférences `geoApp.chat.*` sont aussi déclarées dans le schéma Theia partagé unique (`shared/preferences/geo-preferences-schema.json`, enregistré par l'extension `@mysterai/theia-preferences`), ce qui les rend visibles, décrites et validées dans l'éditeur de Settings. Les enums correspondent aux valeurs acceptées (profils modèle, profils comportementaux, `default`/`enabled`/`disabled`/`confirm` pour les overrides).
 
 Défauts de schéma notables :
 
 - `geoApp.chat.defaultProfile` : `fast` ;
-- `geoApp.chat.behaviorProfile.default` : `guided` ;
+- `geoApp.chat.behaviorProfile.default` : `automation` ;
 - les overrides de workflow (`workflowProfile.*`, `behaviorProfile.workflow.*`) : `default` ;
 - `geoApp.chat.promptPack` : `auto` (voir §12) ;
 - `geoApp.chat.skillPack` : `workflow` ;

@@ -118,8 +118,11 @@ export class PreferenceSyncService implements FrontendApplicationContribution {
     /**
      * Rejoue vers Flask les écritures en attente : un seul PATCH pour les `set`
      * (les valeurs sont relues au moment de l'envoi — la dernière écriture gagne),
-     * puis un DELETE par `reset`. En cas d'échec, toute la file est conservée :
-     * les envois sont idempotents.
+     * puis un DELETE par `reset`. Le PATCH est atomique côté backend : s'il est
+     * refusé (réponse HTTP), chaque clé est retentée unitairement pour ne pas
+     * laisser une clé invalide bloquer indéfiniment les autres. Les clés sortent
+     * de la file dès qu'elles sont acceptées ou définitivement rejetées (4xx) ;
+     * seules les erreurs réseau et 5xx les y conservent.
      */
     private async flushPendingSync(): Promise<'ok' | 'unreachable' | 'error'> {
         const pending = this.loadPendingSync();
@@ -138,23 +141,111 @@ export class PreferenceSyncService implements FrontendApplicationContribution {
             }
         }
 
-        try {
-            if (Object.keys(sets).length > 0) {
+        const rejectedKeys: string[] = [];
+        let hasTransitoryFailure = false;
+
+        const setKeys = Object.keys(sets);
+        let fallbackToUnitarySets = false;
+        if (setKeys.length > 0) {
+            try {
                 await this.apiClient.updateBulk(sets);
+                for (const key of setKeys) {
+                    this.dequeuePendingSync(key);
+                }
+            } catch (error) {
+                if (this.isBackendUnreachable(error)) {
+                    return 'unreachable';
+                }
+                // Le lot a été refusé sans rien écrire (PATCH atomique) : repli
+                // sur des PUT unitaires pour isoler la ou les clés rejetées.
+                fallbackToUnitarySets = true;
             }
-            for (const key of resets) {
-                await this.apiClient.reset(key);
+        }
+
+        if (fallbackToUnitarySets) {
+            for (const key of setKeys) {
+                const outcome = await this.sendPendingKey(key, 'set', () => this.apiClient.update(key, this.getCurrentValue(key)), rejectedKeys);
+                if (outcome === 'unreachable') {
+                    this.notifyRejectedKeys(rejectedKeys);
+                    return 'unreachable';
+                }
+                if (outcome === 'kept') {
+                    hasTransitoryFailure = true;
+                }
             }
-            this.savePendingSync({});
-            console.info(`[GeoPreferences] ${keys.length} préférence(s) en attente synchronisée(s) vers le backend.`);
-            return 'ok';
+        }
+
+        for (const key of resets) {
+            const outcome = await this.sendPendingKey(key, 'reset', () => this.apiClient.reset(key), rejectedKeys);
+            if (outcome === 'unreachable') {
+                this.notifyRejectedKeys(rejectedKeys);
+                return 'unreachable';
+            }
+            if (outcome === 'kept') {
+                hasTransitoryFailure = true;
+            }
+        }
+
+        this.notifyRejectedKeys(rejectedKeys);
+        if (hasTransitoryFailure) {
+            console.error('[GeoPreferences] Certaines préférences en attente n\'ont pas pu être synchronisées (erreur backend transitoire).');
+            return 'error';
+        }
+        console.info(`[GeoPreferences] ${keys.length} préférence(s) en attente synchronisée(s) vers le backend.`);
+        return 'ok';
+    }
+
+    /**
+     * Envoie unitaire d'une clé de la file lors du flush. La clé sort de la file
+     * dès que l'objectif est atteint ou définitivement impossible (4xx) ; elle y
+     * reste sur erreur possiblement transitoire (5xx) ou réseau.
+     */
+    private async sendPendingKey(
+        key: string,
+        intent: PendingSyncIntent,
+        send: () => Promise<unknown>,
+        rejectedKeys: string[]
+    ): Promise<'removed' | 'kept' | 'unreachable'> {
+        try {
+            await send();
+            this.dequeuePendingSync(key);
+            return 'removed';
         } catch (error) {
             if (this.isBackendUnreachable(error)) {
                 return 'unreachable';
             }
-            console.error('[GeoPreferences] Could not flush pending preference changes', error);
-            return 'error';
+            const response = (error as { response?: { status?: number; data?: { message?: string } } })?.response;
+            const status = response?.status;
+            if (status !== undefined && status >= 400 && status < 500) {
+                // Un reset 404 signifie que la clé n'existe déjà plus côté backend :
+                // l'objectif est atteint, ce n'est pas un rejet à signaler.
+                if (!(intent === 'reset' && status === 404)) {
+                    const backendMessage = response?.data?.message;
+                    console.warn(
+                        `[GeoPreferences] Préférence « ${key} » définitivement refusée par le backend (HTTP ${status})`
+                        + (backendMessage ? ` : ${backendMessage}` : '')
+                    );
+                    rejectedKeys.push(key);
+                }
+                this.dequeuePendingSync(key);
+                return 'removed';
+            }
+            // 5xx ou erreur inclassable : possiblement transitoire, la clé reste en file.
+            return 'kept';
         }
+    }
+
+    /** Un seul toast récapitulatif pour les clés définitivement rejetées par le backend. */
+    private notifyRejectedKeys(rejectedKeys: string[]): void {
+        if (rejectedKeys.length === 0) {
+            return;
+        }
+        const labels = rejectedKeys.map(key => this.store.getDefinition(key)?.['x-ui']?.label ?? key);
+        this.messageService.warn(
+            'Certaines préférences n\'ont pas pu être synchronisées car elles ont été refusées par le backend : '
+            + labels.map(label => `« ${label} »`).join(', ')
+            + '. Elles restent appliquées localement mais ne seront plus renvoyées.'
+        );
     }
 
     private async pullFromBackend(excludedKeys: Set<string>): Promise<'ok' | 'unreachable' | 'error'> {
