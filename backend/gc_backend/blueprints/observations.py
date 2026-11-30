@@ -120,7 +120,7 @@ def _serialize_list(geocache: Geocache, observations: list[UserObservation]):
 
 @bp.get('/api/geocaches/<int:geocache_id>/observations')
 def list_geocache_observations(geocache_id: int):
-    geocache = Geocache.query.get(geocache_id)
+    geocache = db.session.get(Geocache, geocache_id)
     if not geocache:
         return jsonify({'error': 'Geocache not found'}), 404
 
@@ -136,7 +136,7 @@ def list_geocache_observations(geocache_id: int):
 @bp.post('/api/geocaches/<int:geocache_id>/observations')
 def create_geocache_observation(geocache_id: int):
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
@@ -181,7 +181,7 @@ def create_geocache_observation(geocache_id: int):
 @bp.put('/api/observations/<int:observation_id>')
 def update_observation(observation_id: int):
     try:
-        observation = UserObservation.query.get(observation_id)
+        observation = db.session.get(UserObservation, observation_id)
         if not observation:
             return jsonify({'error': 'Observation not found'}), 404
 
@@ -228,7 +228,7 @@ def update_observation(observation_id: int):
 @bp.delete('/api/observations/<int:observation_id>')
 def delete_observation(observation_id: int):
     try:
-        observation = UserObservation.query.get(observation_id)
+        observation = db.session.get(UserObservation, observation_id)
         if not observation:
             return jsonify({'error': 'Observation not found'}), 404
         db.session.delete(observation)

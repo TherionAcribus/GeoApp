@@ -119,7 +119,7 @@ def _serialize_list(geocache: Geocache, tasks: list[GeocacheLoggingTask], extra:
 
 @bp.get('/api/geocaches/<int:geocache_id>/logging-tasks')
 def list_logging_tasks(geocache_id: int):
-    geocache = Geocache.query.get(geocache_id)
+    geocache = db.session.get(Geocache, geocache_id)
     if not geocache:
         return jsonify({'error': 'Geocache not found'}), 404
 
@@ -135,7 +135,7 @@ def list_logging_tasks(geocache_id: int):
 @bp.post('/api/geocaches/<int:geocache_id>/logging-tasks')
 def create_logging_task(geocache_id: int):
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
@@ -193,7 +193,7 @@ def replace_logging_tasks(geocache_id: int):
     re-extraction ne doit pas jeter le travail de terrain deja fait.
     """
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
@@ -278,7 +278,7 @@ def replace_logging_tasks(geocache_id: int):
 @bp.put('/api/logging-tasks/<int:task_id>')
 def update_logging_task(task_id: int):
     try:
-        task = GeocacheLoggingTask.query.get(task_id)
+        task = db.session.get(GeocacheLoggingTask, task_id)
         if not task:
             return jsonify({'error': 'Logging task not found'}), 404
 
@@ -337,7 +337,7 @@ def update_logging_task(task_id: int):
 @bp.delete('/api/logging-tasks/<int:task_id>')
 def delete_logging_task(task_id: int):
     try:
-        task = GeocacheLoggingTask.query.get(task_id)
+        task = db.session.get(GeocacheLoggingTask, task_id)
         if not task:
             return jsonify({'error': 'Logging task not found'}), 404
         db.session.delete(task)

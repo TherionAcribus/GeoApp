@@ -103,7 +103,7 @@ class GeocacheImporter:
             logger.error(f"Invalid zone_id type: {type(zone_id)}")
             raise ValueError('invalid_zone_id')
 
-        zone = Zone.query.get(zone_id)
+        zone = db.session.get(Zone, zone_id)
         if zone is None:
             logger.warning(f"Zone {zone_id} not found")
             raise LookupError('zone_not_found')

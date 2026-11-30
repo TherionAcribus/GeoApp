@@ -16,6 +16,7 @@ from loguru import logger
 from typing import Dict, Any, List, Optional, Tuple
 
 from ...geocaches.models import Geocache
+from ...database import db
 from ...services.metasolver_analysis import (
     analyze_metasolver_signature as _analyze_metasolver_signature,
     normalize_max_plugins as _normalize_max_plugins,
@@ -2232,7 +2233,7 @@ def _load_listing_analysis_inputs(data: Dict[str, Any]) -> Dict[str, Any]:
         except (TypeError, ValueError):
             raise ValueError("Le champ 'geocache_id' doit etre un entier")
 
-        geocache_record = Geocache.query.get(geocache_id)
+        geocache_record = db.session.get(Geocache, geocache_id)
         if not geocache_record:
             raise LookupError(f"Aucune geocache avec l'id {geocache_id}")
 

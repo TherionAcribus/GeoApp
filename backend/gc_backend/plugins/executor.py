@@ -24,6 +24,7 @@ import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..geocaches.models import Geocache
+from ..database import db
 
 
 # Profondeur d'imbrication des executions de plugins : >0 quand du code de
@@ -359,7 +360,7 @@ def scoring_context_from_inputs(inputs: Any) -> Dict[str, Any]:
     if not geocache_id:
         return {}
     try:
-        geocache = Geocache.query.get(int(geocache_id))
+        geocache = db.session.get(Geocache, int(geocache_id))
     except Exception:
         return {}
     if geocache is None:

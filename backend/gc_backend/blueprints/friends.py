@@ -1280,7 +1280,7 @@ def geocache_finds(geocache_id: int):
     celle-ci n'est pas joignable (hors ligne), on retourne quand même les
     pseudos, sans lien.
     """
-    geocache = Geocache.query.get(geocache_id)
+    geocache = db.session.get(Geocache, geocache_id)
     if not geocache:
         return jsonify({"success": False, "error": "not_found",
                         "error_message": "Géocache introuvable."}), 404

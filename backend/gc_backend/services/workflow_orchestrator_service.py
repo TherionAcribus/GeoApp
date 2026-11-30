@@ -1019,7 +1019,7 @@ def _load_listing_analysis_inputs(data: Dict[str, Any]) -> Dict[str, Any]:
         except (TypeError, ValueError):
             raise ValueError("Le champ 'geocache_id' doit etre un entier")
 
-        geocache_record = Geocache.query.get(geocache_id)
+        geocache_record = db.session.get(Geocache, geocache_id)
         if not geocache_record:
             raise LookupError(f"Aucune geocache avec l'id {geocache_id}")
 

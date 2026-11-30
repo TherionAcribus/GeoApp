@@ -55,7 +55,7 @@ def _optional_int(value: object, field_name: str) -> int | None:
 
 
 def _load_geocache(geocache_id: int) -> Geocache | None:
-    return Geocache.query.get(geocache_id)
+    return db.session.get(Geocache, geocache_id)
 
 
 def _question_key(value: str) -> str:
@@ -244,7 +244,7 @@ def serialize_workspace(geocache: Geocache) -> dict:
         .order_by(GeocacheImage.id.asc())
         .all()
     )
-    workspace = EarthCoachWorkspace.query.get(geocache.id)
+    workspace = db.session.get(EarthCoachWorkspace, geocache.id)
     if workspace is None:
         return {
             'geocache_id': geocache.id,
@@ -394,7 +394,7 @@ def put_workspace(geocache_id: int):
             raise ValueError('groups must be a list of objects')
         _validated_related_ids(geocache_id, image_contexts, groups)
 
-        workspace = EarthCoachWorkspace.query.get(geocache_id)
+        workspace = db.session.get(EarthCoachWorkspace, geocache_id)
         current_version = workspace.version if workspace else 0
         if expected_version != current_version:
             return jsonify({
@@ -562,7 +562,7 @@ def capture_result(geocache_id: int):
 
 @bp.patch('/api/earthcoach-results/<int:result_id>')
 def update_result(result_id: int):
-    result = EarthCoachResult.query.get(result_id)
+    result = db.session.get(EarthCoachResult, result_id)
     if not result:
         return jsonify({'error': 'EarthCoach result not found'}), 404
     data = request.get_json(silent=True) or {}
@@ -616,7 +616,7 @@ def update_result(result_id: int):
 
 @bp.delete('/api/earthcoach-results/<int:result_id>')
 def delete_result(result_id: int):
-    result = EarthCoachResult.query.get(result_id)
+    result = db.session.get(EarthCoachResult, result_id)
     if not result:
         return jsonify({'error': 'EarthCoach result not found'}), 404
     db.session.delete(result)
@@ -627,7 +627,7 @@ def delete_result(result_id: int):
 @bp.post('/api/earthcoach-results/<int:result_id>/apply')
 def apply_result(result_id: int):
     try:
-        result = EarthCoachResult.query.get(result_id)
+        result = db.session.get(EarthCoachResult, result_id)
         if not result:
             return jsonify({'error': 'EarthCoach result not found'}), 404
         if result.action != 'resolve':
@@ -693,7 +693,7 @@ def merge_result_proposal(result_id: int):
     sans lui, elle est retrouvee par task_id puis par texte. Le texte visible
     de la reponse s'ajoute au Markdown du resultat."""
     try:
-        result = EarthCoachResult.query.get(result_id)
+        result = db.session.get(EarthCoachResult, result_id)
         if not result:
             return jsonify({'error': 'EarthCoach result not found'}), 404
         data = request.get_json(silent=True) or {}

@@ -24,7 +24,7 @@ _ALLOWED_NOTE_TYPES = {"user", "system"}
 @bp.get("/api/geocaches/<int:geocache_id>/notes")
 def get_geocache_notes(geocache_id: int):
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({"error": "Geocache not found"}), 404
 
@@ -98,7 +98,7 @@ def create_geocache_note(geocache_id: int):
 @bp.put("/api/notes/<int:note_id>")
 def update_note(note_id: int):
     try:
-        note = Note.query.get(note_id)
+        note = db.session.get(Note, note_id)
         if not note:
             return jsonify({"error": "Note not found"}), 404
 
@@ -145,7 +145,7 @@ def update_note(note_id: int):
 @bp.delete("/api/notes/<int:note_id>")
 def delete_note(note_id: int):
     try:
-        note = Note.query.get(note_id)
+        note = db.session.get(Note, note_id)
         if not note:
             return jsonify({"error": "Note not found"}), 404
 
@@ -184,7 +184,7 @@ def delete_note(note_id: int):
 @bp.post("/api/geocaches/<int:geocache_id>/notes/sync-from-geocaching")
 def sync_notes_from_geocaching(geocache_id: int):
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({"error": "Geocache not found"}), 404
 
@@ -240,7 +240,7 @@ def sync_notes_from_geocaching(geocache_id: int):
 @bp.post("/api/notes/<int:note_id>/sync-to-geocaching")
 def sync_note_to_geocaching(note_id: int):
     try:
-        note = Note.query.get(note_id)
+        note = db.session.get(Note, note_id)
         if not note:
             return jsonify({"error": "Note not found"}), 404
 
@@ -254,7 +254,7 @@ def sync_note_to_geocaching(note_id: int):
                 return jsonify({"error": "No geocache associated with this note"}), 400
             geocache_id = link.geocache_id
 
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({"error": "Geocache not found"}), 404
 
@@ -303,7 +303,7 @@ def sync_personal_note_to_geocaching(geocache_id: int):
     compris de la vider, en envoyant un contenu vide).
     """
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({"error": "Geocache not found"}), 404
 

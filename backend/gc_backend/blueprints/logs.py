@@ -84,7 +84,7 @@ def _get_uploaded_log_image_file():
 
 @bp.post('/api/geocaches/<int:geocache_id>/logs/images/upload')
 def upload_geocache_log_image(geocache_id: int):
-    geocache = Geocache.query.get(geocache_id)
+    geocache = db.session.get(Geocache, geocache_id)
     if not geocache:
         return jsonify({'error': 'Geocache not found'}), 404
 
@@ -122,7 +122,7 @@ def get_geocache_logs(geocache_id: int):
         JSON avec la liste des logs et métadonnées de pagination
     """
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
         
@@ -298,7 +298,7 @@ def store_geocache_log_images(geocache_id: int, log_id: int):
 @bp.get('/api/geocache-log-images/<int:image_id>/content')
 def get_geocache_log_image_content(image_id: int):
     """Sert le fichier d'une photo de log stockée localement."""
-    image = GeocacheLogImage.query.get(image_id)
+    image = db.session.get(GeocacheLogImage, image_id)
     if not image:
         return jsonify({'error': 'Image not found'}), 404
 
@@ -325,7 +325,7 @@ def delete_geocache_log_images(geocache_id: int):
     stockée » : les photos restent listées dans le panneau, avec le bouton pour
     les récupérer à nouveau. C'est une libération de place, pas un oubli.
     """
-    geocache = Geocache.query.get(geocache_id)
+    geocache = db.session.get(Geocache, geocache_id)
     if not geocache:
         return jsonify({'error': 'Geocache not found'}), 404
 
@@ -630,7 +630,7 @@ def _looks_like_already_logged(result) -> bool:
 @bp.post('/api/geocaches/<int:geocache_id>/logs/submit')
 def submit_geocache_log(geocache_id: int):
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
@@ -863,7 +863,7 @@ def report_geocache_problem(geocache_id: int):
     serait refusé, une issue incertaine (``UNKNOWN_REMOTE_OUTCOME``) se vérifie à la main.
     """
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
         gc_code = geocache.gc_code
@@ -1179,7 +1179,7 @@ def refresh_geocache_logs(geocache_id: int):
         le nombre de logs de la cache sur Geocaching.com quand il est connu.
     """
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
@@ -1257,7 +1257,7 @@ def refresh_geocache_logs_batch():
                 logger.info(f"Logs batch refresh aborted by client after {index} geocache(s)")
                 break
 
-            geocache = Geocache.query.get(geocache_id)
+            geocache = db.session.get(Geocache, geocache_id)
             if not geocache:
                 failed_ids.append(geocache_id)
                 yield json.dumps({
@@ -1348,7 +1348,7 @@ def get_recent_logs_summary(geocache_id: int):
         JSON avec la liste des entrées de résumé et le nombre total de logs
     """
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
@@ -1393,7 +1393,7 @@ def get_log_types(geocache_id: int):
         JSON avec la liste des types et leur nombre
     """
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
         
@@ -1437,7 +1437,7 @@ def get_geocache_logs_analysis(geocache_id: int):
     état normal, pas une erreur — le panneau Logs interroge cette route à chaque
     ouverture de géocache.
     """
-    geocache = Geocache.query.get(geocache_id)
+    geocache = db.session.get(Geocache, geocache_id)
     if not geocache:
         return jsonify({'error': 'Geocache not found'}), 404
 
@@ -1465,7 +1465,7 @@ def save_geocache_logs_analysis(geocache_id: int):
     Les trois compteurs sont le périmètre de l'analyse : sans eux, impossible de
     dire plus tard « faite sur 50 logs sur 300 » ni de repérer qu'elle a vieilli.
     """
-    geocache = Geocache.query.get(geocache_id)
+    geocache = db.session.get(Geocache, geocache_id)
     if not geocache:
         return jsonify({'error': 'Geocache not found'}), 404
 
@@ -1506,7 +1506,7 @@ def save_geocache_logs_analysis(geocache_id: int):
 @bp.delete('/api/geocaches/<int:geocache_id>/logs/analysis')
 def delete_geocache_logs_analysis(geocache_id: int):
     """Supprime l'analyse IA stockée. Supprimer ce qui n'existe pas n'est pas une erreur."""
-    geocache = Geocache.query.get(geocache_id)
+    geocache = db.session.get(Geocache, geocache_id)
     if not geocache:
         return jsonify({'error': 'Geocache not found'}), 404
 
@@ -1525,7 +1525,7 @@ def delete_geocache_logs(geocache_id: int):
         JSON avec le nombre de logs supprimés
     """
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
         

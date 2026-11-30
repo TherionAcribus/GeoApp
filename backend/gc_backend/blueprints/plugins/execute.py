@@ -574,7 +574,7 @@ def execute_plugin(plugin_name: str):
             # se base uniquement sur la presence de resultats.
             has_results = bool(result.get('results'))
             if geocache_id_raw and has_results:
-                geocache_for_tracking = Geocache.query.get(int(geocache_id_raw))
+                geocache_for_tracking = db.session.get(Geocache, int(geocache_id_raw))
                 if geocache_for_tracking:
                     from ...geocaches.archive_service import ArchiveService
                     ArchiveService.add_resolution_plugin(geocache_for_tracking.gc_code, plugin_name)
@@ -656,7 +656,7 @@ def batch_execute_plugins():
         # Récupérer les informations des géocaches
         geocaches = []
         for gc_id in geocache_ids:
-            geocache = Geocache.query.get(gc_id)
+            geocache = db.session.get(Geocache, gc_id)
             if geocache:
                 decoded_hint = geocache.hints_decoded
                 if decoded_hint is None and geocache.hints:

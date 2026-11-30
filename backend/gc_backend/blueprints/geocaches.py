@@ -645,7 +645,7 @@ def _get_center_from_request_payload(data: dict) -> tuple[float, float]:
         if center_type == 'geocache_id':
             geocache_id = center.get('geocache_id')
             if geocache_id is not None:
-                geocache = Geocache.query.get(int(geocache_id))
+                geocache = db.session.get(Geocache, int(geocache_id))
                 if not geocache:
                     raise LookupError('geocache_not_found')
                 if geocache.latitude is None or geocache.longitude is None:
@@ -672,7 +672,7 @@ def _get_center_from_request_payload(data: dict) -> tuple[float, float]:
 
     geocache_id = data.get('geocache_id')
     if geocache_id is not None:
-        geocache = Geocache.query.get(int(geocache_id))
+        geocache = db.session.get(Geocache, int(geocache_id))
         if not geocache:
             raise LookupError('geocache_not_found')
         if geocache.latitude is None or geocache.longitude is None:
@@ -1373,7 +1373,7 @@ def get_geocaches_analysis_bundle():
 def get_geocache_details(geocache_id: int):
     """Récupère les détails complets d'une géocache."""
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
@@ -1435,7 +1435,7 @@ def get_geocache_owner_link(geocache_id: int):
 
     `?refresh=1` force la relecture même si un GUID est déjà en base.
     """
-    geocache = Geocache.query.get(geocache_id)
+    geocache = db.session.get(Geocache, geocache_id)
     if not geocache:
         return jsonify({'error': 'Geocache not found'}), 404
 
@@ -1525,7 +1525,7 @@ def get_nearby_geocaches(geocache_id: int):
         radius_km = float(request.args.get('radius', 5.0))  # Rayon en km, défaut 5km
 
         # Récupérer la géocache centrale
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
@@ -1656,7 +1656,7 @@ def add_geocache():
 def delete_geocache(geocache_id: int):
     """Supprime une géocache."""
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
         
@@ -1686,7 +1686,7 @@ def delete_geocache(geocache_id: int):
 def refresh_geocache(geocache_id: int):
     """Rafraîchit les données d'une géocache depuis geocaching.com."""
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
         
@@ -1816,13 +1816,13 @@ def move_geocache(geocache_id: int):
         if not target_zone_id:
             return jsonify({'error': 'Missing required field: target_zone_id'}), 400
 
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
         # Vérifier que la zone cible existe
         from ..models import Zone
-        target_zone = Zone.query.get(target_zone_id)
+        target_zone = db.session.get(Zone, target_zone_id)
         if not target_zone:
             return jsonify({'error': 'Target zone not found'}), 404
         if target_zone.is_folder:
@@ -1898,13 +1898,13 @@ def copy_geocache(geocache_id: int):
             return jsonify({'error': 'Missing required field: target_zone_id'}), 400
         
         # Récupérer la géocache source
-        source_geocache = Geocache.query.get(geocache_id)
+        source_geocache = db.session.get(Geocache, geocache_id)
         if not source_geocache:
             return jsonify({'error': 'Geocache not found'}), 404
         
         # Vérifier que la zone cible existe
         from ..models import Zone
-        target_zone = Zone.query.get(target_zone_id)
+        target_zone = db.session.get(Zone, target_zone_id)
         if not target_zone:
             return jsonify({'error': 'Target zone not found'}), 404
         if target_zone.is_folder:
@@ -2451,7 +2451,7 @@ def create_waypoint(geocache_id: int):
     try:
         from ..geocaches.models import GeocacheWaypoint
         
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
         
@@ -2622,7 +2622,7 @@ def update_waypoint(geocache_id: int, waypoint_id: int):
         logger.info(f"[UPDATE WAYPOINT] Après commit - waypoint.latitude: {waypoint.latitude}")
         logger.info(f"[UPDATE WAYPOINT] Après commit - waypoint.longitude: {waypoint.longitude}")
 
-        geocache_for_archive = Geocache.query.get(geocache_id)
+        geocache_for_archive = db.session.get(Geocache, geocache_id)
         if geocache_for_archive and (geocache_for_archive.solved or 'not_solved') in ('in_progress', 'solved'):
             ArchiveService.sync_from_geocache(geocache_for_archive)
 
@@ -2641,7 +2641,7 @@ def update_translated_content(geocache_id: int):
 
         data = request.get_json() or {}
 
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
@@ -2711,7 +2711,7 @@ def set_corrected_coords_from_waypoint(geocache_id: int, waypoint_id: int):
     try:
         from ..geocaches.models import Geocache, GeocacheWaypoint
         
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
         
@@ -2800,7 +2800,7 @@ def update_coordinates(geocache_id: int):
         if not coordinates_raw:
             return jsonify({'error': 'coordinates_raw required'}), 400
         
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
         
@@ -2864,7 +2864,7 @@ def update_description(geocache_id: int):
         if override_raw is None and override_html is None:
             return jsonify({'error': 'description_override_raw or description_override_html required'}), 400
 
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
@@ -2896,7 +2896,7 @@ def reset_coordinates(geocache_id: int):
     Réinitialise les coordonnées aux valeurs originales.
     """
     try:
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
         
@@ -2927,7 +2927,7 @@ def reset_description(geocache_id: int):
     try:
         from ..geocaches.models import GeocacheWaypoint
 
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
@@ -2979,7 +2979,7 @@ def push_corrected_coordinates(geocache_id: int):
         from ..services.geocaching_push_coordinates import GeocachingPushCoordinatesClient
         from ..services.geocaching_auth import get_auth_service
 
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
@@ -3042,7 +3042,7 @@ def push_waypoint_coordinates(geocache_id: int, waypoint_id: int):
         from ..services.geocaching_auth import get_auth_service
         from ..geocaches.models import GeocacheWaypoint
 
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
@@ -3108,7 +3108,7 @@ def delete_corrected_coordinates_on_gc(geocache_id: int):
         from ..services.geocaching_push_coordinates import GeocachingPushCoordinatesClient
         from ..services.geocaching_auth import get_auth_service
 
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 
@@ -3153,7 +3153,7 @@ def update_solved_status(geocache_id: int):
         if solved_status not in ['not_solved', 'in_progress', 'solved']:
             return jsonify({'error': 'Invalid solved_status'}), 400
 
-        geocache = Geocache.query.get(geocache_id)
+        geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
             return jsonify({'error': 'Geocache not found'}), 404
 

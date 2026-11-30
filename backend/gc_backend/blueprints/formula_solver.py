@@ -163,7 +163,7 @@ def detect_formulas():
         
         # Cas 1 : Détection depuis une géocache
         if geocache_id:
-            geocache = Geocache.query.get(geocache_id)
+            geocache = db.session.get(Geocache, geocache_id)
             if not geocache:
                 return jsonify({
                     'status': 'error',
@@ -253,7 +253,7 @@ def extract_questions():
         
         # Récupérer le contenu
         if geocache_id:
-            geocache = Geocache.query.get(geocache_id)
+            geocache = db.session.get(Geocache, geocache_id)
             if not geocache:
                 return jsonify({
                     'status': 'error',
@@ -620,7 +620,7 @@ def ai_detect_formula():
         
         # Réutiliser la logique existante
         if geocache_id:
-            geocache = Geocache.query.get(geocache_id)
+            geocache = db.session.get(Geocache, geocache_id)
             if not geocache:
                 return jsonify({
                     'status': 'error',

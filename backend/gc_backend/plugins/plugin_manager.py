@@ -1214,7 +1214,7 @@ class PluginManager:
             return
         try:
             with self.app.app_context():
-                stat = PluginUsageStat.query.get(plugin_name)
+                stat = db.session.get(PluginUsageStat, plugin_name)
                 if stat is None:
                     stat = PluginUsageStat(name=plugin_name)
                     db.session.add(stat)

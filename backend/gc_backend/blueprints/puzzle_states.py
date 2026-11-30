@@ -31,7 +31,7 @@ def _request_state_key() -> str:
 
 
 def _find_geocache(geocache_id: int) -> Geocache | None:
-    return Geocache.query.get(geocache_id)
+    return db.session.get(Geocache, geocache_id)
 
 
 def _find_state(geocache_id: int, puzzle_type: str, state_key: str) -> GeocachePuzzleState | None:

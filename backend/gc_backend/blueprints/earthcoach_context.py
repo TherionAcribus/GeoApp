@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 @bp.get('/api/geocaches/<int:geocache_id>/earthcoach-context')
 def get_earthcoach_context(geocache_id: int):
-    geocache = Geocache.query.get(geocache_id)
+    geocache = db.session.get(Geocache, geocache_id)
     if not geocache:
         return jsonify({'error': 'Geocache not found'}), 404
 

@@ -45,7 +45,7 @@ def _get_root_image(image: GeocacheImage) -> GeocacheImage:
         if current.id in visited:
             break
         visited.add(current.id)
-        parent = GeocacheImage.query.get(current.parent_image_id)
+        parent = db.session.get(GeocacheImage, current.parent_image_id)
         if not parent:
             break
         current = parent
@@ -132,7 +132,7 @@ def _parse_requested_image_ids() -> set[int] | None:
 
 @bp.get('/api/geocaches/<int:geocache_id>/images')
 def list_geocache_images(geocache_id: int):
-    geocache = Geocache.query.get(geocache_id)
+    geocache = db.session.get(Geocache, geocache_id)
     if not geocache:
         return jsonify({'error': 'Geocache not found'}), 404
 
@@ -145,7 +145,7 @@ def list_geocache_images(geocache_id: int):
 
 @bp.patch('/api/geocache-images/<int:image_id>')
 def patch_geocache_image(image_id: int):
-    image = GeocacheImage.query.get(image_id)
+    image = db.session.get(GeocacheImage, image_id)
     if not image:
         return jsonify({'error': 'Image not found'}), 404
 
@@ -187,7 +187,7 @@ def patch_geocache_image(image_id: int):
 
 @bp.get('/api/geocache-images/<int:image_id>/editor-state')
 def get_geocache_image_editor_state(image_id: int):
-    image = GeocacheImage.query.get(image_id)
+    image = db.session.get(GeocacheImage, image_id)
     if not image:
         return jsonify({'error': 'Image not found'}), 404
 
@@ -256,7 +256,7 @@ def _get_uploaded_image_file():
 
 @bp.post('/api/geocache-images/<int:source_image_id>/edits')
 def create_geocache_image_edit(source_image_id: int):
-    source = GeocacheImage.query.get(source_image_id)
+    source = db.session.get(GeocacheImage, source_image_id)
     if not source:
         return jsonify({'error': 'Image not found'}), 404
 
@@ -320,7 +320,7 @@ def create_geocache_image_edit(source_image_id: int):
 
 @bp.post('/api/geocaches/<int:geocache_id>/images/upload')
 def upload_geocache_image(geocache_id: int):
-    geocache = Geocache.query.get(geocache_id)
+    geocache = db.session.get(Geocache, geocache_id)
     if not geocache:
         return jsonify({'error': 'Geocache not found'}), 404
 
@@ -374,7 +374,7 @@ def upload_geocache_image(geocache_id: int):
 
 @bp.post('/api/geocache-images/<int:source_image_id>/snippets/new')
 def create_geocache_image_snippet_new(source_image_id: int):
-    source = GeocacheImage.query.get(source_image_id)
+    source = db.session.get(GeocacheImage, source_image_id)
     if not source:
         return jsonify({'error': 'Image not found'}), 404
 
@@ -438,7 +438,7 @@ def create_geocache_image_snippet_new(source_image_id: int):
 
 @bp.post('/api/geocache-images/<int:source_image_id>/edits/new')
 def create_geocache_image_edit_new(source_image_id: int):
-    source = GeocacheImage.query.get(source_image_id)
+    source = db.session.get(GeocacheImage, source_image_id)
     if not source:
         return jsonify({'error': 'Image not found'}), 404
 
@@ -499,7 +499,7 @@ def create_geocache_image_edit_new(source_image_id: int):
 
 @bp.put('/api/geocache-images/<int:image_id>/edits')
 def update_geocache_image_edit(image_id: int):
-    image = GeocacheImage.query.get(image_id)
+    image = db.session.get(GeocacheImage, image_id)
     if not image:
         return jsonify({'error': 'Image not found'}), 404
 
@@ -554,7 +554,7 @@ def update_geocache_image_edit(image_id: int):
 
 @bp.post('/api/geocache-images/<int:image_id>/duplicate')
 def duplicate_geocache_image(image_id: int):
-    source = GeocacheImage.query.get(image_id)
+    source = db.session.get(GeocacheImage, image_id)
     if not source:
         return jsonify({'error': 'Image not found'}), 404
 
@@ -613,7 +613,7 @@ def duplicate_geocache_image(image_id: int):
 
 @bp.post('/api/geocache-images/<int:image_id>/store')
 def store_geocache_image(image_id: int):
-    image = GeocacheImage.query.get(image_id)
+    image = db.session.get(GeocacheImage, image_id)
     if not image:
         return jsonify({'error': 'Image not found'}), 404
 
@@ -655,7 +655,7 @@ def store_geocache_image(image_id: int):
 
 @bp.post('/api/geocache-images/<int:image_id>/unstore')
 def unstore_geocache_image(image_id: int):
-    image = GeocacheImage.query.get(image_id)
+    image = db.session.get(GeocacheImage, image_id)
     if not image:
         return jsonify({'error': 'Image not found'}), 404
 
@@ -687,7 +687,7 @@ def unstore_geocache_image(image_id: int):
 
 @bp.delete('/api/geocache-images/<int:image_id>')
 def delete_geocache_image(image_id: int):
-    image = GeocacheImage.query.get(image_id)
+    image = db.session.get(GeocacheImage, image_id)
     if not image:
         return jsonify({'error': 'Image not found'}), 404
 
@@ -728,7 +728,7 @@ def delete_geocache_image(image_id: int):
 
 @bp.post('/api/geocaches/<int:geocache_id>/images/store')
 def store_all_geocache_images(geocache_id: int):
-    geocache = Geocache.query.get(geocache_id)
+    geocache = db.session.get(Geocache, geocache_id)
     if not geocache:
         return jsonify({'error': 'Geocache not found'}), 404
 
@@ -783,7 +783,7 @@ def store_all_geocache_images(geocache_id: int):
 
 @bp.get('/api/geocache-images/<int:image_id>/content')
 def get_geocache_image_content(image_id: int):
-    image = GeocacheImage.query.get(image_id)
+    image = db.session.get(GeocacheImage, image_id)
     if not image:
         return jsonify({'error': 'Image not found'}), 404
 
@@ -807,7 +807,7 @@ def get_geocache_image_raw(image_id: int):
     original images server-side, avoiding CORS issues when the frontend needs
     to fetch image bytes (e.g. for cloud OCR).
     """
-    image = GeocacheImage.query.get(image_id)
+    image = db.session.get(GeocacheImage, image_id)
     if not image:
         return jsonify({'error': 'Image not found'}), 404
 
@@ -849,7 +849,7 @@ def cleanup_geocache_images(geocache_id: int):
 @bp.post('/api/geocache-images/<int:image_id>/split-gif')
 def split_animated_gif(image_id: int):
     """Découpe un GIF animé en frames et crée des images dérivées."""
-    source = GeocacheImage.query.get(image_id)
+    source = db.session.get(GeocacheImage, image_id)
     if not source:
         return jsonify({'error': 'Image not found'}), 404
 
@@ -983,7 +983,7 @@ def extract_gif_frames(image_id: int):
     """Extrait les frames d'un GIF animé et les retourne en base64 (sans créer d'images)."""
     import base64
 
-    source = GeocacheImage.query.get(image_id)
+    source = db.session.get(GeocacheImage, image_id)
     if not source:
         return jsonify({'error': 'Image not found'}), 404
 

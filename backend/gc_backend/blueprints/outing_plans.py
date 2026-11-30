@@ -165,7 +165,7 @@ def list_outing_plans():
 
 @bp.get('/api/outing-plans/<int:plan_id>')
 def get_outing_plan(plan_id: int):
-    plan = OutingPlan.query.get(plan_id)
+    plan = db.session.get(OutingPlan, plan_id)
     if not plan:
         return jsonify({'error': 'Plan not found'}), 404
     return jsonify({'plan': plan.to_dict()})
@@ -186,7 +186,7 @@ def update_outing_plan(plan_id: int):
     le tool transmet la structure sans le texte rédigé, que seule la lecture de la réponse
     fournit. C'est ce texte qui part à l'export.
     """
-    plan = OutingPlan.query.get(plan_id)
+    plan = db.session.get(OutingPlan, plan_id)
     if not plan:
         return jsonify({'error': 'Plan not found'}), 404
 
@@ -226,7 +226,7 @@ def update_outing_plan(plan_id: int):
 
 @bp.delete('/api/outing-plans/<int:plan_id>')
 def delete_outing_plan(plan_id: int):
-    plan = OutingPlan.query.get(plan_id)
+    plan = db.session.get(OutingPlan, plan_id)
     if not plan:
         return jsonify({'error': 'Plan not found'}), 404
     db.session.delete(plan)

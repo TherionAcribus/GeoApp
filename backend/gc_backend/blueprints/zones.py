@@ -135,7 +135,7 @@ def _folder_stats(member_ids: list[int]):
 
 
 def _folder_or_404(folder_id: int) -> Zone:
-    folder = Zone.query.get_or_404(folder_id)
+    folder = db.get_or_404(Zone, folder_id)
     if not folder.is_folder:
         abort(404)
     return folder
@@ -207,7 +207,7 @@ def create_zone():
 @bp.get('/api/zones/<int:zone_id>')
 def get_zone(zone_id: int):
     """Une zone ou un dossier, avec ses compteurs (et `zone_ids` pour un dossier)."""
-    return jsonify(_zone_payload(Zone.query.get_or_404(zone_id)))
+    return jsonify(_zone_payload(db.get_or_404(Zone, zone_id)))
 
 
 @bp.put('/api/zones/<int:folder_id>/members')
@@ -235,7 +235,7 @@ def set_folder_members(folder_id: int):
 @bp.post('/api/zones/<int:folder_id>/members/<int:zone_id>')
 def add_folder_member(folder_id: int, zone_id: int):
     folder = _folder_or_404(folder_id)
-    zone = Zone.query.get_or_404(zone_id)
+    zone = db.get_or_404(Zone, zone_id)
     if zone.is_folder:
         return jsonify({'error': 'Un dossier ne peut pas contenir un autre dossier'}), 400
     if db.session.get(ZoneFolderMember, (folder.id, zone.id)) is None:
@@ -255,7 +255,7 @@ def remove_folder_member(folder_id: int, zone_id: int):
 @bp.patch('/api/zones/<int:zone_id>')
 @bp.post('/api/zones/<int:zone_id>/rename')
 def update_zone(zone_id: int):
-    zone = Zone.query.get_or_404(zone_id)
+    zone = db.get_or_404(Zone, zone_id)
     data = request.get_json(silent=True) or {}
     name = (data.get('name') or '').strip()
     description = data.get('description')
@@ -276,7 +276,7 @@ def update_zone(zone_id: int):
 
 @bp.post('/api/zones/<int:zone_id>/duplicate')
 def duplicate_zone(zone_id: int):
-    source_zone = Zone.query.get_or_404(zone_id)
+    source_zone = db.get_or_404(Zone, zone_id)
     if source_zone.is_folder:
         return jsonify({'error': 'Un dossier ne se duplique pas'}), 400
     data = request.get_json(silent=True) or {}
@@ -326,7 +326,7 @@ def duplicate_zone(zone_id: int):
 
 @bp.post('/api/zones/<int:zone_id>/merge')
 def merge_zone(zone_id: int):
-    source_zone = Zone.query.get_or_404(zone_id)
+    source_zone = db.get_or_404(Zone, zone_id)
     data = request.get_json(silent=True) or {}
     target_zone_id = data.get('target_zone_id')
 
@@ -339,7 +339,7 @@ def merge_zone(zone_id: int):
     if target_zone_id == zone_id:
         return jsonify({'error': 'La zone cible doit être différente de la zone source'}), 400
 
-    target_zone = Zone.query.get_or_404(target_zone_id)
+    target_zone = db.get_or_404(Zone, target_zone_id)
     if source_zone.is_folder or target_zone.is_folder:
         return jsonify({'error': 'Un dossier ne se fusionne pas'}), 400
     source_name = source_zone.name
@@ -399,7 +399,7 @@ def delete_zone(zone_id: int):
     Supprimer un **dossier** ne touche à aucune géocache : il n'en porte pas en
     propre, ses zones restent en place.
     """
-    zone = Zone.query.get_or_404(zone_id)
+    zone = db.get_or_404(Zone, zone_id)
     zone_name = zone.name
     label = 'Dossier' if zone.is_folder else 'Zone'
 
@@ -445,7 +445,7 @@ def get_active_zone():
     if not zone_id_str:
         return jsonify(None)
     try:
-        zone = Zone.query.get(int(zone_id_str))
+        zone = db.session.get(Zone, int(zone_id_str))
         return jsonify(zone.to_dict() if zone else None)
     except Exception:
         return jsonify(None)
@@ -459,7 +459,7 @@ def set_active_zone():
         AppConfig.set_value('active_zone_id', None)
         db.session.commit()
         return jsonify(None)
-    zone = Zone.query.get_or_404(zone_id)
+    zone = db.get_or_404(Zone, zone_id)
     AppConfig.set_value('active_zone_id', str(zone.id))
     db.session.commit()
     return jsonify(zone.to_dict())
