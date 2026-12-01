@@ -6,7 +6,13 @@ export interface TileProvider {
     id: string;
     name: string;
     attribution: string;
-    createSource: () => any;
+    /**
+     * Le fournisseur exige une clé API (ex. Thunderforest) : sans clé, les tuiles
+     * sont filigranées. La clé est passée à `createSource` et le fournisseur est
+     * masqué de la barre d'outils tant qu'aucune clé n'est configurée.
+     */
+    requiresApiKey?: boolean;
+    createSource: (apiKey?: string) => any;
 }
 
 /**
@@ -52,8 +58,9 @@ export const TILE_PROVIDERS: TileProvider[] = [
         id: 'cycle',
         name: 'OpenCycleMap',
         attribution: '© OpenCycleMap',
-        createSource: () => new XYZ({
-            url: 'https://{a-c}.tile.thunderforest.com/cycle/{z}/{x}/{y}.png',
+        requiresApiKey: true,
+        createSource: (apiKey?: string) => new XYZ({
+            url: `https://{a-c}.tile.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey=${encodeURIComponent(apiKey ?? '')}`,
             attributions: 'Maps © Thunderforest, Data © OpenStreetMap contributors',
             maxZoom: 18
         })
@@ -77,12 +84,13 @@ export function getTileProvider(id: string): TileProvider | undefined {
 }
 
 /**
- * Crée une couche de tuiles à partir d'un fournisseur
+ * Crée une couche de tuiles à partir d'un fournisseur.
+ * `apiKey` n'est utilisée que par les fournisseurs `requiresApiKey` (Thunderforest).
  */
-export function createTileLayer(providerId: string = 'osm'): any {
+export function createTileLayer(providerId: string = 'osm', apiKey?: string): any {
     const provider = getTileProvider(providerId) || TILE_PROVIDERS[0];
     return new TileLayer({
-        source: provider.createSource(),
+        source: provider.createSource(apiKey),
         properties: {
             name: 'baseLayer',
             providerId: provider.id

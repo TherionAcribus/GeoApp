@@ -3,8 +3,9 @@ import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
 import { MessageService } from '@theia/core/lib/common/message-service';
 import { ConfirmDialog, Dialog } from '@theia/core/lib/browser';
 import * as React from 'react';
+import { fromLonLat, toLonLat } from 'ol/proj';
 import { MapView, MapViewPreferences } from './map-view';
-import { MapService } from './map-service';
+import { MapService, MapViewState } from './map-service';
 import { MapGeocache } from './map-layer-manager';
 import { PreferenceService, PreferenceChange } from '@theia/core/lib/common/preferences/preference-service';
 import { GeocacheTabsManager } from '../geocache-tabs-manager';
@@ -86,6 +87,13 @@ export class MapWidget extends ReactWidget {
     private readonly geocacheChangeDisposable: { dispose: () => void };
     private readonly preferenceChangeDisposable: { dispose: () => void };
     private readonly zoneListChangeDisposable: { dispose: () => void };
+    private readonly serviceViewChangeDisposable: { dispose: () => void };
+    private readonly serviceGeocachesDisposable: { dispose: () => void };
+    /**
+     * Vue demandée via `MapService` (outil IA) alors que la carte OpenLayers
+     * n'était pas encore initialisée : appliquée dans `handleMapReady`.
+     */
+    private pendingServiceView: MapViewState | undefined;
     private readonly mapPreferenceKeys = [
         'geoApp.map.defaultProvider',
         'geoApp.map.defaultZoom',
@@ -95,6 +103,7 @@ export class MapWidget extends ReactWidget {
         'geoApp.map.showNearbyGeocaches',
         'geoApp.map.clusteringMode',
         'geoApp.map.clusteringThreshold',
+        'geoApp.map.thunderforestApiKey',
         'geoApp.map.geocoding.provider',
         'geoApp.map.geocoding.geoapifyApiKey',
         'geoApp.map.geocoding.autoFallback'
@@ -128,6 +137,55 @@ export class MapWidget extends ReactWidget {
         this.zoneListChangeDisposable = this.widgetEventsService.onDidChangeZoneList(() => {
             void this.syncZoneLabel();
         });
+        // Pilotage de la carte générale par le service (outils IA `aide_map_*`) :
+        // centrage/zoom et chargement de géocaches. Réservé à la carte générale,
+        // celle que la commande `geoapp.map.toggle` ouvre avant ces appels.
+        this.serviceViewChangeDisposable = this.mapService.onDidChangeView(state => this.handleServiceViewChange(state));
+        this.serviceGeocachesDisposable = this.mapService.onDidLoadGeocaches(geocaches => this.handleServiceGeocachesLoaded(geocaches));
+    }
+
+    /**
+     * Applique une vue demandée via `MapService` (centre en longitude/latitude).
+     * Sans effet sur les cartes autres que la générale. Si la carte OpenLayers
+     * n'est pas encore prête (widget tout juste ouvert), la vue est mémorisée et
+     * appliquée dans `handleMapReady`.
+     */
+    private handleServiceViewChange(state: MapViewState): void {
+        if (this.context.type !== 'general') {
+            return;
+        }
+        const view = this.mapInstance?.getView();
+        if (!view) {
+            this.pendingServiceView = state;
+            return;
+        }
+        // Garde anti-boucle : le `moveend` consécutif à l'animation réémet
+        // `updateView` ; si la carte est déjà (quasi) sur la vue cible, ne rien faire.
+        const currentCenter = view.getCenter();
+        const currentZoom = view.getZoom();
+        if (currentCenter && currentZoom !== undefined && Math.abs(currentZoom - state.zoom) < 1e-6) {
+            const [lon, lat] = toLonLat(currentCenter);
+            if (Math.abs(lon - state.center[0]) < 1e-7 && Math.abs(lat - state.center[1]) < 1e-7) {
+                return;
+            }
+        }
+        view.animate({
+            center: fromLonLat(state.center),
+            zoom: state.zoom,
+            duration: 400
+        });
+    }
+
+    /**
+     * Charge dans la carte générale les géocaches publiées via `MapService`
+     * (ex. `aide_map_show_zone`). Le cadrage sur l'étendue est assuré par
+     * l'effet de synchronisation de `MapView`.
+     */
+    private handleServiceGeocachesLoaded(geocaches: MapGeocache[]): void {
+        if (this.context.type !== 'general') {
+            return;
+        }
+        this.loadGeocaches(geocaches);
     }
 
     /**
@@ -772,6 +830,7 @@ export class MapWidget extends ReactWidget {
             showNearbyGeocaches: this.preferenceService.get('geoApp.map.showNearbyGeocaches', false),
             clusteringMode: this.preferenceService.get('geoApp.map.clusteringMode', 'auto'),
             clusteringThreshold: this.preferenceService.get('geoApp.map.clusteringThreshold', 200),
+            thunderforestApiKey: this.preferenceService.get('geoApp.map.thunderforestApiKey', ''),
             geocodingProvider: this.preferenceService.get('geoApp.map.geocoding.provider', 'photon'),
             geoapifyApiKey: this.preferenceService.get('geoApp.map.geocoding.geoapifyApiKey', ''),
             geocodingAutoFallback: this.preferenceService.get('geoApp.map.geocoding.autoFallback', true)
@@ -819,13 +878,25 @@ export class MapWidget extends ReactWidget {
     private handleMapReady = (map: any): void => {
         this.mapInstance = map;
 
+        // Une vue demandée via `MapService` avant l'initialisation de la carte
+        // (outil IA juste après l'ouverture du widget) est appliquée maintenant.
+        if (this.pendingServiceView) {
+            const pending = this.pendingServiceView;
+            this.pendingServiceView = undefined;
+            map.getView().setCenter(fromLonLat(pending.center));
+            map.getView().setZoom(pending.zoom);
+        }
+
         map.on('moveend', () => {
             const view = map.getView();
             const center = view.getCenter();
             const zoom = view.getZoom();
 
             if (center && zoom !== undefined) {
-                this.mapService.updateView(center, zoom);
+                // Contrat `MapViewState` : centre en longitude/latitude (WGS84),
+                // pas en unités Web Mercator de la vue OpenLayers.
+                const [longitude, latitude] = toLonLat(center);
+                this.mapService.updateView([longitude, latitude], zoom);
             }
         });
     };
@@ -878,6 +949,8 @@ export class MapWidget extends ReactWidget {
         this.geocacheChangeDisposable.dispose();
         this.preferenceChangeDisposable.dispose();
         this.zoneListChangeDisposable.dispose();
+        this.serviceViewChangeDisposable.dispose();
+        this.serviceGeocachesDisposable.dispose();
         if (this.mapInstance) {
             this.mapInstance.setTarget(undefined);
             this.mapInstance = null;

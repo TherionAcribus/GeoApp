@@ -34,6 +34,7 @@ export interface MapViewPreferences {
     showNearbyGeocaches: boolean;
     clusteringMode: ClusteringMode;
     clusteringThreshold: number;
+    thunderforestApiKey: string;
     geocodingProvider: GeocodingProviderId;
     geoapifyApiKey: string;
     geocodingAutoFallback: boolean;
@@ -423,6 +424,9 @@ export const MapView: React.FC<MapViewProps> = ({
             previousDefaultZoomRef.current = preferences.defaultZoom;
         }
         if (isInitialized && layerManagerRef.current) {
+            // La clé avant le changement de provider : elle est utilisée à la
+            // création de la couche de tuiles.
+            layerManagerRef.current.setThunderforestApiKey(preferences.thunderforestApiKey ?? '');
             layerManagerRef.current.changeTileProvider(preferences.defaultProvider);
             layerManagerRef.current.setGeocacheIconScale(preferences.geocacheIconScale);
             layerManagerRef.current.setFoundGeocacheDisplayMode(preferences.foundGeocacheDisplayMode);
@@ -1608,11 +1612,19 @@ export const MapView: React.FC<MapViewProps> = ({
                 <label>
                     Fond de cartes:
                     <select value={currentProvider} onChange={handleProviderChange}>
-                        {TILE_PROVIDERS.map(provider => (
-                            <option key={provider.id} value={provider.id}>
-                                {provider.name}
-                            </option>
-                        ))}
+                        {TILE_PROVIDERS
+                            // Les fonds exigeant une clé API (Thunderforest) sont
+                            // masqués tant qu'aucune clé n'est configurée, sauf
+                            // s'il s'agit du fond actuellement actif.
+                            .filter(provider =>
+                                !provider.requiresApiKey
+                                || Boolean(preferences?.thunderforestApiKey?.trim())
+                                || provider.id === currentProvider)
+                            .map(provider => (
+                                <option key={provider.id} value={provider.id}>
+                                    {provider.name}
+                                </option>
+                            ))}
                     </select>
                 </label>
 

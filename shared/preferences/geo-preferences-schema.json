@@ -2370,6 +2370,37 @@
       ],
       "x-sensitive": true
     },
+    "geoApp.map.thunderforestApiKey": {
+      "type": "string",
+      "default": "",
+      "title": "Thunderforest - Clé API",
+      "description": "Clé API Thunderforest utilisée par le fond de carte OpenCycleMap. Créez une clé gratuite sur thunderforest.com (offre gratuite : 150 000 tuiles/mois). Sans clé, le fond OpenCycleMap est masqué de la liste des fonds. La clé est stockée dans les préférences GeoApp; garde cette installation locale et privée.",
+      "x-ui": {
+        "section": "Fournisseurs",
+        "label": "Clé API Thunderforest (OpenCycleMap)",
+        "order": 11,
+        "keywords": [
+          "thunderforest",
+          "opencyclemap",
+          "velo",
+          "cycle",
+          "cle",
+          "api",
+          "secret",
+          "tuiles"
+        ],
+        "advanced": true
+      },
+      "x-category": "map",
+      "x-targets": [
+        "frontend"
+      ],
+      "x-tags": [
+        "map",
+        "secret"
+      ],
+      "x-sensitive": true
+    },
     "geoApp.map.geocoding.autoFallback": {
       "type": "boolean",
       "default": true,

@@ -4,7 +4,11 @@ import { Coordinate } from 'ol/coordinate';
 import { MapGeocache } from './map-layer-manager';
 
 /**
- * Interface pour l'état de la vue de la carte
+ * Interface pour l'état de la vue de la carte.
+ *
+ * Contrat : `center` est toujours en **[longitude, latitude] WGS84** (degrés),
+ * jamais en unités Web Mercator — la conversion depuis la vue OpenLayers est
+ * faite dans `MapWidget` au moment du `moveend`.
  */
 export interface MapViewState {
     center: Coordinate;

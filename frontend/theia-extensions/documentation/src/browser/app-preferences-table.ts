@@ -444,6 +444,11 @@ export const APP_PREFERENCE_SPECS: Record<string, AppPreferenceSpec> = {
         sensitive: true,
         description: 'Clé API Geoapify.',
     },
+    'geoApp.map.thunderforestApiKey': {
+        type: 'string',
+        sensitive: true,
+        description: 'Clé API Thunderforest (fond OpenCycleMap).',
+    },
 
     // --- Gérées par des tools dédiés ---
     'geoApp.chat.promptPack': { type: 'string', managed_by: 'aide_set_chat_packs', description: 'Pack de prompts actif.' },

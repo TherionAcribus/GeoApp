@@ -12,7 +12,7 @@ import { Coordinate } from 'ol/coordinate';
 import { createClusterSource } from './map-clustering';
 import { createGeocacheStyleFromSprite, createClusterStyleFromSprite, createWaypointStyleFromSprite, createDetectedCoordinateStyle, FoundGeocacheDisplayMode, GeocacheFeatureProperties, GeocacheStyleOptions } from './map-geocache-style-sprite';
 import { lonLatToMapCoordinate } from './map-utils';
-import { createTileLayer, DEFAULT_PROVIDER_ID } from './map-tile-providers';
+import { createTileLayer, getTileProvider, DEFAULT_PROVIDER_ID } from './map-tile-providers';
 import { DetectedCoordinateHighlight, FormulaSolverPreviewOverlay } from './map-service';
 
 export type MapLabelMode = 'none' | 'geocaches' | 'waypoints' | 'all';
@@ -135,6 +135,8 @@ export class MapLayerManager {
     private pulsedIds = new globalThis.Set<number>();
     /** Évaluation de la pulsation différée, le temps que la sélection se stabilise. */
     private pulseEvaluationTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Clé API Thunderforest (fond OpenCycleMap), issue des préférences. */
+    private thunderforestApiKey = '';
 
     constructor(map: Map) {
         this.map = map;
@@ -263,8 +265,25 @@ export class MapLayerManager {
 
         this.currentTileProviderId = providerId;
         this.map.removeLayer(this.tileLayer);
-        this.tileLayer = createTileLayer(providerId);
+        this.tileLayer = createTileLayer(providerId, this.thunderforestApiKey || undefined);
         this.map.getLayers().insertAt(0, this.tileLayer);
+    }
+
+    /**
+     * Définit la clé API Thunderforest. Si le fond actuel en dépend, la couche
+     * est recréée pour prendre la clé en compte immédiatement.
+     */
+    setThunderforestApiKey(apiKey: string): void {
+        const normalized = (apiKey || '').trim();
+        if (normalized === this.thunderforestApiKey) {
+            return;
+        }
+        this.thunderforestApiKey = normalized;
+        if (getTileProvider(this.currentTileProviderId)?.requiresApiKey) {
+            this.map.removeLayer(this.tileLayer);
+            this.tileLayer = createTileLayer(this.currentTileProviderId, normalized || undefined);
+            this.map.getLayers().insertAt(0, this.tileLayer);
+        }
     }
 
     setFormulaSolverPreviewOverlay(overlay?: FormulaSolverPreviewOverlay): void {
@@ -1369,22 +1388,24 @@ export class MapLayerManager {
             let shouldShowZone = false;
             let zoneType: 'traditional' | 'corrected' | 'multi' | 'letterbox' = 'traditional';
 
-            // Logique selon les règles spécifiées
-            const cacheType = geocache.cache_type?.toLowerCase();
+            // Logique selon les règles spécifiées. Les types stockés varient selon
+            // la source (« Mystery », « Letterbox Hybrid », « Multi-Cache »…) : on
+            // compare donc par inclusion plutôt que par égalité stricte.
+            const cacheType = (geocache.cache_type || '').toLowerCase();
 
-            if (cacheType === 'traditional') {
+            if (cacheType.includes('traditional')) {
                 // Toujours afficher pour les Traditional
                 shouldShowZone = true;
                 zoneType = 'traditional';
-            } else if ((cacheType === 'mystery' || cacheType === 'wherigo') && geocache.is_corrected) {
+            } else if ((cacheType.includes('mystery') || cacheType.includes('unknown') || cacheType.includes('wherigo')) && geocache.is_corrected) {
                 // Afficher seulement si corrigé pour Mystery et Wherigo
                 shouldShowZone = true;
                 zoneType = 'corrected';
-            } else if (cacheType === 'multi') {
+            } else if (cacheType.includes('multi')) {
                 // Toujours afficher pour les Multi (couleur différente)
                 shouldShowZone = true;
                 zoneType = 'multi';
-            } else if (cacheType === 'letterbox') {
+            } else if (cacheType.includes('letterbox')) {
                 // Toujours afficher pour les Letterbox (couleur différente)
                 shouldShowZone = true;
                 zoneType = 'letterbox';
