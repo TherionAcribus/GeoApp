@@ -16,9 +16,8 @@ export interface Alphabet {
     tags?: string[];
     /**
      * Familles de classification de l'alphabet (ex. "fiction", "runes",
-     * "numeric"). Valeurs déclarées dans `alphabet.json`, validées par
-     * `scripts/validate-alphabets.js`. Quand le champ est absent, la liste
-     * retombe sur une heuristique par mots-clés.
+     * "numeric"). Valeurs déclarées dans `alphabet.json` et validées par
+     * `scripts/validate-alphabets.js`.
      */
     families?: string[];
     sources?: AlphabetSource[];
@@ -77,15 +76,6 @@ export interface AlphabetSearchOptions {
     search_in_name?: boolean;
     search_in_tags?: boolean;
     search_in_readme?: boolean;
-}
-
-/**
- * Filtres pour la liste des alphabets.
- */
-export interface AlphabetFilters {
-    source?: 'official' | 'custom';
-    type?: 'font' | 'images';
-    tags?: string[];
 }
 
 /**

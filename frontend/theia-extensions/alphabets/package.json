@@ -20,6 +20,7 @@
     "clean": "rimraf lib",
     "build": "tsc && yarn run copy:assets",
     "copy:assets": "node -e \"require('fs-extra').copySync('src/browser/style', 'lib/browser/style')\"",
+    "test:alphabets": "node ../../node_modules/ts-node/dist/bin.js src/browser/tests/alphabet-search.test.ts",
     "watch": "tsc -w",
     "update:theia": "ts-node ../../scripts/update-theia-version.ts",
     "update:next": "ts-node ../../scripts/update-theia-version.ts next"

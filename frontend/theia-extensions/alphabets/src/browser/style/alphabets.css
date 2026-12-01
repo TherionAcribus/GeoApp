@@ -7,6 +7,10 @@
    ============================================ */
 
 .alphabets-list-container {
+    height: 100%;
+    overflow: auto;
+    padding: 10px;
+    background-color: var(--theia-layout-color1);
     font-family: var(--theia-ui-font-family);
 }
 
@@ -26,9 +30,9 @@
  * Boutons factorises (meme principe que .fs-btn dans formula-solver) :
  * `.alpha-btn` fixe la forme de base, une variante de couleur
  * (`--primary` / `--outline` / `--ghost`) donne le fond/bordure, et
- * `--active` bascule l'etat selectionne/epingle. Padding et taille de police
- * restent en inline par instance quand ils different du standard (toolbar vs
- * puces de filtre), comme dans formula-solver.
+ * `--active` bascule l'etat selectionne/epingle. Les ajustements contextuels
+ * de padding/taille passent par des classes dédiées (`.alpha-filter-button`,
+ * `.alpha-search-action`, etc.) plutôt que par des styles inline.
  */
 .alpha-btn {
     padding: 6px 12px;
@@ -71,11 +75,346 @@
     border-color: var(--theia-focusBorder);
 }
 
-/* Item de liste cliquable au clavier : indicateur de focus visible explicite
-   (ne pas compter sur l'outline navigateur, souvent reinitialise par le theme). */
-.alpha-list-item:focus-visible {
+/* Item de liste cliquable via son bouton de nom : indicateur de focus visible
+   explicite (ne pas compter sur l'outline navigateur, souvent reinitialise par le theme). */
+.alpha-list-item button:focus-visible {
     outline: 1px solid var(--theia-focusBorder);
     outline-offset: -1px;
+}
+
+/* Conteneur et en-tête de la liste */
+.alpha-list-header {
+    margin-bottom: 15px;
+}
+
+.alpha-search-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: 10px;
+    gap: 8px;
+}
+
+.alpha-input {
+    background-color: var(--theia-input-background);
+    color: var(--theia-input-foreground);
+    border: 1px solid var(--theia-input-border);
+    border-radius: 3px;
+}
+
+.alpha-input--search {
+    flex: 1;
+    padding: 6px 10px;
+}
+
+.alpha-input--control {
+    padding: 4px 8px;
+}
+
+.alpha-input--grow {
+    flex: 1;
+}
+
+.alpha-input--select {
+    flex: 1 1 120px;
+    min-width: 120px;
+    padding: 4px 8px;
+    font-size: 11px;
+}
+
+.alpha-input--select:disabled {
+    opacity: 0.6;
+}
+
+.alpha-search-action {
+    padding: 6px 10px;
+}
+
+.alpha-list-count {
+    font-size: 11px;
+    color: var(--theia-descriptionForeground);
+    margin-bottom: 8px;
+}
+
+.alpha-search-panel {
+    margin-top: 10px;
+}
+
+.alpha-search-options {
+    margin-bottom: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11px;
+}
+
+.alpha-checkbox-label {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    color: var(--theia-foreground);
+}
+
+.alpha-checkbox-input {
+    margin-right: 6px;
+}
+
+.alpha-filters-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 6px 10px;
+    font-size: 12px;
+}
+
+.alpha-filters-toggle__label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.alpha-filters-toggle__icon {
+    font-size: 10px;
+    width: 10px;
+}
+
+.alpha-filters-toggle__count {
+    background-color: var(--theia-badge-background);
+    color: var(--theia-badge-foreground);
+    border-radius: 10px;
+    padding: 1px 7px;
+    font-size: 10px;
+}
+
+/* Filtres rapides */
+.alpha-quick-filters {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 10px 0;
+}
+
+.alpha-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.alpha-filter-row--selects {
+    gap: 6px;
+    align-items: center;
+}
+
+.alpha-filter-button {
+    padding: 3px 7px;
+    font-size: 11px;
+}
+
+/* Contrôles d'exemples */
+.alpha-example-controls {
+    margin-bottom: 15px;
+    border-bottom: 1px solid var(--theia-border-color1);
+    padding-bottom: 12px;
+}
+
+.alpha-example-controls__header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.alpha-example-controls__title {
+    font-size: 12px;
+    color: var(--theia-foreground);
+}
+
+.alpha-example-controls__rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 11px;
+}
+
+.alpha-example-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.alpha-example-row--disabled {
+    opacity: 0.6;
+}
+
+.alpha-example-row__label {
+    width: 70px;
+    color: var(--theia-descriptionForeground);
+}
+
+/* Items de la liste */
+.alpha-list-item {
+    padding: 10px;
+    margin-bottom: 8px;
+    background-color: var(--theia-list-activeSelectionBackground);
+    border: 1px solid var(--theia-list-inactiveSelectionBackground);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.alpha-list-item--compact {
+    padding: 7px 8px;
+    margin-bottom: 5px;
+}
+
+.alpha-list-item:hover,
+.alpha-list-item:focus-within {
+    background-color: var(--theia-list-hoverBackground);
+}
+
+.alpha-list-item__header {
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.alpha-list-item--compact .alpha-list-item__header {
+    margin-bottom: 2px;
+}
+
+.alpha-list-item__tool-icon {
+    margin-right: 8px;
+}
+
+.alpha-list-item__favorite {
+    color: var(--theia-descriptionForeground);
+    padding: 0 2px;
+    font-size: 14px;
+}
+
+.alpha-list-item__favorite--active {
+    color: var(--theia-button-background);
+}
+
+.alpha-list-item__name {
+    font-weight: bold;
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    color: var(--theia-foreground);
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.alpha-list-item__badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    justify-content: flex-end;
+}
+
+.alpha-list-item__badge {
+    padding: 1px 4px;
+    border-radius: 2px;
+    background-color: var(--theia-badge-background);
+    color: var(--theia-badge-foreground);
+    font-size: 9px;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.alpha-list-item__description {
+    font-size: 11px;
+    color: var(--theia-descriptionForeground);
+    margin-bottom: 4px;
+}
+
+.alpha-list-item__matches {
+    margin-bottom: 4px;
+}
+
+.alpha-list-item__matches-title {
+    color: var(--theia-linkForeground);
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.alpha-list-item__matches-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+}
+
+.alpha-list-item__match-chip {
+    background-color: var(--theia-badge-background);
+    color: var(--theia-badge-foreground);
+    border-radius: 3px;
+    padding: 2px 6px;
+    font-size: 10px;
+}
+
+.alpha-list-item__tags {
+    font-size: 10px;
+    color: var(--theia-descriptionForeground);
+}
+
+.alpha-list-item__tag {
+    margin-right: 4px;
+    padding: 1px 4px;
+    background-color: var(--theia-badge-background);
+    color: var(--theia-badge-foreground);
+    border-radius: 2px;
+}
+
+/* Prévisualisation dans un item */
+.alpha-preview-panel {
+    margin-top: 10px;
+    padding: 8px;
+    border-radius: 4px;
+    background-color: var(--theia-editor-background);
+}
+
+.alpha-preview-panel--font {
+    overflow-x: auto;
+}
+
+.alpha-preview-panel--images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.alpha-preview-font {
+    color: var(--theia-foreground);
+}
+
+.alpha-preview-image {
+    object-fit: contain;
+    background-color: var(--theia-layout-color1);
+    border-radius: 3px;
+}
+
+.alpha-preview-image-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--theia-layout-color2);
+    border-radius: 3px;
+    color: var(--theia-descriptionForeground);
+    font-size: 12px;
+}
+
+.alpha-preview-unavailable {
+    color: var(--theia-descriptionForeground);
+    font-size: 11px;
+}
+
+.alpha-preview-unavailable--spaced {
+    margin-top: 8px;
 }
 
 /* ============================================

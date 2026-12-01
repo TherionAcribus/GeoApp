@@ -4,14 +4,18 @@ Réimplémentation pour Theia - API REST uniquement.
 """
 import os
 import json
+import logging
 import mimetypes
 import re
 import unicodedata
-from functools import lru_cache
 from flask import Blueprint, jsonify, send_from_directory, request, current_app
 from werkzeug.exceptions import NotFound
 
 alphabets_bp = Blueprint('alphabets', __name__)
+
+# Logger module : utilisable même hors contexte Flask (ex. tests unitaires
+# appelant load_alphabet_config directement).
+logger = logging.getLogger(__name__)
 
 # Fallback si accédé hors contexte Flask (ne devrait pas arriver en pratique)
 _DEFAULT_ALPHABETS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), 'alphabets')
@@ -94,24 +98,70 @@ def send_alphabet_file(directory, relative_path, **kwargs):
     return response
 
 
-@lru_cache(maxsize=512)
+# Caches mémoire des ressources d'alphabets, invalidés automatiquement par
+# signature mtime (contrairement à un lru_cache qui exigeait un POST /discover
+# pour refléter une image ajoutée ou un README modifié) :
+# - images : mtime du dossier d'images (il change quand un fichier y est
+#   créé/supprimé/renommé) ;
+# - README : mtime du fichier README effectivement lu.
+# La clé inclut le dossier de base pour éviter toute collision entre deux
+# configurations ALPHABETS_DIR différentes (ex. tests).
+_IMAGE_FILES_CACHE_MAXSIZE = 512
+_image_files_cache = {}
+_readme_cache = {}
+
+
+def _bounded_cache_put(cache, key, value):
+    """Insertion bornée : en cas de dépassement on vide (jamais en pratique,
+    le nombre d'alphabets est très inférieur à la capacité)."""
+    if len(cache) >= _IMAGE_FILES_CACHE_MAXSIZE:
+        cache.clear()
+    cache[key] = value
+
+
 def list_alphabet_image_files(alphabet_id, image_dir):
     """Liste les fichiers présents dans le dossier d'images d'un alphabet.
 
     Le résultat (tuple pour la mise en cache) permet au frontend de résoudre
     l'image d'un caractère localement, sans tester chaque URL candidate via des
-    requêtes réseau qui finissent en 404. Le cache est vidé par /discover.
+    requêtes réseau qui finissent en 404. Le cache est invalidé automatiquement
+    quand le mtime du dossier d'images change, et vidé par /discover.
     """
-    directory = os.path.join(_get_alphabets_dir(), alphabet_id, image_dir)
-    if not os.path.isdir(directory):
-        return ()
+    base_dir = _get_alphabets_dir()
+    directory = os.path.join(base_dir, alphabet_id, image_dir)
     try:
-        return tuple(sorted(
-            name for name in os.listdir(directory)
-            if os.path.isfile(os.path.join(directory, name))
-        ))
+        signature = os.stat(directory).st_mtime
     except OSError:
-        return ()
+        # Dossier absent : la signature None reste valide tant que le dossier
+        # n'est pas créé (sa création lui donne un mtime -> invalidation).
+        signature = None
+
+    key = (base_dir, alphabet_id, image_dir)
+    cached = _image_files_cache.get(key)
+    if cached is not None and cached[0] == signature:
+        return cached[1]
+
+    if signature is None and not os.path.isdir(directory):
+        result = ()
+    else:
+        try:
+            result = tuple(sorted(
+                name for name in os.listdir(directory)
+                if os.path.isfile(os.path.join(directory, name))
+            ))
+        except OSError:
+            result = ()
+
+    _bounded_cache_put(_image_files_cache, key, (signature, result))
+    return result
+
+
+def _clear_image_files_cache():
+    _image_files_cache.clear()
+
+
+# API compatible avec l'ancien lru_cache (utilisé par /discover et les tests).
+list_alphabet_image_files.cache_clear = _clear_image_files_cache
 
 
 def attach_image_files(config):
@@ -126,16 +176,30 @@ def attach_image_files(config):
 
 
 def load_alphabet_config(alphabet_id):
-    """Charge la configuration d'un alphabet depuis son dossier."""
+    """Charge la configuration d'un alphabet depuis son dossier.
+
+    Retourne None si le fichier est absent ou invalide : un alphabet.json
+    malformé est ignoré avec un warning (même approche que search.py) plutôt
+    que de faire échouer toute la liste GET /api/alphabets.
+    """
     alphabet_path = os.path.join(_get_alphabets_dir(), alphabet_id, 'alphabet.json')
     if not os.path.exists(alphabet_path):
         return None
 
-    with open(alphabet_path, 'r', encoding='utf-8') as f:
-        config = json.load(f)
-        # Ajouter l'ID de l'alphabet (nom du dossier)
-        config['id'] = alphabet_id
-        return attach_image_files(normalize_alphabet_config(config))
+    try:
+        with open(alphabet_path, 'r', encoding='utf-8') as f:
+            config = json.load(f)
+    except (json.JSONDecodeError, IOError, OSError) as e:
+        logger.warning(f"Error reading alphabet {alphabet_id}: invalid alphabet.json ({e})")
+        return None
+
+    if not isinstance(config, dict):
+        logger.warning(f"Error reading alphabet {alphabet_id}: alphabet.json is not a JSON object")
+        return None
+
+    # Ajouter l'ID de l'alphabet (nom du dossier)
+    config['id'] = alphabet_id
+    return attach_image_files(normalize_alphabet_config(config))
 
 
 def normalize_character_list(value):
@@ -184,21 +248,54 @@ def normalize_alphabet_config(config):
     return config
 
 
-@lru_cache(maxsize=512)
 def load_alphabet_readme(alphabet_id):
-    """Charge le contenu du README d'un alphabet s'il existe."""
-    alphabet_dir = os.path.join(_get_alphabets_dir(), alphabet_id)
+    """Charge le contenu du README d'un alphabet s'il existe.
+
+    Cache mémoire invalidé automatiquement sur le mtime du fichier README lu :
+    une modification du README est reflétée sans passer par POST /discover.
+    """
+    base_dir = _get_alphabets_dir()
+    alphabet_dir = os.path.join(base_dir, alphabet_id)
     possible_names = ["README.md", "Readme.md", "readme.md"]
-    
+
+    # Signature = (nom, mtime) du premier README existant, ou None s'il n'y en
+    # a aucun. La création ultérieure d'un README change la signature (None ->
+    # (nom, mtime)), sa modification change le mtime : dans les deux cas le
+    # cache est invalidé.
+    signature = None
+    readme_path = None
     for name in possible_names:
-        readme_path = os.path.join(alphabet_dir, name)
-        if os.path.isfile(readme_path):
-            try:
-                with open(readme_path, 'r', encoding='utf-8') as f:
-                    return f.read()
-            except:
-                continue
-    return ""
+        candidate = os.path.join(alphabet_dir, name)
+        try:
+            signature = (name, os.stat(candidate).st_mtime)
+            readme_path = candidate
+            break
+        except OSError:
+            continue
+
+    key = (base_dir, alphabet_id)
+    cached = _readme_cache.get(key)
+    if cached is not None and cached[0] == signature:
+        return cached[1]
+
+    content = ""
+    if readme_path is not None:
+        try:
+            with open(readme_path, 'r', encoding='utf-8') as f:
+                content = f.read()
+        except (IOError, OSError):
+            content = ""
+
+    _bounded_cache_put(_readme_cache, key, (signature, content))
+    return content
+
+
+def _clear_readme_cache():
+    _readme_cache.clear()
+
+
+# API compatible avec l'ancien lru_cache (utilisé par /discover).
+load_alphabet_readme.cache_clear = _clear_readme_cache
 
 
 def normalize_search_text(value):
@@ -208,14 +305,39 @@ def normalize_search_text(value):
     return re.sub(r'\s+', ' ', without_accents.lower()).strip()
 
 
+# Mots vides français/anglais : exclus des termes de recherche individuels.
+# Cherchés en sous-chaîne, ils matcheraient presque tout (« de », « la »...).
+# Le terme principal (requête complète normalisée, index 0) n'est jamais filtré.
+STOP_WORDS = {
+    'de', 'la', 'le', 'les', 'du', 'des', 'un', 'une', 'et', 'en', 'au', 'aux',
+    'the', 'a', 'an', 'of', 'in', 'on', 'for', 'with',
+    'dans', 'sur', 'par', 'ou',
+}
+
+# Longueur minimale d'un mot pour devenir un terme de sous-chaîne individuel.
+# En dessous, le bruit de matching est trop important (« es », « xi »...).
+MIN_WORD_TERM_LENGTH = 3
+
+
 def expand_search_terms(query):
-    """Ajoute des synonymes utiles en contexte geocaching sans perdre la requete brute."""
+    """Ajoute des synonymes utiles en contexte geocaching sans perdre la requete brute.
+
+    - termes[0] = requête complète normalisée, toujours conservée telle quelle
+      (même si elle contient des stop words) ;
+    - les mots de la requête ne deviennent des termes individuels que s'ils
+      font au moins MIN_WORD_TERM_LENGTH caractères et ne sont pas des stop
+      words ;
+    - les synonymes sont ajoutés pour tout mot non-stop-word déclencheur,
+      quelle que soit sa longueur.
+    """
     normalized_query = normalize_search_text(query)
     terms = [normalized_query]
-    words = [word for word in re.split(r'[^a-z0-9]+', normalized_query) if len(word) >= 2]
+    words = [word for word in re.split(r'[^a-z0-9]+', normalized_query) if word]
 
     for word in words:
-        if word not in terms:
+        if word in STOP_WORDS:
+            continue
+        if len(word) >= MIN_WORD_TERM_LENGTH and word not in terms:
             terms.append(word)
         for synonym in SEARCH_SYNONYMS.get(word, []):
             normalized_synonym = normalize_search_text(synonym)
@@ -456,7 +578,9 @@ def get_alphabet_resource(alphabet_id, resource_path):
         current_app.logger.error(f"Alphabet not found: {alphabet_id}")
         return jsonify({"error": f"Alphabet {alphabet_id} non trouvé"}), 404
 
-    current_app.logger.info(f"Requested resource: {alphabet_id}/{resource_path}")
+    # Log en debug : ce hit arrive à chaque image chargée par les viewers
+    # (des dizaines par ouverture), le niveau info serait très bruyant.
+    current_app.logger.debug(f"Requested resource: {alphabet_id}/{resource_path}")
 
     try:
         return send_alphabet_file(alphabet_dir, resource_path)
@@ -471,22 +595,28 @@ def get_alphabet_font(alphabet_id):
     Récupère la police TTF d'un alphabet basé sur police.
     Retourne le fichier binaire de la police.
     """
-    config = load_alphabet_config(alphabet_id)
-    if not config:
-        current_app.logger.error(f"Alphabet not found: {alphabet_id}")
-        return jsonify({"error": f"Alphabet {alphabet_id} non trouvé"}), 404
-
-    if config['alphabetConfig']['type'] != 'font':
-        current_app.logger.error(f"Not a font-based alphabet: {alphabet_id}")
-        return jsonify({"error": "Not a font-based alphabet"}), 404
-
+    # Valider le répertoire d'abord : il borne le chemin servi, et évite de
+    # parser une configuration pour un alphabet_id invalide ou traversant.
     alphabet_dir = resolve_alphabet_directory(alphabet_id)
     if alphabet_dir is None:
         current_app.logger.error(f"Alphabet not found: {alphabet_id}")
         return jsonify({"error": f"Alphabet {alphabet_id} non trouvé"}), 404
 
-    font_file = config['alphabetConfig']['fontFile']
-    current_app.logger.info(f"Loading font: {alphabet_id}/{font_file}")
+    config = load_alphabet_config(alphabet_id)
+    if not config:
+        current_app.logger.error(f"Alphabet not found or invalid: {alphabet_id}")
+        return jsonify({"error": f"Alphabet {alphabet_id} non trouvé"}), 404
+
+    if config.get('alphabetConfig', {}).get('type') != 'font':
+        current_app.logger.error(f"Not a font-based alphabet: {alphabet_id}")
+        return jsonify({"error": "Not a font-based alphabet"}), 404
+
+    font_file = config.get('alphabetConfig', {}).get('fontFile')
+    if not font_file:
+        current_app.logger.error(f"Missing fontFile in configuration: {alphabet_id}")
+        return jsonify({"error": "Police non configurée pour cet alphabet"}), 404
+
+    current_app.logger.debug(f"Loading font: {alphabet_id}/{font_file}")
 
     mimetype = mimetypes.guess_type(font_file)[0]
     lower_font_file = font_file.lower()
