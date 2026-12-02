@@ -12,9 +12,7 @@
   "main": "lib/browser/plugins-frontend-module.js",
   "typings": "lib/browser/plugins-frontend-module.d.ts",
   "dependencies": {
-    "@types/ol": "^7.0.0",
-    "axios": "^1.6.0",
-    "ol": "^10.7.0"
+    "axios": "^1.6.0"
   },
   "scripts": {
     "prepare": "yarn run clean && yarn run build",

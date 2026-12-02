@@ -11,8 +11,6 @@ export interface ClusterConfig {
     distance: number;
     /** Nombre minimum de features pour former un cluster */
     minDistance: number;
-    /** Zoom à partir duquel désactiver le clustering */
-    disableClusteringAtZoom?: number;
 }
 
 /**
@@ -20,8 +18,7 @@ export interface ClusterConfig {
  */
 export const DEFAULT_CLUSTER_CONFIG: ClusterConfig = {
     distance: 50,
-    minDistance: 20,
-    disableClusteringAtZoom: 15
+    minDistance: 20
 };
 
 /**
@@ -46,66 +43,4 @@ export function createClusterSource(
     return clusterSource;
 }
 
-/**
- * Détermine si le clustering doit être actif pour un niveau de zoom donné
- */
-export function shouldEnableClustering(zoom: number, config: ClusterConfig = DEFAULT_CLUSTER_CONFIG): boolean {
-    if (config.disableClusteringAtZoom === undefined) {
-        return true;
-    }
-    return zoom < config.disableClusteringAtZoom;
-}
-
-/**
- * Met à jour dynamiquement la distance de clustering en fonction du zoom
- * Plus on zoom, plus la distance diminue
- */
-export function getAdaptiveClusterDistance(zoom: number): number {
-    if (zoom < 8) {
-        return 80; // Distance élevée pour les zooms éloignés
-    } else if (zoom < 12) {
-        return 50; // Distance moyenne
-    } else if (zoom < 15) {
-        return 30; // Distance réduite
-    } else {
-        return 0; // Pas de clustering aux zooms proches
-    }
-}
-
-/**
- * Calcule les statistiques d'un cluster
- */
-export function getClusterStats(cluster: Feature): {
-    count: number;
-    foundCount: number;
-    types: Map<string, number>;
-} {
-    const features = cluster.get('features') as Feature<Point>[];
-    
-    const stats = {
-        count: features.length,
-        foundCount: 0,
-        types: new Map<string, number>()
-    };
-
-    for (const feature of features) {
-        const props = feature.getProperties();
-        
-        if (props.found) {
-            stats.foundCount++;
-        }
-
-        const cacheType = props.cache_type || 'Unknown';
-        stats.types.set(cacheType, (stats.types.get(cacheType) || 0) + 1);
-    }
-
-    return stats;
-}
-
-/**
- * Extrait toutes les features d'un cluster
- */
-export function getFeaturesFromCluster(cluster: Feature): Feature<Point>[] {
-    return cluster.get('features') as Feature<Point>[] || [];
-}
 

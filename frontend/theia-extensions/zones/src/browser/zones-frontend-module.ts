@@ -18,7 +18,6 @@ import { MapWidget } from './map/map-widget';
 import { MapService } from './map/map-service';
 import { MapWidgetFactory } from './map/map-widget-factory';
 import { MapManagerWidget } from './map/map-manager-widget';
-import { BatchMapIntegration } from './batch-map-integration';
 import { GeocacheTabsManager } from './geocache-tabs-manager';
 import { GeocacheLogEditorTabsManager } from './geocache-log-editor-tabs-manager';
 import { GeocacheImageEditorWidget } from './geocache-image-editor-widget';
@@ -303,10 +302,6 @@ export default new ContainerModule(bind => {
 
     bind(LayoutAutoSaveContribution).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(LayoutAutoSaveContribution);
-
-    // Batch Map Integration pour écouter les événements du plugin batch
-    bind(BatchMapIntegration).toSelf().inSingletonScope();
-    bind(FrontendApplicationContribution).toService(BatchMapIntegration);
 
     bind(CheckerToolsManager).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(CheckerToolsManager);

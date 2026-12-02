@@ -200,25 +200,5 @@ export class MapWidgetFactory {
         }
     }
 
-    /**
-     * Ferme toutes les cartes
-     */
-    closeAllMaps(): void {
-        const widgets = this.shell.getWidgets('bottom')
-            .filter(w => w.id.startsWith('geoapp-map'));
-        
-        widgets.forEach(w => w.close());
-    }
-
-    /**
-     * Ferme les cartes d'un type spécifique
-     */
-    closeMapsByType(type: 'zone' | 'geocache' | 'general'): void {
-        const prefix = type === 'general' ? 'geoapp-map' : `geoapp-map-${type}`;
-        const widgets = this.shell.getWidgets('bottom')
-            .filter(w => w.id.startsWith(prefix));
-        
-        widgets.forEach(w => w.close());
-    }
 }
 
