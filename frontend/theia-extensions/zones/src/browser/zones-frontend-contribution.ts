@@ -88,6 +88,22 @@ export class ZonesFrontendContribution implements FrontendApplicationContributio
         document.addEventListener('open-general-map', openGeneralMap);
         window.addEventListener('open-general-map', openGeneralMap);
 
+        // Ouverture/rechargement de la carte batch, demandé par l'extension
+        // plugins via un événement window (pas de dépendance directe entre
+        // extensions). Remplace l'ancien hack qui mutait l'id de la carte générale.
+        const openBatchMap = async (event: Event) => {
+            try {
+                const geocaches = (event as CustomEvent<{ geocaches?: any[] }>).detail?.geocaches;
+                if (Array.isArray(geocaches)) {
+                    await this.mapWidgetFactory.openBatchMap(geocaches);
+                }
+            } catch (error) {
+                console.error('[ZonesFrontendContribution] Failed to open batch map', error);
+            }
+        };
+
+        window.addEventListener('geoapp-batch-open-map', openBatchMap);
+
         window.addEventListener('message', async (messageEvent: MessageEvent) => {
             const data = messageEvent.data;
             if (!data || data.source !== 'alphabets-extension') {

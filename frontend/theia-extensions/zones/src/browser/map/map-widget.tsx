@@ -27,7 +27,7 @@ export interface MapContext {
      * (une seule carte des amis) : un changement de filtre la recharge en place au
      * lieu d'ouvrir un nouvel onglet.
      */
-    type: 'zone' | 'geocache' | 'general' | 'custom' | 'friends' | 'gps-visits';
+    type: 'zone' | 'geocache' | 'general' | 'custom' | 'friends' | 'gps-visits' | 'batch';
     id?: number;
     label: string;
     /**
@@ -62,6 +62,8 @@ export class MapWidget extends ReactWidget {
     static readonly FRIENDS_ID = 'geoapp-map-friends';
     /** Carte des visites GPS : une seule, rechargée en place par le widget Visites GPS. */
     static readonly GPS_VISITS_ID = 'geoapp-map-gps-visits';
+    /** Carte d'exécution batch de plugins : une seule, rechargée en place. */
+    static readonly BATCH_ID = 'geoapp-map-batch';
     static readonly LABEL = 'GeoApp - Carte';
 
     private mapInstance: any = null;
@@ -240,6 +242,8 @@ export class MapWidget extends ReactWidget {
                 return MapWidget.FRIENDS_ID;
             case 'gps-visits':
                 return MapWidget.GPS_VISITS_ID;
+            case 'batch':
+                return MapWidget.BATCH_ID;
             default:
                 return MapWidget.ID;
         }
@@ -386,7 +390,7 @@ export class MapWidget extends ReactWidget {
         const onDeleteWaypoint = isGeocacheMap ? this.handleDeleteWaypoint : undefined;
         const onSetWaypointAsCorrectedCoords = isGeocacheMap ? this.handleSetWaypointAsCorrectedCoords : undefined;
 
-        const isBatchOrGeneralMap = this.context.type === 'general' || this.context.type === 'custom';
+        const isBatchOrGeneralMap = this.context.type === 'general' || this.context.type === 'custom' || this.context.type === 'batch';
         // Seule une carte de zone a un tableau de géocaches en face d'elle.
         const isZoneMap = this.context.type === 'zone';
         // La carte des visites GPS a la liste des visites en face d'elle. Ses points sont
@@ -400,6 +404,7 @@ export class MapWidget extends ReactWidget {
                 <MapView
                     mapId={this.id}
                     mapService={this.mapService}
+                    mapContextType={this.context.type}
                     geocaches={this.geocaches}
                     selectedGeocacheIds={this.selectedGeocacheIds}
                     onChangeListSelection={isZoneMap || isGpsMap ? this.handleChangeListSelection : undefined}

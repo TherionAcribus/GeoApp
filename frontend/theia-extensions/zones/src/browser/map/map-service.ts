@@ -397,14 +397,20 @@ export class MapService {
      */
     centerOnCoordinates(latitude: number, longitude: number, zoom?: number): void {
         this.updateView([longitude, latitude], zoom ?? this.currentView?.zoom ?? 15);
+        this.onDidChangeViewEmitter.fire(this.currentView!);
     }
 
     /**
-     * Met à jour l'état de la vue de la carte
+     * Enregistre l'état de la vue de la carte **sans émettre d'événement**.
+     *
+     * C'est un simple rapport d'état, appelé par les widgets à chaque `moveend`.
+     * Il ne doit pas déclencher `onDidChangeView` : celui-ci est réservé aux
+     * *demandes* de centrage (`centerOnCoordinates`, `centerOnGeocache`), sans
+     * quoi la carte générale — qui applique ces demandes — suivrait les
+     * déplacements de toutes les autres cartes.
      */
     updateView(center: Coordinate, zoom: number): void {
         this.currentView = { center, zoom };
-        this.onDidChangeViewEmitter.fire(this.currentView);
     }
 
     /**
@@ -549,10 +555,13 @@ export class MapService {
     centerOnGeocache(geocache: SelectedGeocache, zoom?: number): void {
         this.selectGeocache(geocache);
         
-        // Si un zoom est spécifié, mettre à jour la vue
+        // Si un zoom est spécifié, demander aussi la vue correspondante
+        // (l'événement est émis après celui de sélection : c'est le zoom
+        // demandé qui l'emporte).
         if (zoom !== undefined) {
             const coordinate: Coordinate = [geocache.longitude, geocache.latitude];
             this.updateView(coordinate, zoom);
+            this.onDidChangeViewEmitter.fire(this.currentView!);
         }
     }
 

@@ -11,18 +11,17 @@ import '../../../src/browser/map/map-widget.css';
 import { MapLayerManager, MapGeocache, MapLabelMode, ClusteringMode } from './map-layer-manager';
 import { MapService, DetectedCoordinateHighlight, FormulaSolverPreviewOverlay } from './map-service';
 import { lonLatToMapCoordinate, calculateExtent, mapCoordinateToLonLat, formatGeocachingCoordinates } from './map-utils';
-import { TILE_PROVIDERS } from './map-tile-providers';
 import { fromLonLat } from 'ol/proj';
 import { GeocacheFeatureProperties, GROUP_HIGHLIGHT_COLORS } from './map-geocache-style-sprite';
 import { FoundGeocacheDisplayMode } from './map-geocache-style-sprite';
 import { ContextMenu, ContextMenuItem } from '../context-menu';
+import { MapPopup } from './map-popup';
+import { MapToolbar } from './map-toolbar';
 import type { ImportAroundCenter } from '../import-around-dialog';
 import {
-    geocodeAddress,
     GeocodingConfig,
     GeocodingProviderId,
-    GeocodingResult,
-    GEOCODING_PROVIDER_LABELS
+    GeocodingResult
 } from './map-geocoding';
 
 export interface MapViewPreferences {
@@ -140,6 +139,15 @@ function buildGroupHighlightMenuItems(
 export interface MapViewProps {
     mapId?: string;
     mapService: MapService;
+    /**
+     * Type de carte (contexte du widget). Détermine la réaction aux événements
+     * globaux du `MapService` (highlights de plugins, overlay Formula Solver,
+     * sélection sans `mapId`) : les cartes de travail (`general`, `custom`,
+     * `batch`) y répondent toujours ; les cartes `zone`/`geocache` seulement si
+     * la géocache ciblée y est affichée ; les cartes `friends`/`gps-visits`
+     * jamais (elles pilotent leur propre contenu).
+     */
+    mapContextType?: 'zone' | 'geocache' | 'general' | 'custom' | 'friends' | 'gps-visits' | 'batch';
     geocaches: MapGeocache[];  // ✅ Données propres à cette carte
     /** Géocaches cochées dans la liste : anneau noir + pulsation à la sélection. */
     selectedGeocacheIds?: number[];
@@ -171,6 +179,7 @@ export interface MapViewProps {
 export const MapView: React.FC<MapViewProps> = ({
     mapId,
     mapService,
+    mapContextType,
     geocaches,
     selectedGeocacheIds,
     onChangeListSelection,
@@ -223,13 +232,6 @@ export const MapView: React.FC<MapViewProps> = ({
     const [nearbyGeocaches, setNearbyGeocaches] = React.useState<MapGeocache[]>([]);
     const [nearbyLoading, setNearbyLoading] = React.useState(false);
 
-    // Recherche textuelle d'adresse / lieu
-    const [searchQuery, setSearchQuery] = React.useState('');
-    const [searchResults, setSearchResults] = React.useState<GeocodingResult[]>([]);
-    const [searchLoading, setSearchLoading] = React.useState(false);
-    const [showSearchResults, setShowSearchResults] = React.useState(false);
-    const searchBoxRef = React.useRef<HTMLDivElement>(null);
-    const searchRequestIdRef = React.useRef(0);
 
     const notify = React.useCallback((kind: MapNotifyKind, message: string): void => {
         if (onNotify) {
@@ -239,6 +241,34 @@ export const MapView: React.FC<MapViewProps> = ({
             console[kind === 'error' ? 'error' : 'warn'](`[MapView] ${message}`);
         }
     }, [onNotify]);
+
+    /**
+     * Cloisonnement des événements globaux du `MapService` (sans cible explicite) :
+     * une carte de travail (`general`, `custom`, `batch`) y répond toujours ; une
+     * carte `zone`/`geocache` seulement si la géocache ciblée y est affichée ;
+     * une carte spécialisée (`friends`, `gps-visits`) jamais — elle pilote son
+     * propre contenu. Sans id ni code de géocache, seules les cartes de travail
+     * réagissent.
+     */
+    const acceptsExternalEvent = React.useCallback((geocacheId?: number, gcCode?: string): boolean => {
+        switch (mapContextType) {
+            case 'zone':
+            case 'geocache': {
+                if (geocacheId === undefined && !gcCode) {
+                    return false;
+                }
+                return geocachesRef.current.some(gc =>
+                    (geocacheId !== undefined && gc.id === geocacheId)
+                    || (gcCode !== undefined && gc.gc_code === gcCode));
+            }
+            case 'friends':
+            case 'gps-visits':
+                return false;
+            default:
+                // general, custom, batch, ou type non renseigné : cartes de travail.
+                return true;
+        }
+    }, [mapContextType]);
 
     const geocodingConfig = React.useMemo<GeocodingConfig>(() => ({
         provider: preferences?.geocodingProvider ?? 'photon',
@@ -274,85 +304,10 @@ export const MapView: React.FC<MapViewProps> = ({
         });
     }, []);
 
-    const handleSearchSubmit = React.useCallback(async (event?: React.FormEvent): Promise<void> => {
-        event?.preventDefault();
-
-        const query = searchQuery.trim();
-        if (!query) {
-            return;
-        }
-
-        const requestId = ++searchRequestIdRef.current;
-        setSearchLoading(true);
-        setShowSearchResults(false);
-
-        try {
-            const outcome = await geocodeAddress(query, geocodingConfig);
-            if (requestId !== searchRequestIdRef.current) {
-                return; // Une recherche plus récente a pris le relais.
-            }
-
-            if (outcome.fellBack) {
-                notify('warn', `Recherche via ${GEOCODING_PROVIDER_LABELS[outcome.usedProvider]} (le fournisseur principal a échoué${outcome.primaryError ? ` : ${outcome.primaryError}` : ''}).`);
-            }
-
-            if (outcome.results.length === 0) {
-                setSearchResults([]);
-                setShowSearchResults(false);
-                notify('info', `Aucun résultat pour « ${query} ».`);
-                return;
-            }
-
-            setSearchResults(outcome.results);
-
-            if (outcome.results.length === 1) {
-                setShowSearchResults(false);
-                goToSearchResult(outcome.results[0]);
-            } else {
-                setShowSearchResults(true);
-            }
-        } catch (error) {
-            if (requestId !== searchRequestIdRef.current) {
-                return;
-            }
-            const message = error instanceof Error ? error.message : String(error);
-            setSearchResults([]);
-            setShowSearchResults(false);
-            notify('error', `Échec de la recherche d'adresse : ${message}`);
-        } finally {
-            if (requestId === searchRequestIdRef.current) {
-                setSearchLoading(false);
-            }
-        }
-    }, [searchQuery, geocodingConfig, notify, goToSearchResult]);
-
-    const handleSelectSearchResult = React.useCallback((result: GeocodingResult): void => {
-        setShowSearchResults(false);
-        goToSearchResult(result);
-    }, [goToSearchResult]);
-
-    const handleClearSearch = React.useCallback((): void => {
-        searchRequestIdRef.current++;
-        setSearchQuery('');
-        setSearchResults([]);
-        setShowSearchResults(false);
-        setSearchLoading(false);
+    const clearSearchResultMarker = React.useCallback((): void => {
         layerManagerRef.current?.clearSearchResult();
     }, []);
 
-    // Ferme la liste de résultats lors d'un clic en dehors de la zone de recherche.
-    React.useEffect(() => {
-        if (!showSearchResults) {
-            return;
-        }
-        const handleClickOutside = (event: MouseEvent) => {
-            if (searchBoxRef.current && !searchBoxRef.current.contains(event.target as Node)) {
-                setShowSearchResults(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [showSearchResults]);
 
     const openGeocacheDetails = React.useCallback((geocacheId: number, geocacheName?: string, gcCode?: string): void => {
         if (!onOpenGeocacheDetails) {
@@ -361,6 +316,28 @@ export const MapView: React.FC<MapViewProps> = ({
 
         onOpenGeocacheDetails(geocacheId, geocacheName || gcCode || 'Cache inconnue');
     }, [onOpenGeocacheDetails]);
+
+    // Les gestionnaires de clic / menu contextuel sont installés une seule fois à
+    // l'initialisation de la carte : ils lisent ces callbacks via une ref mise à
+    // jour à chaque rendu pour ne jamais capturer de version périmée.
+    const callbacksRef = React.useRef({
+        onAddWaypoint,
+        onAddWaypointFromDetected,
+        onDeleteWaypoint,
+        onSetWaypointAsCorrectedCoords,
+        onSetDetectedAsCorrectedCoords,
+        openGeocacheDetails
+    });
+    React.useEffect(() => {
+        callbacksRef.current = {
+            onAddWaypoint,
+            onAddWaypointFromDetected,
+            onDeleteWaypoint,
+            onSetWaypointAsCorrectedCoords,
+            onSetDetectedAsCorrectedCoords,
+            openGeocacheDetails
+        };
+    });
 
     React.useEffect(() => {
         geocachesRef.current = geocaches;
@@ -759,23 +736,23 @@ export const MapView: React.FC<MapViewProps> = ({
                     ];
                     
                     // Option pour définir comme coordonnées corrigées
-                    if (onSetWaypointAsCorrectedCoords && props.waypointId !== undefined) {
+                    if (callbacksRef.current.onSetWaypointAsCorrectedCoords && props.waypointId !== undefined) {
                         items.push({
                             label: 'Définir comme coordonnées corrigées',
                             icon: '📍',
                             action: () => {
-                                onSetWaypointAsCorrectedCoords(props.waypointId!);
+                                callbacksRef.current.onSetWaypointAsCorrectedCoords(props.waypointId!);
                             }
                         });
                     }
                     
                     // Option pour supprimer le waypoint
-                    if (onDeleteWaypoint && props.waypointId !== undefined) {
+                    if (callbacksRef.current.onDeleteWaypoint && props.waypointId !== undefined) {
                         items.push({
                             label: 'Supprimer le waypoint',
                             icon: '🗑️',
                             action: () => {
-                                onDeleteWaypoint(props.waypointId!);
+                                callbacksRef.current.onDeleteWaypoint(props.waypointId!);
                             }
                         });
                     }
@@ -857,14 +834,14 @@ export const MapView: React.FC<MapViewProps> = ({
                         });
                     }
 
-                    // Options waypoint pour carte géocache (onAddWaypoint)
-                    if (onAddWaypoint) {
+                    // Options waypoint pour carte géocache (callbacksRef.current.onAddWaypoint)
+                    if (callbacksRef.current.onAddWaypoint) {
                         items.push({ separator: true });
                         items.push({
                             label: 'Ajouter un waypoint à valider',
                             icon: '➕',
                             action: () => {
-                                onAddWaypoint({
+                                callbacksRef.current.onAddWaypoint({
                                     gcCoords,
                                     title: waypointTitle,
                                     note: waypointNote
@@ -875,7 +852,7 @@ export const MapView: React.FC<MapViewProps> = ({
                             label: 'Ajouter un waypoint validé',
                             icon: '✅',
                             action: () => {
-                                onAddWaypoint({
+                                callbacksRef.current.onAddWaypoint({
                                     gcCoords,
                                     title: waypointTitle,
                                     note: waypointNote,
@@ -889,14 +866,14 @@ export const MapView: React.FC<MapViewProps> = ({
                     const detectedGcCode = props.gcCode || props.gc_code;
                     const geocacheIdToUse = props.geocacheId || (detectedGcCode ? geocachesRef.current.find(gc => gc.gc_code === detectedGcCode)?.id : undefined);
 
-                    // Options waypoint pour carte batch (onAddWaypointFromDetected)
-                    if (onAddWaypointFromDetected && geocacheIdToUse) {
+                    // Options waypoint pour carte batch (callbacksRef.current.onAddWaypointFromDetected)
+                    if (callbacksRef.current.onAddWaypointFromDetected && geocacheIdToUse) {
                         items.push({ separator: true });
                         items.push({
                             label: 'Ajouter un waypoint à valider',
                             icon: '➕',
                             action: () => {
-                                onAddWaypointFromDetected(geocacheIdToUse, {
+                                callbacksRef.current.onAddWaypointFromDetected(geocacheIdToUse, {
                                     gcCoords,
                                     title: waypointTitle,
                                     note: waypointNote
@@ -907,7 +884,7 @@ export const MapView: React.FC<MapViewProps> = ({
                             label: 'Ajouter un waypoint validé',
                             icon: '✅',
                             action: () => {
-                                onAddWaypointFromDetected(geocacheIdToUse, {
+                                callbacksRef.current.onAddWaypointFromDetected(geocacheIdToUse, {
                                     gcCoords,
                                     title: waypointTitle,
                                     note: waypointNote,
@@ -918,13 +895,13 @@ export const MapView: React.FC<MapViewProps> = ({
                     }
 
                     // Option pour corriger les coordonnées de la géocache
-                    if (onSetDetectedAsCorrectedCoords && geocacheIdToUse) {
+                    if (callbacksRef.current.onSetDetectedAsCorrectedCoords && geocacheIdToUse) {
                         items.push({ separator: true });
                         items.push({
                             label: 'Corriger les coordonnées de la cache',
                             icon: '📍',
                             action: () => {
-                                onSetDetectedAsCorrectedCoords(geocacheIdToUse, gcCoords);
+                                callbacksRef.current.onSetDetectedAsCorrectedCoords(geocacheIdToUse, gcCoords);
                             }
                         });
                     }
@@ -954,7 +931,7 @@ export const MapView: React.FC<MapViewProps> = ({
                             icon: '📖',
                             action: () => {
                                 if (props.id !== undefined) {
-                                    openGeocacheDetails(props.id, props.name, props.gc_code);
+                                    callbacksRef.current.openGeocacheDetails(props.id, props.name, props.gc_code);
                                 }
                             }
                         },
@@ -1059,13 +1036,13 @@ export const MapView: React.FC<MapViewProps> = ({
                 }
 
                 // Ajouter l'option "Ajouter un waypoint" si le callback est disponible
-                if (onAddWaypoint) {
+                if (callbacksRef.current.onAddWaypoint) {
                     items.push({ separator: true });
                     items.push({
                         label: 'Ajouter un waypoint',
                         icon: '📌',
                         action: () => {
-                            onAddWaypoint({ gcCoords });
+                            callbacksRef.current.onAddWaypoint({ gcCoords });
                         }
                     });
                 }
@@ -1169,6 +1146,12 @@ export const MapView: React.FC<MapViewProps> = ({
                 return;
             }
 
+            // Sans cible explicite, cloisonnement : la sélection ne concerne que
+            // les cartes de travail et celles qui affichent cette géocache.
+            if (!geocache.mapId && !acceptsExternalEvent(geocache.id, geocache.gc_code)) {
+                return;
+            }
+
             if (!mapInstanceRef.current || !layerManagerRef.current) {
                 return;
             }
@@ -1190,7 +1173,7 @@ export const MapView: React.FC<MapViewProps> = ({
         });
 
         return () => disposable.dispose();
-    }, [isInitialized, mapId, mapService, onPreferenceChange]);
+    }, [isInitialized, mapId, mapService, onPreferenceChange, acceptsExternalEvent]);
 
     // Écoute des événements du MapService - Désélection
     React.useEffect(() => {
@@ -1220,13 +1203,18 @@ export const MapView: React.FC<MapViewProps> = ({
         }
 
         const applyHighlight = (highlight?: DetectedCoordinateHighlight) => {
-            
+
             if (!layerManagerRef.current) {
                 return;
             }
 
             if (!highlight) {
                 layerManagerRef.current.clearDetectedCoordinate();
+                return;
+            }
+
+            // Cloisonnement : ignorer les points qui ne concernent pas cette carte.
+            if (!acceptsExternalEvent(highlight.geocacheId, highlight.gcCode)) {
                 return;
             }
 
@@ -1250,7 +1238,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
         // Listener pour les highlights multiples (Brute Force)
         const disposableMulti = mapService.onDidHighlightCoordinates(highlights => {
-            
+
             if (!layerManagerRef.current) {
                 return;
             }
@@ -1261,12 +1249,19 @@ export const MapView: React.FC<MapViewProps> = ({
                 return;
             }
 
+            // Cloisonnement : ne garder que les points qui concernent cette carte ;
+            // si aucun ne la concerne, l'événement est ignoré (la carte ne bouge pas).
+            const relevant = highlights.filter(highlight => acceptsExternalEvent(highlight.geocacheId, highlight.gcCode));
+            if (relevant.length === 0) {
+                return;
+            }
+
             // Afficher tous les points
-            layerManagerRef.current.showMultipleDetectedCoordinates(highlights);
+            layerManagerRef.current.showMultipleDetectedCoordinates(relevant);
 
             // Centrer sur le premier point ou sur l'ensemble
-            if (highlights.length > 0) {
-                const firstPoint = highlights[0];
+            if (relevant.length > 0) {
+                const firstPoint = relevant[0];
                 const coordinate = lonLatToMapCoordinate(firstPoint.longitude, firstPoint.latitude);
                 const view = mapInstanceRef.current?.getView();
                 if (view) {
@@ -1290,7 +1285,7 @@ export const MapView: React.FC<MapViewProps> = ({
             disposable.dispose();
             disposableMulti.dispose();
         };
-    }, [isInitialized, mapService]);
+    }, [isInitialized, mapService, acceptsExternalEvent]);
 
     // Overlay preview Formula Solver (zone/ligne/point estimés)
     React.useEffect(() => {
@@ -1304,6 +1299,10 @@ export const MapView: React.FC<MapViewProps> = ({
             }
             if (!overlay) {
                 layerManagerRef.current.clearFormulaSolverPreviewOverlay();
+                return;
+            }
+            // Cloisonnement : ignorer l'overlay s'il ne concerne pas cette carte.
+            if (!acceptsExternalEvent(overlay.geocacheId, overlay.gcCode)) {
                 return;
             }
             layerManagerRef.current.setFormulaSolverPreviewOverlay(overlay);
@@ -1322,7 +1321,7 @@ export const MapView: React.FC<MapViewProps> = ({
             applyOverlay(undefined);
             disposable.dispose();
         };
-    }, [isInitialized, mapService]);
+    }, [isInitialized, mapService, acceptsExternalEvent]);
 
     // ✅ Réagit aux changements de géocaches passées en props
     React.useEffect(() => {
@@ -1489,7 +1488,10 @@ export const MapView: React.FC<MapViewProps> = ({
             if (layerManagerRef.current) {
                 layerManagerRef.current.changeTileProvider(providerId);
                 setCurrentProvider(providerId);
-                onPreferenceChange?.('geoApp.map.defaultProvider', providerId);
+                // La préférence n'est PAS réécrite ici : elle l'est déjà par
+                // l'initiateur du changement (la carte dont l'utilisateur a
+                // touché le sélecteur, ou l'outil IA). Sans cela, chaque carte
+                // ouverte écrivait la même préférence à chaque changement.
             }
         });
 
@@ -1535,337 +1537,47 @@ export const MapView: React.FC<MapViewProps> = ({
         onPreferenceChange?.('geoApp.map.clusteringMode', value);
     };
 
-    const canOpenPopupGeocache = Boolean(popupData && popupData.id > 0 && !(popupData as GeocacheFeatureProperties).isWaypoint);
-    /**
-     * Le bloc « note » sert deux usages : la note d'un waypoint (de la prose, qu'on
-     * rend dans la police courante et sous un intitulé) et les valeurs d'un point
-     * détecté en brute force (des colonnes alignées, qui exigent une chasse fixe).
-     */
-    const isWaypointPopup = Boolean(popupData && (popupData as GeocacheFeatureProperties).isWaypoint);
-
     return (
         <div className="geoapp-map-view">
             {/* Barre d'outils */}
-            <div className="geoapp-map-toolbar">
-                {/* Recherche textuelle d'adresse / lieu */}
-                <div className="geoapp-map-search" ref={searchBoxRef}>
-                    <form className="geoapp-map-search__form" onSubmit={handleSearchSubmit}>
-                        <input
-                            type="text"
-                            className="geoapp-map-search__input"
-                            value={searchQuery}
-                            placeholder="Rechercher une adresse, un lieu…"
-                            onChange={e => setSearchQuery(e.target.value)}
-                            onFocus={() => {
-                                if (searchResults.length > 1) {
-                                    setShowSearchResults(true);
-                                }
-                            }}
-                            aria-label="Rechercher une adresse ou un lieu"
-                        />
-                        {searchQuery && (
-                            <button
-                                type="button"
-                                className="geoapp-map-search__clear"
-                                onClick={handleClearSearch}
-                                title="Effacer la recherche"
-                                aria-label="Effacer la recherche"
-                            >
-                                ×
-                            </button>
-                        )}
-                        <button
-                            type="submit"
-                            className="geoapp-map-search__button"
-                            disabled={searchLoading || !searchQuery.trim()}
-                            title="Rechercher"
-                        >
-                            {searchLoading ? (
-                                <span
-                                    className="geoapp-map-toolbar__spinner"
-                                    role="status"
-                                    aria-label="Recherche en cours"
-                                />
-                            ) : (
-                                '🔍'
-                            )}
-                        </button>
-                    </form>
-
-                    {showSearchResults && searchResults.length > 0 && (
-                        <ul className="geoapp-map-search__results">
-                            {searchResults.map((result, index) => (
-                                <li key={`${result.provider}-${index}-${result.latitude}-${result.longitude}`}>
-                                    <button
-                                        type="button"
-                                        className="geoapp-map-search__result"
-                                        onClick={() => handleSelectSearchResult(result)}
-                                    >
-                                        {result.label}
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </div>
-
-                <label>
-                    Fond de cartes:
-                    <select value={currentProvider} onChange={handleProviderChange}>
-                        {TILE_PROVIDERS
-                            // Les fonds exigeant une clé API (Thunderforest) sont
-                            // masqués tant qu'aucune clé n'est configurée, sauf
-                            // s'il s'agit du fond actuellement actif.
-                            .filter(provider =>
-                                !provider.requiresApiKey
-                                || Boolean(preferences?.thunderforestApiKey?.trim())
-                                || provider.id === currentProvider)
-                            .map(provider => (
-                                <option key={provider.id} value={provider.id}>
-                                    {provider.name}
-                                </option>
-                            ))}
-                    </select>
-                </label>
-
-                {/* Bouton pour afficher/masquer les géocaches voisines */}
-                <label>
-                    <input
-                        type="checkbox"
-                        checked={showNearbyGeocaches}
-                        onChange={e => handleNearbyToggle(e.target.checked)}
-                        disabled={!selectedGeocacheId}
-                    />
-                    Géocaches voisines (5km)
-                    {nearbyLoading && (
-                        <span
-                            className="geoapp-map-toolbar__spinner"
-                            role="status"
-                            aria-label="Chargement des géocaches voisines"
-                            title="Chargement…"
-                        />
-                    )}
-                </label>
-
-                {/* Bouton pour afficher/masquer les zones d'exclusion */}
-                <label>
-                    <input
-                        type="checkbox"
-                        checked={showExclusionZones}
-                        onChange={e => handleExclusionToggle(e.target.checked)}
-                    />
-                    Zones d'exclusion (161m)
-                </label>
-
-                <label>
-                    Trouvées:
-                    <select value={foundGeocacheDisplayMode} onChange={handleFoundDisplayModeChange}>
-                        <option value="transparent">Transparentes</option>
-                        <option value="hidden">Masquées</option>
-                        <option value="found-icon">Icône Found it</option>
-                    </select>
-                </label>
-
-                <label>
-                    Taille icônes:
-                    <select value={geocacheIconScale} onChange={handleIconScaleChange}>
-                        <option value={0.5}>Très petite</option>
-                        <option value={0.65}>Petite</option>
-                        <option value={0.75}>Normale</option>
-                        <option value={0.9}>Grande</option>
-                        <option value={1.1}>Très grande</option>
-                    </select>
-                </label>
-
-                <label>
-                    Intitulés:
-                    <select value={labelMode} onChange={handleLabelModeChange}>
-                        <option value="none">Masqués</option>
-                        <option value="geocaches">Caches</option>
-                        <option value="waypoints">Waypoints</option>
-                        <option value="all">Caches + WP</option>
-                    </select>
-                </label>
-
-                <label>
-                    Regroupement:
-                    <select
-                        value={clusteringMode}
-                        onChange={handleClusteringModeChange}
-                        title="Regroupe les géocaches proches en grappes (clusters)"
-                    >
-                        <option value="auto">Automatique</option>
-                        <option value="always">Toujours</option>
-                        <option value="never">Jamais</option>
-                    </select>
-                </label>
-            </div>
+            <MapToolbar
+                geocodingConfig={geocodingConfig}
+                onNotify={notify}
+                onGoToSearchResult={goToSearchResult}
+                onClearSearchResult={clearSearchResultMarker}
+                currentProvider={currentProvider}
+                hasThunderforestKey={Boolean(preferences?.thunderforestApiKey?.trim())}
+                onProviderChange={handleProviderChange}
+                showNearbyGeocaches={showNearbyGeocaches}
+                nearbyDisabled={!selectedGeocacheId}
+                nearbyLoading={nearbyLoading}
+                onNearbyToggle={handleNearbyToggle}
+                showExclusionZones={showExclusionZones}
+                onExclusionToggle={handleExclusionToggle}
+                foundGeocacheDisplayMode={foundGeocacheDisplayMode}
+                onFoundDisplayModeChange={handleFoundDisplayModeChange}
+                geocacheIconScale={geocacheIconScale}
+                onIconScaleChange={handleIconScaleChange}
+                labelMode={labelMode}
+                onLabelModeChange={handleLabelModeChange}
+                clusteringMode={clusteringMode}
+                onClusteringModeChange={handleClusteringModeChange}
+            />
 
             {/* Conteneur de la carte */}
             <div ref={mapRef} className="geoapp-map-view__canvas">
                 {/* Popup d'information */}
-                <div 
-                    ref={popupRef}
-                    style={{
-                        display: popupData ? 'block' : 'none',
-                        position: 'absolute',
-                        background: 'var(--theia-editor-background)',
-                        border: '2px solid var(--theia-focusBorder)',
-                        borderRadius: '4px',
-                        padding: '12px',
-                        minWidth: '220px',
-                        boxShadow: '0 3px 14px rgba(0,0,0,0.4)',
-                        pointerEvents: 'auto'
+                <MapPopup
+                    popupRef={popupRef}
+                    data={popupData}
+                    onClose={() => {
+                        setPopupData(null);
+                        if (overlayRef.current) {
+                            overlayRef.current.setPosition(undefined);
+                        }
                     }}
-                >
-                    {popupData && (
-                        <div style={{ color: 'var(--theia-foreground)' }}>
-                            {/* Bouton fermer */}
-                            <button
-                                onClick={() => {
-                                    setPopupData(null);
-                                    if (overlayRef.current) {
-                                        overlayRef.current.setPosition(undefined);
-                                    }
-                                }}
-                                style={{
-                                    position: 'absolute',
-                                    top: '4px',
-                                    right: '4px',
-                                    background: 'transparent',
-                                    border: 'none',
-                                    color: 'var(--theia-descriptionForeground)',
-                                    fontSize: '16px',
-                                    cursor: 'pointer',
-                                    padding: '4px 8px',
-                                    lineHeight: '1'
-                                }}
-                                title="Fermer"
-                            >
-                                ×
-                            </button>
-
-                            {/* Titre : GC + nom */}
-                            {canOpenPopupGeocache ? (
-                                <button
-                                    type="button"
-                                    onMouseDown={(event) => {
-                                        event.stopPropagation();
-                                    }}
-                                    onClick={(event) => {
-                                        event.stopPropagation();
-                                        openGeocacheDetails(popupData.id, popupData.name, popupData.gc_code);
-                                    }}
-                                    style={{
-                                        all: 'unset',
-                                        display: 'block',
-                                        fontWeight: 'bold',
-                                        fontSize: '14px',
-                                        marginBottom: '6px',
-                                        color: 'var(--theia-textLink-foreground)',
-                                        cursor: 'pointer'
-                                    }}
-                                    title="Ouvrir la cache"
-                                >
-                                    {popupData.gc_code}
-                                    {popupData.name ? ` - ${popupData.name}` : ''}
-                                </button>
-                            ) : (
-                                <div style={{
-                                    fontWeight: 'bold',
-                                    fontSize: '14px',
-                                    marginBottom: '6px',
-                                    color: 'var(--theia-textLink-foreground)'
-                                }}>
-                                    {popupData.gc_code}
-                                    {popupData.name ? ` - ${popupData.name}` : ''}
-                                </div>
-                            )}
-
-                            {/* Visite GPS : heure, résultat, commentaire */}
-                            {popupData.popupNote && (
-                                <div style={{
-                                    fontSize: '11px',
-                                    color: 'var(--theia-foreground)',
-                                    marginTop: '2px',
-                                    marginBottom: '2px',
-                                    whiteSpace: 'pre-wrap'
-                                }}>
-                                    📟 {popupData.popupNote}
-                                </div>
-                            )}
-
-                            {/* Amis ayant logué cette cache (carte des amis) */}
-                            {popupData.friendsNote && (
-                                <div style={{
-                                    fontSize: '11px',
-                                    color: 'var(--theia-foreground)',
-                                    marginTop: '2px',
-                                    marginBottom: '2px'
-                                }}>
-                                    👥 {popupData.friendsNote}
-                                </div>
-                            )}
-
-                            {/* D/T */}
-                            <div style={{
-                                fontSize: '12px',
-                                color: 'var(--theia-descriptionForeground)',
-                                marginTop: '4px',
-                                display: 'flex',
-                                gap: '12px'
-                            }}>
-                                {popupData.difficulty !== undefined && (
-                                    <span>D: {popupData.difficulty.toFixed(1)}</span>
-                                )}
-                                {popupData.terrain !== undefined && (
-                                    <span>T: {popupData.terrain.toFixed(1)}</span>
-                                )}
-                            </div>
-
-                            {/* Type / info complémentaire */}
-                            <div style={{
-                                fontSize: '11px',
-                                color: 'var(--theia-descriptionForeground)',
-                                marginTop: '6px',
-                                fontStyle: 'italic'
-                            }}>
-                                {popupData.cache_type}
-                            </div>
-
-                            {/* Note du waypoint / valeurs brute force (pour les points détectés) */}
-                            {(popupData as any).note && (
-                                <div style={{ marginTop: '8px' }}>
-                                    {isWaypointPopup && (
-                                        <div style={{
-                                            fontSize: '10px',
-                                            textTransform: 'uppercase',
-                                            letterSpacing: '0.04em',
-                                            color: 'var(--theia-descriptionForeground)',
-                                            marginBottom: '3px'
-                                        }}>
-                                            📝 Note
-                                        </div>
-                                    )}
-                                    <div style={{
-                                        fontSize: '11px',
-                                        color: 'var(--theia-foreground)',
-                                        padding: '6px 8px',
-                                        backgroundColor: 'var(--theia-input-background)',
-                                        borderRadius: '3px',
-                                        whiteSpace: 'pre-wrap',
-                                        fontFamily: isWaypointPopup ? undefined : 'var(--theia-code-font-family)',
-                                        lineHeight: '1.4',
-                                        maxHeight: '160px',
-                                        overflowY: 'auto'
-                                    }}>
-                                        {(popupData as any).note}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    )}
-                </div>
+                    onOpenGeocacheDetails={openGeocacheDetails}
+                />
             </div>
 
             {/* Menu contextuel */}

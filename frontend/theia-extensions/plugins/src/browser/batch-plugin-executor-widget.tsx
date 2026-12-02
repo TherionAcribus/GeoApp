@@ -25,57 +25,40 @@ import { StatusIcon } from './status-icon';
  * Fonctions utilitaires pour la gestion des cartes batch
  */
 
-async function loadBatchMap(
+/**
+ * Demande l'ouverture (ou le rechargement) de la carte batch.
+ *
+ * Passe par un événement window relayé par l'extension zones, qui crée la carte
+ * via sa `MapWidgetFactory` : pas de dépendance directe entre extensions, et la
+ * carte batch a son propre contexte — fini le détournement de la carte générale
+ * dont l'id était muté en `geoapp-map-batch`.
+ */
+function loadBatchMap(
     geocaches: BatchGeocacheContext[],
-    shell: ApplicationShell,
-    widgetManager: WidgetManager,
     messageService: MessageService
-): Promise<void> {
+): void {
     try {
-        // Convertir les géocaches au format MapGeocache
-        const mapGeocaches = geocaches.map(gc => ({
-            id: gc.id,
-            gc_code: gc.gc_code,
-            name: gc.name,
-            latitude: gc.coordinates?.latitude || 0,
-            longitude: gc.coordinates?.longitude || 0,
-            cache_type: 'unknown',
-            difficulty: gc.difficulty || 1,
-            terrain: gc.terrain || 1,
-            description: gc.description || '',
-            hint: gc.hint || '',
-            waypoints: gc.waypoints || []
+        // Convertir les géocaches au format MapGeocache, en écartant celles sans
+        // coordonnées (plutôt que de les dessiner en 0,0 dans le golfe de Guinée).
+        const mapGeocaches = geocaches
+            .filter(gc => typeof gc.coordinates?.latitude === 'number' && typeof gc.coordinates?.longitude === 'number')
+            .map(gc => ({
+                id: gc.id,
+                gc_code: gc.gc_code,
+                name: gc.name,
+                latitude: gc.coordinates!.latitude,
+                longitude: gc.coordinates!.longitude,
+                cache_type: 'unknown',
+                difficulty: gc.difficulty || 1,
+                terrain: gc.terrain || 1,
+                description: gc.description || '',
+                hint: gc.hint || '',
+                waypoints: gc.waypoints || []
+            }));
+
+        window.dispatchEvent(new CustomEvent('geoapp-batch-open-map', {
+            detail: { geocaches: mapGeocaches }
         }));
-
-        // Chercher une carte existante ou en créer une nouvelle
-        const mapId = 'geoapp-map-batch';
-        let existingMap = shell.getWidgets('bottom').find(w => w.id === mapId);
-        
-        if (!existingMap) {
-            // Créer une nouvelle carte via le WidgetManager
-            const mapWidget = await widgetManager.getOrCreateWidget('geoapp-map');
-            if (mapWidget) {
-                existingMap = mapWidget;
-                existingMap.id = mapId;
-                existingMap.title.label = `Carte Batch (${mapGeocaches.length} géocaches)`;
-                existingMap.title.caption = `Carte pour l'exécution batch de plugins`;
-                existingMap.title.iconClass = 'fa fa-layer-group';
-                
-                // Ouvrir la carte dans le panneau du bas
-                await shell.addWidget(existingMap, { area: 'bottom' });
-                await shell.activateWidget(existingMap.id);
-            }
-        }
-
-        // Charger les géocaches sur la carte
-        if (existingMap && 'loadGeocaches' in existingMap) {
-            (existingMap as any).loadGeocaches(mapGeocaches);
-            messageService.info(`Carte batch ouverte avec ${mapGeocaches.length} géocaches`);
-        } else {
-            console.warn('[Batch Map] Map widget does not support loadGeocaches');
-            messageService.info('Carte batch créée mais chargement des géocaches non supporté');
-        }
-        
     } catch (error) {
         console.error('[Batch Map] Error loading batch map:', error);
         messageService.error('Erreur lors de l\'ouverture de la carte batch');
@@ -301,12 +284,12 @@ const BatchPluginExecutorComponent: React.FC<{
         return map;
     }, [config.geocaches]);
 
-    // Charger les géocaches sur la carte via WidgetManager
+    // Charger les géocaches sur la carte batch (via l'événement relayé par zones)
     React.useEffect(() => {
         if (config.geocaches.length > 0) {
-            loadBatchMap(config.geocaches, shell, widgetManager, messageService);
+            loadBatchMap(config.geocaches, messageService);
         }
-    }, [config.geocaches, shell, widgetManager, messageService]);
+    }, [config.geocaches, messageService]);
 
     // Référence pour suivre les coordonnées déjà dispatchées (évite les doublons)
     const dispatchedCoordinatesRef = React.useRef<Set<string>>(new Set());

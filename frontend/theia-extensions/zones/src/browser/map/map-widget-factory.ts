@@ -159,6 +159,23 @@ export class MapWidgetFactory {
     }
 
     /**
+     * Ouvre — ou recharge en place — la carte d'exécution batch de plugins.
+     * Identifiant fixe : relancer un batch remplace les points dans le même
+     * onglet au lieu d'empiler les cartes.
+     */
+    async openBatchMap(geocaches: any[]): Promise<MapWidget> {
+        const label = `Carte Batch (${geocaches.length} géocaches)`;
+        const widget = await this.openMapForContext({ type: 'batch', label }, geocaches);
+        // La carte est rechargée en place : son libellé (créé une fois) suit le
+        // nombre de géocaches du dernier batch.
+        if (widget.title.label !== label) {
+            widget.title.label = label;
+            widget.title.caption = `Carte - ${label}`;
+        }
+        return widget;
+    }
+
+    /**
      * Indique si la carte des amis est actuellement ouverte. Permet au widget
      * d'activité de ne recharger les points que si quelqu'un les regarde, sans
      * rouvrir un onglet que l'utilisateur vient de fermer.
@@ -195,6 +212,8 @@ export class MapWidgetFactory {
                 return MapWidget.FRIENDS_ID;
             case 'gps-visits':
                 return MapWidget.GPS_VISITS_ID;
+            case 'batch':
+                return MapWidget.BATCH_ID;
             default:
                 return MapWidget.ID;
         }
