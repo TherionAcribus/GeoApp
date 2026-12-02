@@ -16,6 +16,15 @@ import { GeocacheFeatureProperties, GROUP_HIGHLIGHT_COLORS } from './map-geocach
 import { FoundGeocacheDisplayMode } from './map-geocache-style-sprite';
 import { ContextMenu, ContextMenuItem } from '../context-menu';
 import { MapPopup } from './map-popup';
+import {
+    MapMenuDeps,
+    MenuFeatureProperties,
+    buildWaypointMenuItems,
+    buildDetectedCoordinateMenuItems,
+    buildGeocacheMenuItems,
+    buildCoordinatesMenuItems,
+    requestListSelection
+} from './map-context-menu-builders';
 import { MapToolbar } from './map-toolbar';
 import type { ImportAroundCenter } from '../import-around-dialog';
 import {
@@ -40,101 +49,6 @@ export interface MapViewPreferences {
 }
 
 export type MapNotifyKind = 'info' | 'warn' | 'error';
-
-/**
- * Points rattachés à une géocache : ses waypoints géolocalisés, plus ses
- * coordonnées d'origine lorsqu'elle est corrigée (elles apparaissent sur la carte
- * comme un point supplémentaire). Sans aucun point lié, entourer la cache n'aurait
- * rien à unifier : l'option n'est alors pas proposée.
- */
-function countLinkedPoints(geocache: MapGeocache | undefined): number {
-    if (!geocache) {
-        return 0;
-    }
-    let count = (geocache.waypoints || []).filter(wp => wp.latitude != null && wp.longitude != null).length;
-    if (geocache.is_corrected && geocache.original_latitude != null && geocache.original_longitude != null) {
-        count++;
-    }
-    return count;
-}
-
-/**
- * Choisit la prochaine couleur de regroupement : la première de la palette qui
- * n'est pas déjà utilisée, sinon on repart au début (au-delà de 8 groupes,
- * distinguer les teintes n'a de toute façon plus de sens).
- */
-function pickNextGroupColor(used: ReadonlyMap<number, string>): string {
-    const taken = new globalThis.Set(used.values());
-    const free = GROUP_HIGHLIGHT_COLORS.find(entry => !taken.has(entry.color));
-    return (free ?? GROUP_HIGHLIGHT_COLORS[used.size % GROUP_HIGHLIGHT_COLORS.length]).color;
-}
-
-/**
- * Entrées de menu contextuel pour entourer une géocache et ses waypoints d'un
- * cercle de couleur. Utilisées aussi bien depuis le point de la cache que depuis
- * l'un de ses waypoints : dans les deux cas, c'est le groupe entier qui est visé.
- */
-function buildGroupHighlightMenuItems(
-    geocacheId: number,
-    current: ReadonlyMap<number, string>,
-    apply: (next: ReadonlyMap<number, string>) => void
-): ContextMenuItem[] {
-    const activeColor = current.get(geocacheId);
-
-    const setColor = (color: string | undefined): void => {
-        const next = new globalThis.Map(current);
-        if (color) {
-            next.set(geocacheId, color);
-        } else {
-            next.delete(geocacheId);
-        }
-        apply(next);
-    };
-
-    const colorSubmenu: ContextMenuItem[] = GROUP_HIGHLIGHT_COLORS.map(entry => ({
-        label: entry.label,
-        icon: '⬤',
-        checked: activeColor === entry.color,
-        action: () => setColor(entry.color)
-    }));
-
-    const items: ContextMenuItem[] = [{ separator: true }];
-
-    if (activeColor) {
-        items.push({
-            label: 'Changer la couleur du cercle',
-            icon: '🎨',
-            submenu: colorSubmenu
-        });
-        items.push({
-            label: 'Retirer le cercle',
-            icon: '⭕',
-            danger: true,
-            action: () => setColor(undefined)
-        });
-    } else {
-        items.push({
-            label: 'Entourer la cache et ses waypoints',
-            icon: '⭕',
-            action: () => setColor(pickNextGroupColor(current))
-        });
-        items.push({
-            label: 'Entourer avec la couleur…',
-            icon: '🎨',
-            submenu: colorSubmenu
-        });
-    }
-
-    if (current.size > 0) {
-        items.push({
-            label: `Retirer tous les cercles (${current.size})`,
-            icon: '🧹',
-            action: () => apply(new globalThis.Map())
-        });
-    }
-
-    return items;
-}
 
 export interface MapViewProps {
     mapId?: string;
@@ -533,23 +447,6 @@ export const MapView: React.FC<MapViewProps> = ({
             return ids;
         };
 
-        /**
-         * Bascule la sélection du tableau pour les caches données. Sur un groupe, on
-         * choisit une action unique (tout ajouter, ou tout retirer si tout est déjà
-         * coché) plutôt que d'inverser cache par cache, ce qui serait imprévisible.
-         */
-        const requestListSelection = (ids: number[]): void => {
-            if (ids.length === 0 || !onChangeListSelectionRef.current) {
-                return;
-            }
-            if (ids.length === 1) {
-                onChangeListSelectionRef.current(ids, 'toggle');
-                return;
-            }
-            const allSelected = ids.every(id => selectedGeocacheIdsRef.current.has(id));
-            onChangeListSelectionRef.current(ids, allSelected ? 'remove' : 'add');
-        };
-
         // Ajouter le gestionnaire de clic gauche
         map.on('click', (evt) => {
             // Collecter toutes les features au pixel cliqué
@@ -565,7 +462,7 @@ export const MapView: React.FC<MapViewProps> = ({
             if ((mouseEvent?.ctrlKey || mouseEvent?.metaKey) && onChangeListSelectionRef.current) {
                 const selectableIds = collectSelectableGeocacheIds(rawFeatures);
                 if (selectableIds.length > 0) {
-                    requestListSelection(selectableIds);
+                    requestListSelection(selectableIds, selectedGeocacheIdsRef.current, onChangeListSelectionRef.current ?? undefined);
                     return;
                 }
             }
@@ -578,6 +475,40 @@ export const MapView: React.FC<MapViewProps> = ({
                 if (overlayRef.current) {
                     overlayRef.current.setPosition(undefined);
                 }
+
+                // Caches superposées (mêmes coordonnées) : aucun zoom ne séparera
+                // jamais le cluster, on propose directement la liste à choisir.
+                const inner = (multiCluster.get('features') as Feature<Geometry>[] | undefined) || [];
+                const innerCoords = inner
+                    .map(f => (f.getGeometry() as Point | undefined)?.getCoordinates())
+                    .filter((c): c is number[] => Array.isArray(c));
+                const innerExtent = calculateExtent(innerCoords);
+                const colocated = innerExtent !== null
+                    && Math.abs(innerExtent[2] - innerExtent[0]) < 1e-6
+                    && Math.abs(innerExtent[3] - innerExtent[1]) < 1e-6;
+
+                if (colocated) {
+                    setContextMenu({
+                        items: inner.map(f => {
+                            const p = f.getProperties() as GeocacheFeatureProperties;
+                            return {
+                                label: `${p.gc_code ?? 'Cache'}${p.name ? ` — ${p.name}` : ''}`,
+                                iconClass: 'codicon codicon-location',
+                                action: () => {
+                                    setPopupData(p);
+                                    const c = (f.getGeometry() as Point | undefined)?.getCoordinates();
+                                    if (overlayRef.current && c) {
+                                        overlayRef.current.setPosition(c);
+                                    }
+                                }
+                            };
+                        }),
+                        x: mouseEvent?.clientX ?? 0,
+                        y: mouseEvent?.clientY ?? 0
+                    });
+                    return;
+                }
+
                 zoomToCluster(multiCluster);
                 return;
             }
@@ -711,284 +642,32 @@ export const MapView: React.FC<MapViewProps> = ({
                     }
                 }
 
-                const props = selectedProps as GeocacheFeatureProperties & {
-                    isDetectedCoordinate?: boolean;
-                    formatted?: string;
-                    pluginName?: string;
-                    gcCode?: string;
-                    geocacheId?: number;
-                    latDecimal?: number;
-                    lonDecimal?: number;
-                    waypointTitle?: string;
-                    waypointNote?: string;
-                    sourceResultText?: string;
+                const props = selectedProps as MenuFeatureProperties;
+
+                const menuDeps: MapMenuDeps = {
+                    callbacks: callbacksRef.current,
+                    onImportAround: onImportAroundRef.current ?? undefined,
+                    onChangeListSelection: onChangeListSelectionRef.current ?? undefined,
+                    selectedGeocacheIds: selectedGeocacheIdsRef.current,
+                    geocaches: geocachesRef.current,
+                    groupHighlights: groupHighlightsRef.current,
+                    setGroupHighlights
                 };
 
-                // Menu pour waypoint existant
+                // Aiguillage vers le builder adapté à la feature cliquée. Si
+                // aucun ne correspond, on retombe sur le menu de coordonnées.
+                let featureItems: ContextMenuItem[] | undefined;
                 if (props.isWaypoint) {
-                    const waypointDisplayName = props.waypointLabel || props.name || 'Sans nom';
-                    const items: ContextMenuItem[] = [
-                        {
-                            label: `📌 Waypoint: ${waypointDisplayName}`,
-                            disabled: true
-                        },
-                        { separator: true }
-                    ];
-                    
-                    // Option pour définir comme coordonnées corrigées
-                    if (callbacksRef.current.onSetWaypointAsCorrectedCoords && props.waypointId !== undefined) {
-                        items.push({
-                            label: 'Définir comme coordonnées corrigées',
-                            icon: '📍',
-                            action: () => {
-                                callbacksRef.current.onSetWaypointAsCorrectedCoords(props.waypointId!);
-                            }
-                        });
-                    }
-                    
-                    // Option pour supprimer le waypoint
-                    if (callbacksRef.current.onDeleteWaypoint && props.waypointId !== undefined) {
-                        items.push({
-                            label: 'Supprimer le waypoint',
-                            icon: '🗑️',
-                            action: () => {
-                                callbacksRef.current.onDeleteWaypoint(props.waypointId!);
-                            }
-                        });
-                    }
-
-                    // Regroupement : depuis un waypoint, c'est la cache parente et
-                    // tous ses points frères que l'on entoure.
-                    if (props.parentGeocacheId !== undefined) {
-                        items.push(...buildGroupHighlightMenuItems(
-                            props.parentGeocacheId,
-                            groupHighlightsRef.current,
-                            setGroupHighlights
-                        ));
-                    }
-
-                    setContextMenu({
-                        items,
-                        x: event.clientX,
-                        y: event.clientY
-                    });
-                    return;
+                    featureItems = buildWaypointMenuItems(props, menuDeps);
+                } else if (props.isDetectedCoordinate) {
+                    featureItems = buildDetectedCoordinateMenuItems(props, menuDeps);
+                } else if (props.id !== undefined) {
+                    featureItems = buildGeocacheMenuItems(props, menuDeps);
                 }
 
-                // Menu pour coordonnée détectée
-                if (props.isDetectedCoordinate) {
-                    const lat = props.latDecimal;
-                    const lon = props.lonDecimal;
-                    const gcCoords = lat !== undefined && lon !== undefined
-                        ? formatGeocachingCoordinates(lon, lat)
-                        : props.formatted || 'Coordonnées inconnues';
-
-                    const waypointTitle = props.waypointTitle || props.pluginName || 'Coordonnée détectée';
-                    const waypointNote = props.waypointNote || props.sourceResultText || props.formatted || '';
-
-                    const items: ContextMenuItem[] = [
-                        {
-                            label: waypointTitle,
-                            disabled: true
-                        },
-                        { separator: true },
-                        {
-                            label: `🌍 ${gcCoords}`,
-                            action: () => navigator.clipboard.writeText(gcCoords)
-                        }
-                    ];
-
-                    if (lat !== undefined && lon !== undefined) {
-                        items.push({
-                            label: `🔢 ${lat.toFixed(6)}, ${lon.toFixed(6)}`,
-                            action: () => navigator.clipboard.writeText(`${lat.toFixed(6)}, ${lon.toFixed(6)}`)
-                        });
-                    }
-
-                    if (props.pluginName) {
-                        items.push({
-                            label: `🧩 Plugin : ${props.pluginName}`,
-                            disabled: true
-                        });
-                    }
-
-                    if (props.sourceResultText) {
-                        items.push({ separator: true });
-                        items.push({
-                            label: '📋 Copier le texte du résultat',
-                            action: () => navigator.clipboard.writeText(props.sourceResultText as string)
-                        });
-                    }
-
-                    // Option de suppression pour les points brute force
-                    if (props.bruteForceId) {
-                        items.push({ separator: true });
-                        items.push({
-                            label: 'Supprimer ce point',
-                            icon: '🗑️',
-                            action: () => {
-                                window.dispatchEvent(new CustomEvent('geoapp-map-remove-brute-force-point', {
-                                    detail: { bruteForceId: props.bruteForceId }
-                                }));
-                            }
-                        });
-                    }
-
-                    // Options waypoint pour carte géocache (callbacksRef.current.onAddWaypoint)
-                    if (callbacksRef.current.onAddWaypoint) {
-                        items.push({ separator: true });
-                        items.push({
-                            label: 'Ajouter un waypoint à valider',
-                            icon: '➕',
-                            action: () => {
-                                callbacksRef.current.onAddWaypoint({
-                                    gcCoords,
-                                    title: waypointTitle,
-                                    note: waypointNote
-                                });
-                            }
-                        });
-                        items.push({
-                            label: 'Ajouter un waypoint validé',
-                            icon: '✅',
-                            action: () => {
-                                callbacksRef.current.onAddWaypoint({
-                                    gcCoords,
-                                    title: waypointTitle,
-                                    note: waypointNote,
-                                    autoSave: true
-                                });
-                            }
-                        });
-                    }
-
-                    // Utiliser geocacheId directement depuis les props, ou chercher via gcCode
-                    const detectedGcCode = props.gcCode || props.gc_code;
-                    const geocacheIdToUse = props.geocacheId || (detectedGcCode ? geocachesRef.current.find(gc => gc.gc_code === detectedGcCode)?.id : undefined);
-
-                    // Options waypoint pour carte batch (callbacksRef.current.onAddWaypointFromDetected)
-                    if (callbacksRef.current.onAddWaypointFromDetected && geocacheIdToUse) {
-                        items.push({ separator: true });
-                        items.push({
-                            label: 'Ajouter un waypoint à valider',
-                            icon: '➕',
-                            action: () => {
-                                callbacksRef.current.onAddWaypointFromDetected(geocacheIdToUse, {
-                                    gcCoords,
-                                    title: waypointTitle,
-                                    note: waypointNote
-                                });
-                            }
-                        });
-                        items.push({
-                            label: 'Ajouter un waypoint validé',
-                            icon: '✅',
-                            action: () => {
-                                callbacksRef.current.onAddWaypointFromDetected(geocacheIdToUse, {
-                                    gcCoords,
-                                    title: waypointTitle,
-                                    note: waypointNote,
-                                    autoSave: true
-                                });
-                            }
-                        });
-                    }
-
-                    // Option pour corriger les coordonnées de la géocache
-                    if (callbacksRef.current.onSetDetectedAsCorrectedCoords && geocacheIdToUse) {
-                        items.push({ separator: true });
-                        items.push({
-                            label: 'Corriger les coordonnées de la cache',
-                            icon: '📍',
-                            action: () => {
-                                callbacksRef.current.onSetDetectedAsCorrectedCoords(geocacheIdToUse, gcCoords);
-                            }
-                        });
-                    }
-
+                if (featureItems) {
                     setContextMenu({
-                        items,
-                        x: event.clientX,
-                        y: event.clientY
-                    });
-                    return;
-                }
-
-                // Menu pour géocache normale
-                if (props.id !== undefined && !props.isWaypoint && !props.isDetectedCoordinate) {
-                    const items: ContextMenuItem[] = [
-                        {
-                            label: `📍 ${props.gc_code || 'Cache inconnue'}`,
-                            disabled: true
-                        },
-                        {
-                            label: props.name || 'Sans nom',
-                            disabled: true
-                        },
-                        { separator: true },
-                        {
-                            label: 'Ouvrir la cache',
-                            icon: '📖',
-                            action: () => {
-                                if (props.id !== undefined) {
-                                    callbacksRef.current.openGeocacheDetails(props.id, props.name, props.gc_code);
-                                }
-                            }
-                        },
-                    ];
-
-                    if (onImportAroundRef.current && props.id !== undefined) {
-                        const geocacheId = props.id;
-                        items.push({
-                            label: 'Importer autour…',
-                            icon: '📍',
-                            action: () => {
-                                onImportAroundRef.current?.({
-                                    type: 'geocache_id',
-                                    geocache_id: geocacheId,
-                                    gc_code: props.gc_code,
-                                    name: props.name
-                                });
-                            }
-                        });
-                    }
-
-                    if (onChangeListSelectionRef.current && props.id !== undefined) {
-                        const geocacheId = props.id;
-                        const isListSelected = selectedGeocacheIdsRef.current.has(geocacheId);
-                        items.push({ separator: true });
-                        items.push({
-                            label: isListSelected ? 'Retirer de la sélection' : 'Sélectionner dans la liste',
-                            icon: isListSelected ? '⬜' : '☑️',
-                            action: () => {
-                                onChangeListSelectionRef.current?.([geocacheId], 'toggle');
-                            }
-                        });
-                        if (selectedGeocacheIdsRef.current.size > 0) {
-                            items.push({
-                                label: `Vider la sélection (${selectedGeocacheIdsRef.current.size})`,
-                                icon: '🧹',
-                                action: () => {
-                                    onChangeListSelectionRef.current?.([], 'clear');
-                                }
-                            });
-                        }
-                    }
-
-                    // Regroupement visuel : réservé aux caches qui ont effectivement
-                    // des points liés à rassembler.
-                    const groupGeocacheId = props.id;
-                    if (groupGeocacheId !== undefined &&
-                        countLinkedPoints(geocachesRef.current.find(gc => gc.id === groupGeocacheId)) > 0) {
-                        items.push(...buildGroupHighlightMenuItems(
-                            groupGeocacheId,
-                            groupHighlightsRef.current,
-                            setGroupHighlights
-                        ));
-                    }
-
-                    setContextMenu({
-                        items,
+                        items: featureItems,
                         x: event.clientX,
                         y: event.clientY
                     });
@@ -999,83 +678,16 @@ export const MapView: React.FC<MapViewProps> = ({
             // Menu contextuel par défaut (coordonnées)
             if (coordinate) {
                 const [lon, lat] = mapCoordinateToLonLat(coordinate);
-                
-                // Créer les items du menu contextuel
-                const gcCoords = formatGeocachingCoordinates(lon, lat);
-                const items: ContextMenuItem[] = [
-                    {
-                        label: '📍 Coordonnées',
-                        disabled: true
-                    },
-                    { separator: true },
-                    {
-                        label: `Format GC: ${gcCoords}`,
-                        icon: '🌍',
-                        action: () => {
-                            navigator.clipboard.writeText(gcCoords);
-                        }
-                    },
-                    {
-                        label: `Décimal: ${lat.toFixed(6)}, ${lon.toFixed(6)}`,
-                        icon: '🔢',
-                        action: () => {
-                            navigator.clipboard.writeText(`${lat.toFixed(6)}, ${lon.toFixed(6)}`);
-                        }
-                    },
-                ];
-
-                if (onImportAroundRef.current) {
-                    items.push({ separator: true });
-                    items.push({
-                        label: 'Importer autour de ce point…',
-                        icon: '📍',
-                        action: () => {
-                            onImportAroundRef.current?.({ type: 'point', lat, lon });
-                        }
-                    });
-                }
-
-                // Ajouter l'option "Ajouter un waypoint" si le callback est disponible
-                if (callbacksRef.current.onAddWaypoint) {
-                    items.push({ separator: true });
-                    items.push({
-                        label: 'Ajouter un waypoint',
-                        icon: '📌',
-                        action: () => {
-                            callbacksRef.current.onAddWaypoint({ gcCoords });
-                        }
-                    });
-                }
-
-                if (onChangeListSelectionRef.current) {
-                    // Clic droit sur un cluster : il est écarté plus haut (il ne
-                    // représente pas une cache), mais on peut cocher tout le groupe.
-                    const groupIds = collectSelectableGeocacheIds(rawFeatures);
-                    if (groupIds.length > 1) {
-                        const allSelected = groupIds.every(id => selectedGeocacheIdsRef.current.has(id));
-                        items.push({ separator: true });
-                        items.push({
-                            label: allSelected
-                                ? `Retirer les ${groupIds.length} caches du groupe`
-                                : `Sélectionner les ${groupIds.length} caches du groupe`,
-                            icon: allSelected ? '⬜' : '☑️',
-                            action: () => {
-                                requestListSelection(groupIds);
-                            }
-                        });
-                    }
-                    if (selectedGeocacheIdsRef.current.size > 0) {
-                        items.push({ separator: true });
-                        items.push({
-                            label: `Vider la sélection (${selectedGeocacheIdsRef.current.size})`,
-                            icon: '🧹',
-                            action: () => {
-                                onChangeListSelectionRef.current?.([], 'clear');
-                            }
-                        });
-                    }
-                }
-
+                const groupIds = collectSelectableGeocacheIds(rawFeatures);
+                const items = buildCoordinatesMenuItems(lon, lat, groupIds, {
+                    callbacks: callbacksRef.current,
+                    onImportAround: onImportAroundRef.current ?? undefined,
+                    onChangeListSelection: onChangeListSelectionRef.current ?? undefined,
+                    selectedGeocacheIds: selectedGeocacheIdsRef.current,
+                    geocaches: geocachesRef.current,
+                    groupHighlights: groupHighlightsRef.current,
+                    setGroupHighlights
+                });
                 setContextMenu({
                     items,
                     x: event.clientX,
