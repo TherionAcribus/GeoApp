@@ -39,6 +39,8 @@ export interface MapMenuDeps {
         openGeocacheDetails: (geocacheId: number, geocacheName?: string, gcCode?: string) => void;
     };
     onImportAround?: (center: ImportAroundCenter) => void;
+    /** Retour visuel des copies dans le presse-papiers. */
+    onNotify?: (kind: 'info' | 'warn' | 'error', message: string) => void;
     onChangeListSelection?: (geocacheIds: number[], mode: 'toggle' | 'add' | 'remove' | 'clear') => void;
     selectedGeocacheIds: ReadonlySet<number>;
     geocaches: MapGeocache[];
@@ -162,6 +164,13 @@ export function buildGroupHighlightMenuItems(
     return items;
 }
 
+
+/** Copie dans le presse-papiers avec retour visuel si le canal est fourni. */
+function copyToClipboard(text: string, deps: MapMenuDeps, whatCopied: string): void {
+    navigator.clipboard.writeText(text);
+    deps.onNotify?.('info', `${whatCopied} copié dans le presse-papiers.`);
+}
+
 /** Menu pour waypoint existant. */
 export function buildWaypointMenuItems(props: MenuFeatureProperties, deps: MapMenuDeps): ContextMenuItem[] {
     const waypointDisplayName = props.waypointLabel || props.name || 'Sans nom';
@@ -227,14 +236,14 @@ export function buildDetectedCoordinateMenuItems(props: MenuFeatureProperties, d
         { separator: true },
         {
             label: `🌍 ${gcCoords}`,
-            action: () => navigator.clipboard.writeText(gcCoords)
+            action: () => copyToClipboard(gcCoords, deps, 'Coordonnées')
         }
     ];
 
     if (lat !== undefined && lon !== undefined) {
         items.push({
             label: `🔢 ${lat.toFixed(6)}, ${lon.toFixed(6)}`,
-            action: () => navigator.clipboard.writeText(`${lat.toFixed(6)}, ${lon.toFixed(6)}`)
+            action: () => copyToClipboard(`${lat.toFixed(6)}, ${lon.toFixed(6)}`, deps, 'Coordonnées')
         });
     }
 
@@ -249,7 +258,7 @@ export function buildDetectedCoordinateMenuItems(props: MenuFeatureProperties, d
         items.push({ separator: true });
         items.push({
             label: '📋 Copier le texte du résultat',
-            action: () => navigator.clipboard.writeText(props.sourceResultText as string)
+            action: () => copyToClipboard(props.sourceResultText as string, deps, 'Texte du résultat')
         });
     }
 
@@ -435,14 +444,14 @@ export function buildCoordinatesMenuItems(lon: number, lat: number, groupIds: nu
             label: `Format GC: ${gcCoords}`,
             icon: '🌍',
             action: () => {
-                navigator.clipboard.writeText(gcCoords);
+                copyToClipboard(gcCoords, deps, 'Coordonnées');
             }
         },
         {
             label: `Décimal: ${lat.toFixed(6)}, ${lon.toFixed(6)}`,
             icon: '🔢',
             action: () => {
-                navigator.clipboard.writeText(`${lat.toFixed(6)}, ${lon.toFixed(6)}`);
+                copyToClipboard(`${lat.toFixed(6)}, ${lon.toFixed(6)}`, deps, 'Coordonnées');
             }
         },
     ];

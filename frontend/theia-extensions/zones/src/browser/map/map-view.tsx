@@ -240,7 +240,8 @@ export const MapView: React.FC<MapViewProps> = ({
         onDeleteWaypoint,
         onSetWaypointAsCorrectedCoords,
         onSetDetectedAsCorrectedCoords,
-        openGeocacheDetails
+        openGeocacheDetails,
+        notify
     });
     React.useEffect(() => {
         callbacksRef.current = {
@@ -249,7 +250,8 @@ export const MapView: React.FC<MapViewProps> = ({
             onDeleteWaypoint,
             onSetWaypointAsCorrectedCoords,
             onSetDetectedAsCorrectedCoords,
-            openGeocacheDetails
+            openGeocacheDetails,
+            notify
         };
     });
 
@@ -646,6 +648,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
                 const menuDeps: MapMenuDeps = {
                     callbacks: callbacksRef.current,
+                    onNotify: callbacksRef.current.notify,
                     onImportAround: onImportAroundRef.current ?? undefined,
                     onChangeListSelection: onChangeListSelectionRef.current ?? undefined,
                     selectedGeocacheIds: selectedGeocacheIdsRef.current,
@@ -681,6 +684,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 const groupIds = collectSelectableGeocacheIds(rawFeatures);
                 const items = buildCoordinatesMenuItems(lon, lat, groupIds, {
                     callbacks: callbacksRef.current,
+                    onNotify: callbacksRef.current.notify,
                     onImportAround: onImportAroundRef.current ?? undefined,
                     onChangeListSelection: onChangeListSelectionRef.current ?? undefined,
                     selectedGeocacheIds: selectedGeocacheIdsRef.current,
