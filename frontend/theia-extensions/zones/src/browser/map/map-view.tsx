@@ -1131,24 +1131,21 @@ export const MapView: React.FC<MapViewProps> = ({
         onPreferenceChange?.('geoApp.map.showExclusionZones', checked);
     };
 
-    const handleLabelModeChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-        setLabelMode(event.target.value as MapLabelMode);
+    const handleLabelModeChange = (value: MapLabelMode) => {
+        setLabelMode(value);
     };
 
-    const handleIconScaleChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-        const value = Number(event.target.value);
+    const handleIconScaleChange = (value: number) => {
         setGeocacheIconScale(value);
         onPreferenceChange?.('geoApp.map.geocacheIconScale', value);
     };
 
-    const handleFoundDisplayModeChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-        const value = event.target.value as FoundGeocacheDisplayMode;
+    const handleFoundDisplayModeChange = (value: FoundGeocacheDisplayMode) => {
         setFoundGeocacheDisplayMode(value);
         onPreferenceChange?.('geoApp.map.foundGeocacheDisplayMode', value);
     };
 
-    const handleClusteringModeChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-        const value = event.target.value as ClusteringMode;
+    const handleClusteringModeChange = (value: ClusteringMode) => {
         setClusteringMode(value);
         onPreferenceChange?.('geoApp.map.clusteringMode', value);
     };

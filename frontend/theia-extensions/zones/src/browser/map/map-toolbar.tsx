@@ -2,6 +2,7 @@ import * as React from 'react';
 import { TILE_PROVIDERS } from './map-tile-providers';
 import { MapLabelMode, ClusteringMode } from './map-layer-manager';
 import { FoundGeocacheDisplayMode } from './map-geocache-style-sprite';
+import { ContextMenu, ContextMenuItem } from '../context-menu';
 import {
     geocodeAddress,
     GeocodingConfig,
@@ -33,21 +34,22 @@ export interface MapToolbarProps {
     onExclusionToggle: (checked: boolean) => void;
 
     foundGeocacheDisplayMode: FoundGeocacheDisplayMode;
-    onFoundDisplayModeChange: (event: React.ChangeEvent<HTMLSelectElement>) => void;
+    onFoundDisplayModeChange: (value: FoundGeocacheDisplayMode) => void;
 
     geocacheIconScale: number;
-    onIconScaleChange: (event: React.ChangeEvent<HTMLSelectElement>) => void;
+    onIconScaleChange: (value: number) => void;
 
     labelMode: MapLabelMode;
-    onLabelModeChange: (event: React.ChangeEvent<HTMLSelectElement>) => void;
+    onLabelModeChange: (value: MapLabelMode) => void;
 
     clusteringMode: ClusteringMode;
-    onClusteringModeChange: (event: React.ChangeEvent<HTMLSelectElement>) => void;
+    onClusteringModeChange: (value: ClusteringMode) => void;
 }
 
 /**
  * Barre d'outils de la carte : recherche textuelle d'adresse/lieu (autonome,
- * l'état de recherche vit ici) et réglages d'affichage.
+ * l'état de recherche vit ici), bascules d'usage courant et menu « Affichage »
+ * pour les réglages rares (trouvées, taille des icônes, intitulés, regroupement).
  */
 export const MapToolbar: React.FC<MapToolbarProps> = props => {
     const {
@@ -144,6 +146,68 @@ export const MapToolbar: React.FC<MapToolbarProps> = props => {
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [showSearchResults]);
+
+    // Menu « Affichage » : réglages rares, avec la valeur active cochée dans chaque sous-menu.
+    const [displayMenu, setDisplayMenu] = React.useState<{ x: number; y: number } | null>(null);
+
+    const scaleLabels: Array<[number, string]> = [
+        [0.5, 'Très petite'],
+        [0.65, 'Petite'],
+        [0.75, 'Normale'],
+        [0.9, 'Grande'],
+        [1.1, 'Très grande']
+    ];
+    const displayMenuItems: ContextMenuItem[] = [
+        {
+            label: 'Trouvées',
+            icon: '✅',
+            submenu: ([
+                ['transparent', 'Transparentes'],
+                ['hidden', 'Masquées'],
+                ['found-icon', 'Icône Found it']
+            ] as Array<[FoundGeocacheDisplayMode, string]>).map(([value, label]) => ({
+                label,
+                checked: props.foundGeocacheDisplayMode === value,
+                action: () => props.onFoundDisplayModeChange(value)
+            }))
+        },
+        {
+            label: 'Taille des icônes',
+            icon: '📏',
+            submenu: scaleLabels.map(([value, label]) => ({
+                label,
+                checked: props.geocacheIconScale === value,
+                action: () => props.onIconScaleChange(value)
+            }))
+        },
+        {
+            label: 'Intitulés',
+            icon: '🏷️',
+            submenu: ([
+                ['none', 'Masqués'],
+                ['geocaches', 'Caches'],
+                ['waypoints', 'Waypoints'],
+                ['all', 'Caches + WP']
+            ] as Array<[MapLabelMode, string]>).map(([value, label]) => ({
+                label,
+                checked: props.labelMode === value,
+                action: () => props.onLabelModeChange(value)
+            }))
+        },
+        {
+            label: 'Regroupement (clusters)',
+            icon: '🧩',
+            submenu: ([
+                ['auto', 'Automatique'],
+                ['always', 'Toujours'],
+                ['never', 'Jamais']
+            ] as Array<[ClusteringMode, string]>).map(([value, label]) => ({
+                label,
+                checked: props.clusteringMode === value,
+                action: () => props.onClusteringModeChange(value)
+            }))
+        }
+    ];
 
     return (
         <div className="geoapp-map-toolbar">
@@ -257,48 +321,27 @@ export const MapToolbar: React.FC<MapToolbarProps> = props => {
                 Zones d'exclusion (161m)
             </label>
 
-            <label>
-                Trouvées:
-                <select value={props.foundGeocacheDisplayMode} onChange={props.onFoundDisplayModeChange}>
-                    <option value="transparent">Transparentes</option>
-                    <option value="hidden">Masquées</option>
-                    <option value="found-icon">Icône Found it</option>
-                </select>
-            </label>
+            {/* Réglages rares regroupés dans un menu déroulant */}
+            <button
+                type="button"
+                className="geoapp-map-toolbar__display-button"
+                title="Réglages d'affichage (trouvées, taille, intitulés, regroupement)"
+                onClick={event => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setDisplayMenu({ x: rect.left, y: rect.bottom + 2 });
+                }}
+            >
+                ⚙️ Affichage
+            </button>
 
-            <label>
-                Taille icônes:
-                <select value={props.geocacheIconScale} onChange={props.onIconScaleChange}>
-                    <option value={0.5}>Très petite</option>
-                    <option value={0.65}>Petite</option>
-                    <option value={0.75}>Normale</option>
-                    <option value={0.9}>Grande</option>
-                    <option value={1.1}>Très grande</option>
-                </select>
-            </label>
-
-            <label>
-                Intitulés:
-                <select value={props.labelMode} onChange={props.onLabelModeChange}>
-                    <option value="none">Masqués</option>
-                    <option value="geocaches">Caches</option>
-                    <option value="waypoints">Waypoints</option>
-                    <option value="all">Caches + WP</option>
-                </select>
-            </label>
-
-            <label>
-                Regroupement:
-                <select
-                    value={props.clusteringMode}
-                    onChange={props.onClusteringModeChange}
-                    title="Regroupe les géocaches proches en grappes (clusters)"
-                >
-                    <option value="auto">Automatique</option>
-                    <option value="always">Toujours</option>
-                    <option value="never">Jamais</option>
-                </select>
-            </label>
+            {displayMenu && (
+                <ContextMenu
+                    items={displayMenuItems}
+                    x={displayMenu.x}
+                    y={displayMenu.y}
+                    onClose={() => setDisplayMenu(null)}
+                />
+            )}
         </div>
     );
 };

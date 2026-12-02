@@ -122,6 +122,24 @@
     cursor: default;
 }
 
+.geoapp-map-toolbar__display-button {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 8px;
+    font-size: 12px;
+    background: var(--theia-button-secondaryBackground, var(--theia-input-background));
+    color: var(--theia-button-secondaryForeground, var(--theia-input-foreground));
+    border: 1px solid var(--theia-input-border);
+    border-radius: 2px;
+    cursor: pointer;
+}
+
+.geoapp-map-toolbar__display-button:hover {
+    background: var(--theia-button-secondaryHoverBackground, var(--theia-button-hoverBackground));
+}
+
 .geoapp-map-search__clear {
     border: none;
     background: transparent;
