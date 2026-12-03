@@ -232,6 +232,40 @@ FOUND_LOG_TYPE_IDS = frozenset({
 })
 
 
+def validate_listing_page(code: str, html: str, soup: BeautifulSoup) -> None:
+    """Vérifie que le HTML reçu est bien la page de la cache demandée.
+
+    Lève ``LookupError`` sinon : sans cette validation, une page de connexion,
+    une cache Premium tronquée ou une page d'erreur serait « scrapée » sans
+    erreur et importée comme cache fantôme (nom de la page d'erreur, aucune
+    coordonnée).
+    """
+    lowered_html = html.lower()
+    if soup.find('input', {'type': 'password'}) and 'account/signin' in lowered_html:
+        raise LookupError('gc_login_required')
+
+    has_cache_name = soup.find(id='ctl00_ContentBody_CacheName') is not None
+    has_structural_marker = (
+        soup.find(id='uxLatLon') is not None
+        or soup.find(id='ctl00_ContentBody_diffTerr') is not None
+        or soup.find(id='ctl00_ContentBody_mcd1') is not None
+        or soup.select_one('li.li__cache-type') is not None
+    )
+    if has_cache_name and not has_structural_marker:
+        # « Premium Member Only » est une heuristique non vérifiée sur une page
+        # réelle ; elle ne fait que préciser la cause quand le texte est là.
+        if 'premium member only' in lowered_html:
+            raise LookupError('gc_premium_only')
+        # Une vraie page listing porte toujours un marqueur structurel (coords
+        # uxLatLon, bloc difficulté/terrain, propriétaire ou type). Une page
+        # avec le seul nom de la cache est tronquée — le cas typique étant la
+        # cache Premium vue sans abonnement.
+        raise LookupError('gc_not_a_listing')
+
+    if not has_cache_name and not soup.select_one('li.li__gccode'):
+        raise LookupError('gc_not_a_listing')
+
+
 class GeocachingScraper:
     BASE_URL = 'https://www.geocaching.com/geocache/'
 
@@ -324,6 +358,7 @@ class GeocachingScraper:
 
         logger.debug(f"Parsing HTML for {code}")
         soup = BeautifulSoup(html, _BS4_PARSER)
+        validate_listing_page(code, html, soup)
 
         def text_or_none(el):
             return el.get_text(strip=True) if el else None

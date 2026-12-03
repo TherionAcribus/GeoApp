@@ -97,7 +97,17 @@ Risques : `read_only` (aucune confirmation), `local_write` (confirmé en
 
 ### Carte
 `aide_map_show_geocache` (sélection+centrage+zoom), `aide_map_center`
-(lat/lon validés), `aide_map_show_zone`, `aide_open_map`.
+(lat/lon validés), `aide_map_show_zone`, `aide_open_map`,
+`aide_map_get_state` (état courant : `center` en **[lon, lat] WGS84**,
+`zoom`, `loaded_geocaches_count` limité aux caches chargées via le service).
+
+Ciblage : les demandes de centrage pilotent la **carte générale** (celle
+ouverte par `geoapp.map.toggle` / `aide_open_map`) ; si elle vient d'être
+ouverte, la vue demandée est appliquée à l'initialisation. Les événements
+globaux (highlights de plugins, overlay Formula Solver) sont filtrés par
+carte : les cartes de travail (`general`, `custom`, `batch`) y répondent
+toujours, une carte `zone`/`geocache` seulement si la cache ciblée y est
+affichée, les cartes `friends`/`gps-visits` jamais.
 
 ### Table de zone (§26)
 `aide_set_table_filter` : `search_query` (tokens `@champ:valeur` ou texte
@@ -161,7 +171,7 @@ enregistrés par l'extension calculator, catalogués scope `all`.
 recommend + plugins unitaires (`plugin.metasolver`, `plugin.coordinate_*`),
 coordonnées trouvées (`geoapp.coordinates.*`), formula solver
 (`formula-solver.*`), sortie (`geoapp.outing.save-plan`, scope `outing`).
-Détail : `docs/CHECKERS_CHAT_IA.md`, `docs/PLAN_FORMULA_SOLVER_THEIA.md`.
+Détail : `docs/CHECKERS_CHAT_IA.md`, `docs/archive/PLAN_FORMULA_SOLVER_THEIA.md`.
 
 ## 5. Mécanismes transverses
 

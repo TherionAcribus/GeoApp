@@ -1,4 +1,14 @@
+import pytest
+
 from gc_backend.geocaches.scraper import GeocachingScraper
+
+
+LISTING_MARKERS = '<span id="ctl00_ContentBody_CacheName">7-POLYGLOTTE</span><span id="uxLatLon">N 48° 51.400 E 002° 21.050</span>'
+
+
+def _valid_listing(html: str) -> str:
+    """Complète un fragment synthétique avec le marqueur d'un vrai listing."""
+    return html.replace('<h1>', LISTING_MARKERS + '<h1>', 1)
 
 
 class _FakeResponse:
@@ -19,9 +29,82 @@ class _FakeSession:
         return _FakeResponse(self.html)
 
 
-def _scrape_html(html: str):
+def _scrape_raw_html(html: str):
     scraper = GeocachingScraper(session=_FakeSession(html))
     return scraper.scrape('GCB0ABT')
+
+
+def _scrape_html(html: str):
+    return _scrape_raw_html(_valid_listing(html))
+
+
+def test_scraper_rejects_a_signin_page_instead_of_scraping_it_as_a_listing():
+    signin_html = """
+    <html><body>
+        <h1>Sign in</h1>
+        <form action="/account/signin" method="post">
+            <input type="password" name="Password" />
+        </form>
+    </body></html>
+    """
+
+    with pytest.raises(LookupError, match='gc_login_required'):
+        _scrape_raw_html(signin_html)
+
+
+def test_scraper_does_not_confuse_a_lone_password_input_with_an_expired_session():
+    html = """
+    <html><body>
+        <h1>Formulaire quelconque</h1>
+        <input type="password" name="Password" />
+    </body></html>
+    """
+
+    with pytest.raises(LookupError, match='gc_not_a_listing'):
+        _scrape_raw_html(html)
+
+
+def test_scraper_rejects_a_premium_only_truncated_listing():
+    premium_html = """
+    <html><body>
+        <span id="ctl00_ContentBody_CacheName">Une cache premium</span>
+        <div>Premium Member Only</div>
+    </body></html>
+    """
+
+    with pytest.raises(LookupError, match='gc_premium_only'):
+        _scrape_raw_html(premium_html)
+
+
+def test_scraper_rejects_a_truncated_listing_even_without_the_premium_wording():
+    """Le nom seul sans aucun marqueur structurel = page tronquée, quel que soit le texte."""
+    truncated_html = """
+    <html><body>
+        <span id="ctl00_ContentBody_CacheName">Une cache premium</span>
+        <p>Upgrade your account to view this cache.</p>
+    </body></html>
+    """
+
+    with pytest.raises(LookupError, match='gc_not_a_listing'):
+        _scrape_raw_html(truncated_html)
+
+
+def test_scraper_rejects_a_generic_error_page():
+    with pytest.raises(LookupError, match='gc_not_a_listing'):
+        _scrape_raw_html('<html><body><h1>Oups</h1></body></html>')
+
+
+def test_scraper_accepts_a_listing_identified_only_by_its_gc_code():
+    scraped = _scrape_raw_html(
+        """
+        <html><body>
+            <h1>7-POLYGLOTTE</h1>
+            <ul class="ul__cache-details unstyled"><li class="li__gccode">GCB0ABT</li></ul>
+        </body></html>
+        """
+    )
+
+    assert scraped.name == '7-POLYGLOTTE'
 
 
 def test_scraper_extracts_cache_type_from_current_cache_details_layout():

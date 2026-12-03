@@ -1641,6 +1641,10 @@ def add_geocache():
             return jsonify({'error': 'Geocache not found on geocaching.com'}), 404
         elif 'gc_timeout' in error_msg:
             return jsonify({'error': 'Timeout fetching geocache data'}), 504
+        elif 'gc_login_required' in error_msg:
+            return jsonify({'error': 'Session Geocaching.com expirée : reconnectez-vous dans les préférences', 'code': 'gc_login_required'}), 401
+        elif 'gc_premium_only' in error_msg:
+            return jsonify({'error': 'Cache réservée aux membres Premium', 'code': 'gc_premium_only'}), 422
         return jsonify({'error': error_msg}), 400
         
     except ValueError as e:
