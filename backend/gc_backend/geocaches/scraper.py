@@ -5,7 +5,7 @@ import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Optional
+from typing import Callable, Optional
 from urllib.parse import parse_qs, urlparse
 
 import requests
@@ -269,17 +269,28 @@ def validate_listing_page(code: str, html: str, soup: BeautifulSoup) -> None:
 class GeocachingScraper:
     BASE_URL = 'https://www.geocaching.com/geocache/'
 
-    def __init__(self, session: Optional[requests.Session] = None) -> None:
+    # Timeouts (connexion, lecture) par tentative : la lecture est le temps
+    # maximal ENTRE deux octets, pas la durée totale — les listings font 300-500 Ko.
+    ATTEMPT_TIMEOUTS = [(5, 15), (5, 20), (5, 30)]
+    # Pause avant les tentatives 2 et 3 (backoff exponentiel tronqué).
+    RETRY_BACKOFFS = (1, 4)
+    # Au-delà, inutile de faire attendre l'utilisateur : on abandonne.
+    MAX_RETRY_AFTER = 30
+    # Statuts HTTP pour lesquels une nouvelle tentative a une chance d'aboutir.
+    RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
+
+    def __init__(self, session: Optional[requests.Session] = None, sleep: Callable[[float], None] = time.sleep) -> None:
         # Utiliser la session du service d'authentification centralisé
         if session is not None:
             self.session = session
         else:
             auth_service = get_auth_service()
             self.session = auth_service.get_session()
-            
+
             if not auth_service.is_logged_in():
                 logger.warning("Not logged in to Geocaching.com - scraping may fail!")
                 logger.warning("Please configure authentication in GeoApp preferences.")
+        self._sleep = sleep
 
     @staticmethod
     def validate_gc_code(gc_code: str) -> str:
@@ -288,47 +299,104 @@ class GeocachingScraper:
             raise ValueError('invalid_gc_code')
         return code
 
+    @staticmethod
+    def _retry_after_seconds(resp) -> int | None:
+        """Valeur entière de l'en-tête ``Retry-After``, ``None`` si absente ou illisible."""
+        raw = resp.headers.get('Retry-After') if getattr(resp, 'headers', None) else None
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            return None
+
     def fetch_listing_html(self, code: str) -> str:
-        """Récupère le HTML du listing avec timeouts progressifs et retries."""
+        """Récupère le HTML du listing avec retries et backoff exponentiel.
+
+        Trois tentatives aux timeouts (connexion, lecture) croissants
+        (``ATTEMPT_TIMEOUTS``), séparées par des pauses exponentielles
+        (``RETRY_BACKOFFS``). Sont retentés : timeouts, erreurs de connexion,
+        429 et 5xx — les 429 respectent l'en-tête ``Retry-After`` sauf s'il
+        dépasse ``MAX_RETRY_AFTER`` (auquel cas on abandonne tout de suite en
+        ``gc_rate_limited``). Les autres statuts d'erreur (404, 401, 403…)
+        échouent immédiatement, sans retry.
+        """
         url = f'{self.BASE_URL}{code}'
+        attempts = len(self.ATTEMPT_TIMEOUTS)
+        pending_sleep: float | None = None
 
-        # Tentatives avec timeouts progressifs
-        timeouts = [10, 20, 30]  # secondes
-        last_exception = None
+        for attempt in range(attempts):
+            timeout = self.ATTEMPT_TIMEOUTS[attempt]
+            if pending_sleep is not None:
+                self._sleep(pending_sleep)
+                pending_sleep = None
 
-        for attempt, timeout in enumerate(timeouts, 1):
-            logger.debug(f"Attempt {attempt}/{len(timeouts)} for {code} with timeout {timeout}s")
+            logger.debug(f"Attempt {attempt + 1}/{attempts} for {code} with timeout {timeout}")
+            backoff = self.RETRY_BACKOFFS[min(attempt, len(self.RETRY_BACKOFFS) - 1)]
+            retries_left = attempt + 1 < attempts
 
             try:
                 logger.debug(f"Fetching URL: {url}")
                 resp = self.session.get(url, timeout=timeout)
                 logger.debug(f"HTTP response status: {resp.status_code}")
-
-                if resp.status_code == 404:
-                    logger.warning(f"Geocache {code} not found (404)")
-                    raise LookupError('gc_not_found')
-                resp.raise_for_status()
-
-                # Succès - sortir de la boucle
-                return resp.text
-
-            except requests.exceptions.Timeout as e:
-                last_exception = e
-                if attempt < len(timeouts):
-                    logger.warning(f"Timeout attempt {attempt} for {code} ({timeout}s), retrying...")
-                    time.sleep(1)  # Petite pause avant retry
-                else:
-                    logger.error(f"All timeout attempts failed for {code}")
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                reason = 'timeout' if isinstance(e, requests.exceptions.Timeout) else 'connection error'
+                if retries_left:
+                    logger.warning(
+                        f"{reason.capitalize()} on attempt {attempt + 1}/{attempts} for {code}, "
+                        f"retrying in {backoff}s..."
+                    )
+                    pending_sleep = backoff
+                    continue
+                logger.error(f"All attempts failed for {code}: {e}")
+                if isinstance(e, requests.exceptions.Timeout):
                     raise LookupError('gc_timeout') from e
-
-            except requests.RequestException as e:
-                logger.error(f"HTTP request failed for {code}: {e}")
+                # Erreur de connexion persistante : comportement historique,
+                # on propage l'exception d'origine.
                 raise
 
-        # Si on arrive ici, c'est qu'on a épuisé tous les timeouts
-        if last_exception:
-            raise LookupError('gc_timeout') from last_exception
-        raise RuntimeError(f"Unexpected error scraping {code}")
+            status = resp.status_code
+
+            if status == 404:
+                logger.warning(f"Geocache {code} not found (404)")
+                raise LookupError('gc_not_found')
+
+            if status == 429:
+                retry_after = self._retry_after_seconds(resp)
+                if retry_after is not None and retry_after > self.MAX_RETRY_AFTER:
+                    logger.warning(
+                        f"Rate limited on {code} with Retry-After {retry_after}s "
+                        f"(> {self.MAX_RETRY_AFTER}s), giving up immediately"
+                    )
+                    raise LookupError('gc_rate_limited')
+                if retries_left:
+                    pause = min(max(retry_after, 0), self.MAX_RETRY_AFTER) if retry_after is not None else backoff
+                    logger.warning(
+                        f"Rate limited (429) on attempt {attempt + 1}/{attempts} for {code}, "
+                        f"retrying in {pause}s..."
+                    )
+                    pending_sleep = pause
+                    continue
+                logger.error(f"Still rate limited after {attempts} attempts for {code}")
+                raise LookupError('gc_rate_limited')
+
+            if status in self.RETRYABLE_STATUSES:
+                # 5xx : une nouvelle tentative a une chance d'aboutir.
+                if retries_left:
+                    logger.warning(
+                        f"HTTP {status} on attempt {attempt + 1}/{attempts} for {code}, "
+                        f"retrying in {backoff}s..."
+                    )
+                    pending_sleep = backoff
+                    continue
+                logger.error(f"HTTP {status} after {attempts} attempts for {code}")
+                resp.raise_for_status()
+
+            if not 200 <= status < 300:
+                # 401, 403 et autres erreurs non retentables : échec immédiat.
+                resp.raise_for_status()
+
+            return resp.text
+
+        raise RuntimeError(f"Unexpected error scraping {code}")  # pragma: no cover - la boucle retourne ou lève toujours
 
     def scrape_owner_identity(self, gc_code: str) -> tuple[str | None, str | None]:
         """Pseudo et GUID du propriétaire, sans analyser tout le listing.

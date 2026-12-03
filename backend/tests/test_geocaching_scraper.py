@@ -1,4 +1,5 @@
 import pytest
+import requests
 
 from gc_backend.geocaches.scraper import GeocachingScraper
 
@@ -12,12 +13,14 @@ def _valid_listing(html: str) -> str:
 
 
 class _FakeResponse:
-    status_code = 200
-
-    def __init__(self, text: str) -> None:
+    def __init__(self, text: str, status_code: int = 200, headers: dict | None = None) -> None:
         self.text = text
+        self.status_code = status_code
+        self.headers = headers or {}
 
     def raise_for_status(self) -> None:
+        if self.status_code >= 400:
+            raise requests.exceptions.HTTPError(f'{self.status_code} Error', response=self)
         return None
 
 
@@ -378,3 +381,155 @@ def test_scraper_keeps_normal_long_description_without_hint_boundary():
     )
 
     assert 'Description complète et question finale ?' in scraped.description_raw
+
+
+class _ScriptedSession:
+    """Répond dans l'ordre les éléments du script : soit _FakeResponse, soit une exception à lever."""
+
+    def __init__(self, script) -> None:
+        self.script = list(script)
+        self.calls = 0
+        self.timeouts = []
+
+    def get(self, url, timeout=None):
+        self.calls += 1
+        self.timeouts.append(timeout)
+        outcome = self.script.pop(0) if self.script else _FakeResponse('<html></html>')
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def _fetch_scraper(script):
+    """Scraper sur session scriptée, avec un sommeil factice qui enregistre les durées."""
+    session = _ScriptedSession(script)
+    sleeps = []
+    scraper = GeocachingScraper(session=session, sleep=sleeps.append)
+    return scraper, session, sleeps
+
+
+def test_fetch_succeeds_on_first_attempt_without_any_sleep():
+    scraper, session, sleeps = _fetch_scraper([_FakeResponse('<html>listing</html>')])
+
+    assert scraper.fetch_listing_html('GCB0ABT') == '<html>listing</html>'
+    assert session.calls == 1
+    assert sleeps == []
+
+
+def test_fetch_retries_after_a_timeout_and_widens_the_timeout():
+    scraper, session, sleeps = _fetch_scraper(
+        [requests.exceptions.Timeout(), _FakeResponse('<html>listing</html>')]
+    )
+
+    assert scraper.fetch_listing_html('GCB0ABT') == '<html>listing</html>'
+    assert session.calls == 2
+    assert sleeps == [1]
+    first_read_timeout = session.timeouts[0][1]
+    second_read_timeout = session.timeouts[1][1]
+    assert second_read_timeout > first_read_timeout
+
+
+def test_fetch_raises_gc_timeout_after_three_timeouts_without_sleeping_after_the_last():
+    scraper, session, sleeps = _fetch_scraper(
+        [requests.exceptions.Timeout(), requests.exceptions.Timeout(), requests.exceptions.Timeout()]
+    )
+
+    with pytest.raises(LookupError, match='gc_timeout'):
+        scraper.fetch_listing_html('GCB0ABT')
+    assert session.calls == 3
+    assert sleeps == [1, 4]
+
+
+def test_fetch_retries_after_a_connection_error():
+    scraper, session, sleeps = _fetch_scraper(
+        [requests.exceptions.ConnectionError(), _FakeResponse('<html>listing</html>')]
+    )
+
+    assert scraper.fetch_listing_html('GCB0ABT') == '<html>listing</html>'
+    assert session.calls == 2
+    assert sleeps == [1]
+
+
+def test_fetch_reraises_a_persistent_connection_error():
+    scraper, session, sleeps = _fetch_scraper(
+        [requests.exceptions.ConnectionError()] * 3
+    )
+
+    with pytest.raises(requests.exceptions.ConnectionError):
+        scraper.fetch_listing_html('GCB0ABT')
+    assert session.calls == 3
+
+
+def test_fetch_honours_retry_after_header_on_rate_limit():
+    scraper, session, sleeps = _fetch_scraper([
+        _FakeResponse('slow down', status_code=429, headers={'Retry-After': '2'}),
+        _FakeResponse('<html>listing</html>'),
+    ])
+
+    assert scraper.fetch_listing_html('GCB0ABT') == '<html>listing</html>'
+    assert session.calls == 2
+    assert sleeps == [2]
+
+
+def test_fetch_raises_gc_rate_limited_when_rate_limit_persists():
+    scraper, session, sleeps = _fetch_scraper(
+        [_FakeResponse('slow down', status_code=429)] * 3
+    )
+
+    with pytest.raises(LookupError, match='gc_rate_limited'):
+        scraper.fetch_listing_html('GCB0ABT')
+    assert session.calls == 3
+
+
+def test_fetch_gives_up_immediately_when_retry_after_is_too_long():
+    scraper, session, sleeps = _fetch_scraper([
+        _FakeResponse('slow down', status_code=429, headers={'Retry-After': '120'}),
+    ])
+
+    with pytest.raises(LookupError, match='gc_rate_limited'):
+        scraper.fetch_listing_html('GCB0ABT')
+    assert session.calls == 1
+    assert sleeps == []
+
+
+def test_fetch_retries_after_a_server_error():
+    scraper, session, sleeps = _fetch_scraper([
+        _FakeResponse('oops', status_code=503),
+        _FakeResponse('<html>listing</html>'),
+    ])
+
+    assert scraper.fetch_listing_html('GCB0ABT') == '<html>listing</html>'
+    assert session.calls == 2
+    assert sleeps == [1]
+
+
+def test_fetch_raises_http_error_when_server_error_persists():
+    scraper, session, sleeps = _fetch_scraper(
+        [_FakeResponse('oops', status_code=500)] * 3
+    )
+
+    with pytest.raises(requests.exceptions.HTTPError):
+        scraper.fetch_listing_html('GCB0ABT')
+    assert session.calls == 3
+
+
+def test_fetch_raises_gc_not_found_immediately_on_404():
+    scraper, session, sleeps = _fetch_scraper([
+        _FakeResponse('not found', status_code=404),
+    ])
+
+    with pytest.raises(LookupError, match='gc_not_found'):
+        scraper.fetch_listing_html('GCB0ABT')
+    assert session.calls == 1
+    assert sleeps == []
+
+
+def test_fetch_raises_http_error_immediately_on_403():
+    scraper, session, sleeps = _fetch_scraper([
+        _FakeResponse('forbidden', status_code=403),
+    ])
+
+    with pytest.raises(requests.exceptions.HTTPError):
+        scraper.fetch_listing_html('GCB0ABT')
+    assert session.calls == 1
+    assert sleeps == []

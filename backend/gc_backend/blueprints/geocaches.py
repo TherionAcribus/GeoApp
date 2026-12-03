@@ -1645,6 +1645,8 @@ def add_geocache():
             return jsonify({'error': 'Session Geocaching.com expirée : reconnectez-vous dans les préférences', 'code': 'gc_login_required'}), 401
         elif 'gc_premium_only' in error_msg:
             return jsonify({'error': 'Cache réservée aux membres Premium', 'code': 'gc_premium_only'}), 422
+        elif 'gc_rate_limited' in error_msg:
+            return jsonify({'error': 'Geocaching.com limite le débit : réessayez dans quelques minutes', 'code': 'gc_rate_limited'}), 429
         return jsonify({'error': error_msg}), 400
         
     except ValueError as e:
