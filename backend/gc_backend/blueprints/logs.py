@@ -9,7 +9,6 @@ Ce module fournit les routes API pour :
 
 import json
 import logging
-import time
 from datetime import date as date_type
 from datetime import datetime, time as time_type
 from pathlib import Path
@@ -947,10 +946,8 @@ def report_geocache_problem(geocache_id: int):
         raise
 
 
-# Pause entre deux caches dans un rafraîchissement en lot : chaque cache coûte
-# déjà plusieurs secondes de réseau à Geocaching.com, la pause ne sert qu'à
-# étaler proprement les appels plutôt qu'à les enchaîner au pas de course.
-BATCH_LOGS_REFRESH_INTERVAL_SECONDS = 0.5
+# Le pacing des requêtes vers Geocaching.com est désormais assuré par le
+# RateLimitedAdapter monté sur la session partagée (gc_backend.services.rate_limit).
 
 
 def _refresh_geocache_logs_core(geocache, count: int, page: int, fetch_all: bool) -> dict:
@@ -1316,11 +1313,6 @@ def refresh_geocache_logs_batch():
                         'geocache_id': geocache_id, 'gc_code': geocache.gc_code,
                         'message': f"Erreur inattendue : {e}",
                     }) + '\n'
-
-            # Étaler les appels vers Geocaching.com : une courte pause entre
-            # caches (pas après la dernière).
-            if index + 1 < total:
-                time.sleep(BATCH_LOGS_REFRESH_INTERVAL_SECONDS)
 
         yield json.dumps({
             'phase': 'done',

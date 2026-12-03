@@ -301,7 +301,6 @@ def _patch_batch(monkeypatch, session, logged_in: bool = True):
     monkeypatch.setattr(
         logs_blueprint, 'get_auth_service', lambda: _FakeAuth(logged_in)
     )
-    monkeypatch.setattr(logs_blueprint, 'BATCH_LOGS_REFRESH_INTERVAL_SECONDS', 0)
 
 
 def _parse_ndjson(response) -> list[dict]:

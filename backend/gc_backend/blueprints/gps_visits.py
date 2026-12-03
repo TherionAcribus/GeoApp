@@ -28,7 +28,6 @@ import json
 import logging
 import os
 import re
-import time
 from datetime import date, datetime, timezone
 
 from flask import Blueprint, Response, jsonify, request, stream_with_context
@@ -457,8 +456,8 @@ def prepare_selection():
     return jsonify(gps_visit_store.prepare_selection(visit_ids, zone_id=zone_id, tz=gps_visit_store.get_local_tz()))
 
 
-# Pause entre deux téléchargements de cache : même rythme que l'import d'une liste.
-DOWNLOAD_INTERVAL_SECONDS = 0.2
+# Le pacing des requêtes vers Geocaching.com est désormais assuré par le
+# RateLimitedAdapter monté sur la session partagée (gc_backend.services.rate_limit).
 
 _IMPORT_ERROR_LABELS = {
     'gc_not_found': 'introuvable sur Geocaching.com (archivée ou code faux ?)',
@@ -561,8 +560,6 @@ def start_zone_operation():
                     label = {'existing': 'Déjà dans la zone', 'copied': 'Ajoutée (copie)',
                              'created': 'Créée depuis le GPS' if from_gps else 'Téléchargée'}[action]
                     message = f'{label} : {code} ({index}/{total})'
-                    if action == ACTION_CREATED and not from_gps:
-                        time.sleep(DOWNLOAD_INTERVAL_SECONDS)
                 except Exception as exc:  # noqa: BLE001 - une cache en échec ne bloque pas les autres
                     db.session.rollback()
                     counts['errors'] += 1

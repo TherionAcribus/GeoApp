@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import json
 import logging
-import time
 from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, Response, jsonify, request, stream_with_context
@@ -1251,10 +1250,6 @@ def import_finds():
                     'imported': index,
                     'total': total,
                 }) + '\n'
-
-                # Même respiration que l'import autour : le scraper interroge
-                # geocaching.com une fois par cache.
-                time.sleep(0.2)
 
             yield json.dumps({
                 'progress': 100,

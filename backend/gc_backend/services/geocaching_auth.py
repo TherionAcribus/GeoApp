@@ -28,6 +28,8 @@ import browser_cookie3
 import requests
 from bs4 import BeautifulSoup
 
+from gc_backend.services.rate_limit import RateLimitedAdapter
+
 try:  # keyring est optionnel : repli sur le stockage JSON s'il est absent
     import keyring
     from keyring.errors import KeyringError
@@ -159,7 +161,8 @@ class GeocachingAuthService:
         data_dir.mkdir(parents=True, exist_ok=True)
         return data_dir / ".gc_credentials.json"
     
-    def _create_session(self) -> requests.Session:
+    @staticmethod
+    def _create_session() -> requests.Session:
         """Crée une nouvelle session requests avec les headers appropriés."""
         session = requests.Session()
         session.headers.update({
@@ -167,6 +170,14 @@ class GeocachingAuthService:
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
             'Accept-Language': 'fr-FR,fr;q=0.9,en;q=0.8',
         })
+        # Un seul adaptateur partagé pour tout le trafic vers Geocaching.com :
+        # toutes les requêtes vers cet hôte sont ainsi espacées d'au moins
+        # MIN_REQUEST_INTERVAL_SECONDS, quelle que soit la tâche (import,
+        # recherche, logs…) et même si plusieurs tournent en parallèle sur la
+        # session partagée. Les autres hôtes ne sont pas throttlés.
+        adapter = RateLimitedAdapter()
+        session.mount('https://www.geocaching.com', adapter)
+        session.mount('http://www.geocaching.com', adapter)
         return session
     
     def get_session(self) -> requests.Session:

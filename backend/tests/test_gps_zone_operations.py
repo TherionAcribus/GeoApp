@@ -33,7 +33,6 @@ DAY_VISITS = (
 @pytest.fixture
 def app(monkeypatch):
     monkeypatch.setattr(gps_visit_store, 'get_local_tz', lambda: CEST)
-    monkeypatch.setattr(gps_visits_bp, 'DOWNLOAD_INTERVAL_SECONDS', 0)
     app = create_app()
     app.config['TESTING'] = True
     with app.app_context():

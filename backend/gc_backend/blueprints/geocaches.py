@@ -1,7 +1,6 @@
 from flask import Blueprint, jsonify, request, Response, stream_with_context
 import logging
 import io
-import time
 import zipfile
 import xml.etree.ElementTree as ET
 import xml.dom.minidom as minidom
@@ -1126,8 +1125,6 @@ def import_around():
                     pct = 15 + int(idx / total * 85)
                     yield json.dumps({'message': msg, 'progress': pct}) + '\n'
 
-                    time.sleep(0.2)
-
                 yield json.dumps({
                     'progress': 100,
                     'message': _bulk_import_summary(counts),
@@ -2070,7 +2067,6 @@ def import_gpx():
                         err_item = msg
                     pct = 10 + int(idx / total * 90)
                     yield _progress_line(msg, pct, counts=counts, error_item=err_item)
-                    time.sleep(0.2)  # ménager Geocaching.com uniquement en mode scraping
 
                 yield json.dumps({
                     'progress': 100,
@@ -2265,7 +2261,6 @@ def import_bookmark_list():
                         err_item = msg
                     pct = 10 + int(idx / total * 90)
                     yield _progress_line(msg, pct, counts=counts, error_item=err_item)
-                    time.sleep(0.2)
 
                 yield json.dumps({
                     'progress': 100,
@@ -2427,7 +2422,6 @@ def import_pocket_query():
                         err_item = msg
                     pct = 20 + int(idx / total * 80)
                     yield _progress_line(msg, pct, counts=counts, error_item=err_item)
-                    time.sleep(0.2)
 
                 yield json.dumps({
                     'progress': 100,

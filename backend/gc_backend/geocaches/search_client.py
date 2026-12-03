@@ -112,9 +112,8 @@ class GeocachingSearchClient:
             params = dict(params_base)
             params.update({"take": take, "skip": offset})
 
-            # Rate-limit: add a small delay between pages (except the first)
-            if offset > 0:
-                time.sleep(0.35)
+            # Le pacing entre pages est assuré par le RateLimitedAdapter monté
+            # sur la session partagée (gc_backend.services.rate_limit).
 
             # Retry on 429 (rate limited)
             resp = None
