@@ -88,6 +88,66 @@ class ScrapedGeocache:
 
 GC_CODE_RE = re.compile(r'^GC[0-9A-Z]+$')
 
+GC_SLASH_DATE_RE = re.compile(r'(?<!\d)(\d{1,2})/(\d{1,2})/(\d{4})(?!\d)')
+GC_ISO_DATE_RE = re.compile(r'(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)')
+
+DEFAULT_GC_DATE_ORDER = 'day-first'
+
+
+def _slash_date_order_hint(first: int, second: int) -> str | None:
+    """Déduit l'ordre jour/mois d'une date à slash quand une composante le trahit."""
+    if not (1 <= first <= 31 and 1 <= second <= 31):
+        return None
+    # Un mois ne peut pas dépasser 12 : si la première composante le fait,
+    # elle est forcément le jour ; si c'est la seconde, elle est forcément le jour
+    # et la première est donc le mois.
+    if first > 12 and second <= 12:
+        return 'day-first'
+    if second > 12 and first <= 12:
+        return 'month-first'
+    return None
+
+
+def infer_gc_date_order(*texts: str | None) -> str:
+    """Infère la convention de dates à slash affichées sur une page Geocaching."""
+    for text in texts:
+        if not text:
+            continue
+        for match in GC_SLASH_DATE_RE.finditer(text):
+            hint = _slash_date_order_hint(int(match.group(1)), int(match.group(2)))
+            if hint:
+                return hint
+    # Ce défaut ne s'applique qu'aux dates ambiguës (deux composantes <= 12) :
+    # il correspond au réglage jour/mois/année francophone le plus courant.
+    return DEFAULT_GC_DATE_ORDER
+
+
+def parse_gc_date(text: str | None, order: str) -> datetime | None:
+    """Parse une date Geocaching ISO ou à slash, sans lever sur une date impossible."""
+    if not text:
+        return None
+
+    iso_match = GC_ISO_DATE_RE.search(text)
+    if iso_match:
+        year, month, day = (int(iso_match.group(i)) for i in (1, 2, 3))
+    else:
+        slash_match = GC_SLASH_DATE_RE.search(text)
+        if not slash_match:
+            return None
+        first, second, year = (int(slash_match.group(i)) for i in (1, 2, 3))
+        if order == 'day-first':
+            day, month = first, second
+        elif order == 'month-first':
+            month, day = first, second
+        else:
+            raise ValueError(f'ordre de date inconnu: {order!r}')
+
+    try:
+        return datetime(year, month, day)
+    except (TypeError, ValueError):
+        return None
+
+
 # Identifiant de type de log porté par l'icône des compteurs (`/images/logtypes/<id>.png`).
 LOGTYPE_ID_RE = re.compile(r'/logtypes/(\d+)\.', re.I)
 
@@ -742,6 +802,7 @@ class GeocachingScraper:
 
         # Date de placement (si trouvée)
         placed_at = None
+        placed_raw = None
         date_el = soup.select_one('[data-testid="placed-on"], time[datetime]')
         if date_el and date_el.get('datetime'):
             try:
@@ -749,18 +810,14 @@ class GeocachingScraper:
             except Exception:
                 placed_at = None
         if not placed_at:
-            # Fallback ancienne page: ctl00_ContentBody_mcd2 -> "Hidden: dd/mm/yyyy" ou "Hidden: mm/dd/yyyy"
+            # Fallback ancienne page: ctl00_ContentBody_mcd2 -> "Hidden: dd/mm/yyyy" ou "Hidden: mm/dd/yyyy".
+            # On conserve ici la chaîne brute : l'ordre jour/mois ne pourra être inféré
+            # qu'une fois la date de trouvaille extraite, plus bas.
             date_div = soup.find('div', {'id': 'ctl00_ContentBody_mcd2'})
             if date_div:
                 txt = date_div.get_text(strip=True)
                 if ':' in txt:
-                    raw = txt.split(':', 1)[1].strip()
-                    for fmt in ('%d/%m/%Y', '%m/%d/%Y', '%Y-%m-%d'):
-                        try:
-                            placed_at = datetime.strptime(raw, fmt)
-                            break
-                        except Exception:
-                            continue
+                    placed_raw = txt.split(':', 1)[1].strip()
 
         # Compteurs par type de log : ils donnent à la fois le statut archivé et
         # le nombre de trouvailles, sans avoir à parcourir le logbook.
@@ -975,6 +1032,7 @@ class GeocachingScraper:
         # numéro du type de log, lui, ne bouge pas.
         found = None
         found_date = None
+        found_raw = None
         found_div = soup.find('div', {'id': 'ctl00_ContentBody_GeoNav_foundStatus'})
         if not found_div:
             # Bloc absent aussi bien quand la cache n'est pas trouvée que
@@ -1009,14 +1067,18 @@ class GeocachingScraper:
                 date_sm = found_div.find('small', {'id': 'ctl00_ContentBody_GeoNav_logDate'})
                 if date_sm:
                     txt = date_sm.get_text()
-                    if 'Logged on:' in txt:
-                        raw = txt.split('Logged on:')[-1].strip()
-                        for fmt in ('%m/%d/%Y', '%d/%m/%Y', '%Y-%m-%d'):
-                            try:
-                                found_date = datetime.strptime(raw, fmt)
-                                break
-                            except Exception:
-                                continue
+                    iso_match = GC_ISO_DATE_RE.search(txt)
+                    slash_match = GC_SLASH_DATE_RE.search(txt) if not iso_match else None
+                    if iso_match:
+                        found_raw = iso_match.group(0)
+                    elif slash_match:
+                        found_raw = slash_match.group(0)
+
+        date_order = infer_gc_date_order(placed_raw, found_raw)
+        if placed_at is None:
+            placed_at = parse_gc_date(placed_raw, date_order)
+        if found and found_date is None:
+            found_date = parse_gc_date(found_raw, date_order)
 
         scraped = ScrapedGeocache(
             gc_code=code,

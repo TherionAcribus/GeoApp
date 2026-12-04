@@ -1,7 +1,9 @@
+from datetime import datetime
+
 import pytest
 import requests
 
-from gc_backend.geocaches.scraper import GeocachingScraper
+from gc_backend.geocaches.scraper import GeocachingScraper, infer_gc_date_order, parse_gc_date
 
 
 LISTING_MARKERS = '<span id="ctl00_ContentBody_CacheName">7-POLYGLOTTE</span><span id="uxLatLon">N 48° 51.400 E 002° 21.050</span>'
@@ -39,6 +41,50 @@ def _scrape_raw_html(html: str):
 
 def _scrape_html(html: str):
     return _scrape_raw_html(_valid_listing(html))
+
+
+@pytest.mark.parametrize('order', ('day-first', 'month-first'))
+def test_parse_gc_date_reads_iso_dates_independently_of_the_order(order):
+    assert parse_gc_date('2026-08-24', order) == datetime(2026, 8, 24)
+
+
+def test_parse_gc_date_reads_an_unambiguous_day_first_slash_date():
+    assert parse_gc_date('24/08/2026', 'day-first') == datetime(2026, 8, 24)
+
+
+def test_parse_gc_date_reads_an_unambiguous_month_first_slash_date():
+    assert parse_gc_date('08/24/2026', 'month-first') == datetime(2026, 8, 24)
+
+
+def test_parse_gc_date_uses_the_given_order_for_an_ambiguous_slash_date():
+    assert parse_gc_date('04/05/2026', 'day-first') == datetime(2026, 5, 4)
+    assert parse_gc_date('04/05/2026', 'month-first') == datetime(2026, 4, 5)
+
+
+@pytest.mark.parametrize('order', ('day-first', 'month-first'))
+def test_parse_gc_date_rejects_an_impossible_date_instead_of_raising(order):
+    assert parse_gc_date('31/02/2026', order) is None
+
+
+def test_parse_gc_date_returns_none_without_a_date():
+    assert parse_gc_date('aucune date ici', 'day-first') is None
+    assert parse_gc_date(None, 'day-first') is None
+
+
+def test_infer_gc_date_order_uses_an_unambiguous_date_in_the_first_text():
+    assert infer_gc_date_order('Hidden: 24/08/2026', 'Logged on: 04/05/2026') == 'day-first'
+
+
+def test_infer_gc_date_order_uses_an_unambiguous_date_in_a_later_text():
+    assert infer_gc_date_order('Hidden: 04/05/2026', 'Logged on: 08/24/2026') == 'month-first'
+
+
+def test_infer_gc_date_order_defaults_to_day_first_when_everything_is_ambiguous():
+    assert infer_gc_date_order('Hidden: 03/04/2021', 'Logged on: 04/05/2026') == 'day-first'
+
+
+def test_infer_gc_date_order_defaults_to_day_first_without_usable_input():
+    assert infer_gc_date_order(None, '') == 'day-first'
 
 
 def test_scraper_rejects_a_signin_page_instead_of_scraping_it_as_a_listing():
@@ -172,6 +218,54 @@ def _found_status_html(img_src: str, log_text: str, log_date: str = '08/24/2026'
         </body>
     </html>
     """
+
+
+def _found_status_with_hidden_html(hidden_date: str, log_date: str = '04/05/2026') -> str:
+    """Listing minimal avec la date de placement et le bandeau FoundStatus."""
+    return _found_status_html('/images/logtypes/48/2.png', 'Found It!', log_date).replace(
+        '<h1>7-POLYGLOTTE</h1>',
+        f'<h1>7-POLYGLOTTE</h1><div id="ctl00_ContentBody_mcd2">Hidden: {hidden_date}</div>',
+        1,
+    )
+
+
+def test_scraper_extracts_the_exact_found_date_from_the_english_label():
+    scraped = _scrape_html(_found_status_html('/images/logtypes/48/2.png', 'Found It!'))
+
+    assert scraped.found is True
+    assert scraped.found_date == datetime(2026, 8, 24)
+
+
+def test_scraper_extracts_found_date_without_relying_on_the_english_label():
+    html = _found_status_html('/images/logtypes/48/2.png', 'Trouvée !').replace(
+        'Logged on:', 'Trouvée le :'
+    )
+
+    scraped = _scrape_html(html)
+
+    assert scraped.found is True
+    assert scraped.found_date == datetime(2026, 8, 24)
+
+
+def test_scraper_infers_day_first_from_the_hidden_date_for_an_ambiguous_found_date():
+    scraped = _scrape_html(_found_status_with_hidden_html('25/03/2021'))
+
+    assert scraped.placed_at == datetime(2021, 3, 25)
+    assert scraped.found_date == datetime(2026, 5, 4)
+
+
+def test_scraper_infers_month_first_from_the_hidden_date_for_an_ambiguous_found_date():
+    scraped = _scrape_html(_found_status_with_hidden_html('03/25/2021'))
+
+    assert scraped.placed_at == datetime(2021, 3, 25)
+    assert scraped.found_date == datetime(2026, 4, 5)
+
+
+def test_scraper_applies_the_day_first_default_consistently_when_all_dates_are_ambiguous():
+    scraped = _scrape_html(_found_status_with_hidden_html('03/04/2021'))
+
+    assert scraped.placed_at == datetime(2021, 4, 3)
+    assert scraped.found_date == datetime(2026, 5, 4)
 
 
 def test_scraper_detects_found_from_log_type_icon_whatever_the_interface_language():
