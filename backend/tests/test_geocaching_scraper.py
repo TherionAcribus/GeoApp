@@ -296,6 +296,151 @@ def test_scraper_leaves_found_unknown_when_the_banner_is_absent():
     assert scraped.found is None
 
 
+# Attributs
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _attributes_listing(attributes_html: str) -> str:
+    return f"""
+    <html><body>
+        <h1>7-POLYGLOTTE</h1>
+        {attributes_html}
+    </body></html>
+    """
+
+
+def test_scraper_attribute_filename_suffix_decides_the_sign():
+    scraped = _scrape_html(_attributes_listing(
+        """
+        <div id="ctl00_ContentBody_AttributesDiv">
+            <img src="/images/attributes/dogs-no.png" title="Dogs" />
+            <img src="/images/attributes/flashlight-yes.png" title="Flashlight" />
+        </div>
+        """
+    ))
+
+    attributes = {attribute['name']: attribute for attribute in scraped.attributes}
+    assert attributes['Dogs']['is_negative'] is True
+    assert attributes['Flashlight']['is_negative'] is False
+
+
+@pytest.mark.parametrize('filename', ('UV-no.png', 'UV-NO.PNG'))
+def test_scraper_attribute_filename_suffix_is_case_insensitive(filename):
+    scraped = _scrape_html(_attributes_listing(
+        f"""
+        <div id="ctl00_ContentBody_AttributesDiv">
+            <img src="/images/attributes/{filename}" title="UV" />
+        </div>
+        """
+    ))
+
+    assert scraped.attributes[0]['is_negative'] is True
+
+
+@pytest.mark.parametrize(('title', 'expected'), (
+    ('Bicycles: no', True),
+    ('Bicycles: yes', False),
+))
+def test_scraper_attribute_text_fallback_uses_the_value_after_the_colon(title, expected):
+    scraped = _scrape_html(_attributes_listing(
+        f"""
+        <div id="ctl00_ContentBody_AttributesDiv">
+            <img src="/images/attributes/bicycles.png" title="{title}" />
+        </div>
+        """
+    ))
+
+    assert scraped.attributes[0]['name'] == 'Bicycles'
+    assert scraped.attributes[0]['is_negative'] is expected
+
+
+@pytest.mark.parametrize('title', (
+    'Snowshoes recommended: yes',
+    'Snowshoes: noted',
+))
+def test_scraper_attribute_text_fallback_does_not_match_no_inside_a_word(title):
+    scraped = _scrape_html(_attributes_listing(
+        f"""
+        <div id="ctl00_ContentBody_AttributesDiv">
+            <img src="/images/attributes/snowshoes.png" title="{title}" />
+        </div>
+        """
+    ))
+
+    assert scraped.attributes[0]['is_negative'] is False
+
+
+def test_scraper_attribute_filename_suffix_wins_over_the_text():
+    scraped = _scrape_html(_attributes_listing(
+        """
+        <div id="ctl00_ContentBody_AttributesDiv">
+            <img src="/images/attributes/xyz-no.png" title="Xyz: yes" />
+        </div>
+        """
+    ))
+
+    assert scraped.attributes[0]['name'] == 'Xyz'
+    assert scraped.attributes[0]['is_negative'] is True
+
+
+def test_scraper_prefers_the_specific_attributes_container_over_a_generic_widget_body():
+    scraped = _scrape_html(_attributes_listing(
+        """
+        <div class="WidgetBody">
+            <img src="/images/wpttypes/tb.png" title="Travel Bug" />
+        </div>
+        <div id="ctl00_ContentBody_AttributesDiv">
+            <img src="/images/attributes/dogs-yes.png" title="Dogs" />
+        </div>
+        """
+    ))
+
+    assert [attribute['name'] for attribute in scraped.attributes] == ['Dogs']
+
+
+def test_scraper_falls_back_to_attribute_images_anywhere_in_the_page():
+    scraped = _scrape_html(_attributes_listing(
+        """
+        <section class="unrelated-layout">
+            <img src="/images/attributes/flashlight-yes.png" title="Flashlight" />
+        </section>
+        """
+    ))
+
+    assert [attribute['name'] for attribute in scraped.attributes] == ['Flashlight']
+    assert scraped.attributes[0]['is_negative'] is False
+
+
+def test_scraper_deduplicates_the_same_attribute_icon():
+    scraped = _scrape_html(_attributes_listing(
+        """
+        <div id="ctl00_ContentBody_AttributesDiv">
+            <img src="/images/attributes/dogs-yes.png" title="Dogs" />
+            <img src="/images/attributes/dogs-yes.png" title="Dogs" />
+        </div>
+        """
+    ))
+
+    assert scraped.attributes == [
+        {'name': 'Dogs', 'is_negative': False, 'base_filename': 'dogs-yes'}
+    ]
+
+
+def test_scraper_attributes_keep_their_legacy_name_cleanup_and_blank_exclusion():
+    scraped = _scrape_html(_attributes_listing(
+        """
+        <div id="ctl00_ContentBody_AttributesDiv">
+            <img src="/images/attributes/blank.png" title="blank" />
+            <img src="/images/attributes/dogs.png" title="Dogs: yes" />
+        </div>
+        """
+    ))
+
+    assert scraped.attributes == [
+        {'name': 'Dogs', 'is_negative': False, 'base_filename': 'dogs'}
+    ]
+
+
 def _owner_block_html(owner_block: str) -> str:
     return f"""
     <html>

@@ -280,6 +280,100 @@ def extract_owner_guid(soup) -> str | None:
                 return guid
     return None
 
+
+_ATTRIBUTE_NEGATIVE_WORD_RE = re.compile(r'\b(?:no|non)\b', re.I)
+
+
+def extract_attributes(soup) -> list[dict]:
+    """Extrait les attributs d'un listing Geocaching.
+
+    Le nom de fichier des icônes (``dogs-no.png``, ``flashlight-yes.png``…)
+    porte le signe de l'attribut indépendamment de la langue de l'interface :
+    il prime donc sur le texte du titre. Celui-ci ne sert qu'en repli, avec un
+    test de mot entier pour éviter les faux positifs comme « noted ».
+
+    Retourne une liste de dictionnaires ``{'name', 'is_negative'}``, avec
+    ``base_filename`` quand l'image en fournit un.
+    """
+    # Les identifiants spécifiques passent avant la classe générique WidgetBody :
+    # celle-ci est aussi utilisée par d'autres widgets (trackables notamment) et
+    # peut donc apparaître plus tôt dans la page sans contenir les attributs.
+    attrs_container = (
+        soup.find('div', {'id': 'ctl00_ContentBody_AttributesDiv'})
+        or soup.find('div', {'id': 'ctl00_ContentBody_detailWidget'})
+        or soup.find('div', {'class': 'WidgetBody'})
+    )
+
+    if attrs_container:
+        images = list(attrs_container.find_all('img'))
+    else:
+        images = []
+
+    # Les URL /attributes/ identifient les icônes sans dépendre du conteneur.
+    # Si le conteneur retenu n'en contient aucune (widget générique, nouveau
+    # gabarit…), on repart donc sur une recherche dans toute la page.
+    if not any('/attributes/' in (img.get('src') or '').lower() for img in images):
+        images = [
+            img
+            for img in soup.find_all('img')
+            if '/attributes/' in (img.get('src') or '').lower()
+        ]
+
+    attributes: list[dict] = []
+    seen: set[tuple[str | None, str]] = set()
+    for img in images:
+        title = (img.get('title') or img.get('alt') or '').strip()
+        if not title:
+            continue
+        text_lower = title.lower()
+        if 'blank' in text_lower:
+            continue
+
+        base_filename = None
+        src = img.get('src') or ''
+        if src:
+            base = src.split('/')[-1]
+            base_filename = base.split('.')[0]
+
+        # Le nettoyage du nom reste celui de l'extraction historique, même
+        # quand le nom de fichier décidera ensuite du signe.
+        text_is_negative = False
+        name_only = title
+        if ':' in title:
+            parts = title.split(':', 1)
+            name_only = parts[0].strip()
+            val = parts[1].strip()
+            # Le signe doit être un mot entier : « no » dans « noted » ne compte pas.
+            text_is_negative = bool(_ATTRIBUTE_NEGATIVE_WORD_RE.search(val))
+        elif ' - ' in title:
+            parts = title.split(' - ', 1)
+            val = parts[1].strip()
+            if _ATTRIBUTE_NEGATIVE_WORD_RE.search(val):
+                text_is_negative = True
+                name_only = parts[0].strip()
+
+        # Le suffixe du nom de fichier est indépendant de la langue de
+        # l'interface : il prime sur l'heuristique texte quand il est présent.
+        base_filename_lower = (base_filename or '').lower()
+        if base_filename_lower.endswith('-no'):
+            is_negative = True
+        elif base_filename_lower.endswith('-yes'):
+            is_negative = False
+        else:
+            is_negative = text_is_negative
+
+        key = (base_filename, name_only)
+        if key in seen:
+            continue
+        seen.add(key)
+
+        entry = {'name': name_only, 'is_negative': is_negative}
+        if base_filename:
+            entry['base_filename'] = base_filename
+        attributes.append(entry)
+    return attributes
+
+
 # Icône du type de log dans le bandeau « FoundStatus » : /images/logtypes/48/2.png
 # (la taille varie selon le gabarit de la page, l'identifiant du type non).
 LOG_TYPE_ICON_RE = re.compile(r'/logtypes/(?:\d+/)?(\d+)\.(?:png|gif|jpg)', re.I)
@@ -868,36 +962,7 @@ class GeocachingScraper:
             hints = hint_div.get_text(strip=True)
 
         # Attributs
-        attributes: list[dict] = []
-        attrs_container = soup.find('div', {'class': 'WidgetBody'}) or soup.find('div', {'id': 'ctl00_ContentBody_detailWidget'}) or soup.find('div', {'id': 'ctl00_ContentBody_AttributesDiv'})
-        if attrs_container:
-            for img in attrs_container.find_all('img'):
-                title = (img.get('title') or img.get('alt') or '').strip()
-                if not title:
-                    continue
-                text_lower = title.lower()
-                if 'blank' in text_lower:
-                    continue
-                is_negative = False
-                name_only = title
-                if ':' in title:
-                    parts = title.split(':', 1)
-                    name_only = parts[0].strip()
-                    val = parts[1].strip().lower()
-                    is_negative = 'no' in val or 'non' in val
-                else:
-                    if ' - no' in text_lower or ' - non' in text_lower:
-                        is_negative = True
-                        name_only = title.split(' - ')[0].strip()
-                base_filename = None
-                src = img.get('src') or ''
-                if src:
-                    base = src.split('/')[-1]
-                    base_filename = base.split('.')[0]
-                entry = {'name': name_only, 'is_negative': is_negative}
-                if base_filename:
-                    entry['base_filename'] = base_filename
-                attributes.append(entry)
+        attributes: list[dict] = extract_attributes(soup)
 
         # Favoris
         favorites_count: Optional[int] = None
