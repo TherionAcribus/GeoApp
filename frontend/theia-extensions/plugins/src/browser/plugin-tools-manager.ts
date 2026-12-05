@@ -1,5 +1,5 @@
 import { injectable, inject } from '@theia/core/shared/inversify';
-import { MessageService } from '@theia/core';
+import { Disposable, MessageService } from '@theia/core';
 import { FrontendApplicationContribution } from '@theia/core/lib/browser';
 import {
     ToolInvocationRegistry,
@@ -39,6 +39,8 @@ export class PluginToolsManager implements FrontendApplicationContribution {
     protected readonly messages!: MessageService;
 
     protected isRefreshing = false;
+    protected refreshRequested = false;
+    protected pluginsChangeSubscription: Disposable | undefined;
 
     /** Délais de retry quand le backend n'est pas encore joignable (~2 min au total). */
     protected static readonly BACKEND_RETRY_DELAYS_MS = [2000, 4000, 8000, 16000, 30000, 30000, 30000];
@@ -46,6 +48,11 @@ export class PluginToolsManager implements FrontendApplicationContribution {
     protected lastRefreshError: unknown;
 
     onStart(): void {
+        // Toute mutation de l'ensemble des plugins doit être répercutée sur les tools IA.
+        this.pluginsChangeSubscription = this.pluginsService.onDidChangePlugins(() => {
+            void this.refreshTools({ silent: true });
+        });
+
         // Ne pas bloquer le démarrage du shell Theia : la synchronisation des
         // tools IA part en tâche de fond dès que le navigateur est disponible.
         this.scheduleBackgroundTask(() => {
@@ -99,46 +106,56 @@ export class PluginToolsManager implements FrontendApplicationContribution {
      */
     async refreshTools(options?: { silent?: boolean }): Promise<boolean> {
         if (this.isRefreshing) {
+            // Une synchronisation est déjà en cours : mémoriser la demande pour
+            // la rejouer à la fin au lieu de la perdre.
+            this.refreshRequested = true;
             return true;
         }
         this.isRefreshing = true;
         try {
-            this.toolRegistry.unregisterAllTools(PluginToolsManager.PROVIDER_NAME);
+            let refreshSucceeded = true;
+            do {
+                this.refreshRequested = false;
+                try {
+                    this.toolRegistry.unregisterAllTools(PluginToolsManager.PROVIDER_NAME);
 
-            const plugins = await this.pluginsService.listPlugins({ enabled: true, includeMetadata: true });
-            const toolRequests = await Promise.all(
-                plugins
-                    .filter((plugin: Plugin) => plugin.enabled !== false)
-                    .map((plugin: Plugin) => this.toToolRequest(plugin))
-            );
-            toolRequests.unshift(this.createWorkflowStepRunnerTool());
-            toolRequests.unshift(this.createWorkflowResolutionTool());
-            toolRequests.unshift(this.createListingClassificationTool());
-            toolRequests.unshift(this.createMetasolverRecommendationTool());
-            toolRequests.unshift(this.createAiScoreTool());
+                    const plugins = await this.pluginsService.listPlugins({ enabled: true, includeMetadata: true });
+                    const toolRequests = await Promise.all(
+                        plugins
+                            .filter((plugin: Plugin) => plugin.enabled !== false)
+                            .map((plugin: Plugin) => this.toToolRequest(plugin))
+                    );
+                    toolRequests.unshift(this.createWorkflowStepRunnerTool());
+                    toolRequests.unshift(this.createWorkflowResolutionTool());
+                    toolRequests.unshift(this.createListingClassificationTool());
+                    toolRequests.unshift(this.createMetasolverRecommendationTool());
+                    toolRequests.unshift(this.createAiScoreTool());
 
-            const registeredTools = [];
-            for (const tool of toolRequests) {
-                if (tool) {
-                    this.toolRegistry.registerTool(tool);
-                    registeredTools.push(tool.name);
+                    const registeredTools = [];
+                    for (const tool of toolRequests) {
+                        if (tool) {
+                            this.toolRegistry.registerTool(tool);
+                            registeredTools.push(tool.name);
+                        }
+                    }
+
+                    const totalTools = registeredTools.length;
+
+                    if (!options?.silent) {
+                        this.messages.info(`Tools IA synchronisés (${totalTools})`);
+                    }
+                    this.lastRefreshError = undefined;
+                    refreshSucceeded = true;
+                } catch (error) {
+                    this.lastRefreshError = error;
+                    console.error('[PluginTools] Impossible de synchroniser les tools IA', error);
+                    if (!options?.silent) {
+                        this.messages.error('Impossible de synchroniser les tools IA (voir console)');
+                    }
+                    refreshSucceeded = false;
                 }
-            }
-
-            const totalTools = registeredTools.length;
-
-            if (!options?.silent) {
-                this.messages.info(`Tools IA synchronisés (${totalTools})`);
-            }
-            this.lastRefreshError = undefined;
-            return true;
-        } catch (error) {
-            this.lastRefreshError = error;
-            console.error('[PluginTools] Impossible de synchroniser les tools IA', error);
-            if (!options?.silent) {
-                this.messages.error('Impossible de synchroniser les tools IA (voir console)');
-            }
-            return false;
+            } while (this.refreshRequested);
+            return refreshSucceeded;
         } finally {
             this.isRefreshing = false;
         }

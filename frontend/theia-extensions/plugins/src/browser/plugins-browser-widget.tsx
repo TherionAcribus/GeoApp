@@ -13,7 +13,6 @@ import { MessageService } from '@theia/core/lib/common/message-service';
 import { PluginsService } from '../common/plugin-protocol';
 import { Plugin, PluginFilters, PluginsStatus } from '../common/plugin-protocol';
 import { PluginExecutorContribution } from './plugins-contribution';
-import { PluginToolsManager } from './plugin-tools-manager';
 
 /**
  * Widget pour naviguer dans les plugins disponibles.
@@ -32,9 +31,6 @@ export class PluginsBrowserWidget extends ReactWidget {
     
     @inject(PluginExecutorContribution)
     protected readonly pluginExecutorContribution!: PluginExecutorContribution;
-
-    @inject(PluginToolsManager)
-    protected readonly pluginToolsManager!: PluginToolsManager;
     
     // État du widget
     protected plugins: Plugin[] = [];
@@ -186,7 +182,6 @@ export class PluginsBrowserWidget extends ReactWidget {
             // rechargée immédiatement.
             const result = await this.pluginsService.discoverPlugins();
             await this.loadPlugins();
-            void this.pluginToolsManager.refreshTools({ silent: true });
 
             const errorCount = Object.keys(result.errors).length;
             if (errorCount > 0) {
@@ -262,7 +257,6 @@ export class PluginsBrowserWidget extends ReactWidget {
         try {
             await this.pluginsService.setPluginEnabled(plugin.name, !plugin.enabled);
             await this.fetchPlugins();
-            void this.pluginToolsManager.refreshTools({ silent: true });
             this.messageService.info(
                 `Plugin ${plugin.name} ${plugin.enabled ? 'désactivé' : 'activé'}`
             );
@@ -295,9 +289,6 @@ export class PluginsBrowserWidget extends ReactWidget {
         } finally {
             // Rafraîchir le statut pour afficher une éventuelle erreur de chargement
             await this.fetchPlugins().catch(err => console.warn('Rafraîchissement des plugins impossible:', err));
-            // Le rechargement peut modifier les métadonnées du plugin (et donc
-            // ses tools IA), y compris lorsqu'il échoue partiellement.
-            void this.pluginToolsManager.refreshTools({ silent: true });
             this.busyPlugins.delete(plugin.name);
             this.update();
         }
@@ -328,7 +319,6 @@ export class PluginsBrowserWidget extends ReactWidget {
         } finally {
             this.loading = false;
             await this.loadPlugins().catch(err => console.warn('Rechargement des plugins impossible:', err));
-            void this.pluginToolsManager.refreshTools({ silent: true });
             this.update();
         }
     }
@@ -357,7 +347,6 @@ export class PluginsBrowserWidget extends ReactWidget {
             this.messageService.error(err instanceof Error ? err.message : String(err));
         }
         await this.loadPlugins().catch(err => console.warn('Rechargement des plugins impossible:', err));
-        void this.pluginToolsManager.refreshTools({ silent: true });
         this.update();
     }
 
@@ -385,7 +374,6 @@ export class PluginsBrowserWidget extends ReactWidget {
         } finally {
             this.busyPlugins.delete(plugin.name);
             await this.loadPlugins().catch(err => console.warn('Rechargement des plugins impossible:', err));
-            void this.pluginToolsManager.refreshTools({ silent: true });
             this.update();
         }
     }

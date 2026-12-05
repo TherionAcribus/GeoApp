@@ -791,19 +791,36 @@ const PluginExecutorComponent: React.FC<{
         setIsLoadingInitial(config.mode === 'plugin' && !!config.pluginName);
     }, [config.mode, config.pluginName, config.geocacheContext?.gcCode]);
 
-    const loadPlugins = async () => {
+    const loadPlugins = React.useCallback(async () => {
         try {
             const plugins = await pluginsService.listPlugins({ enabled: true });
-            setState(prev => ({ ...prev, plugins }));
+            setState(prev => {
+                const selectedPluginDisappeared = !!prev.selectedPlugin
+                    && prev.selectedPlugin !== 'metasolver'
+                    && !plugins.some(plugin => plugin.name === prev.selectedPlugin);
+                if (selectedPluginDisappeared) {
+                    // Le plugin sélectionné a été désactivé ou supprimé : la sélection ne doit pas survivre à la liste fraîche.
+                    return { ...prev, plugins, selectedPlugin: null, pluginDetails: null };
+                }
+                return { ...prev, plugins };
+            });
         } catch (error) {
             messageService.error(`Erreur lors du chargement des plugins: ${error}`);
         }
-    };
+    }, [pluginsService, messageService]);
 
     // Chargement initial des plugins
     React.useEffect(() => {
-        loadPlugins();
-    }, []);
+        void loadPlugins();
+    }, [loadPlugins]);
+
+    // Recharger la liste dès que l'ensemble des plugins change.
+    React.useEffect(() => {
+        const disposable = pluginsService.onDidChangePlugins(() => {
+            void loadPlugins();
+        });
+        return () => disposable.dispose();
+    }, [pluginsService, loadPlugins]);
 
     // Charger le plugin initial (mode PLUGIN ou GEOCACHE si pluginName fourni)
     React.useEffect(() => {

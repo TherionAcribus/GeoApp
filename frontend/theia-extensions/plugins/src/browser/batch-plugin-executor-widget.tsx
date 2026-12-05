@@ -324,21 +324,39 @@ const BatchPluginExecutorComponent: React.FC<{
     const [plugins, setPlugins] = React.useState<Plugin[]>([]);
     const [isLoadingPlugins, setIsLoadingPlugins] = React.useState(false);
 
+    const loadPlugins = React.useCallback(async () => {
+        setIsLoadingPlugins(true);
+        try {
+            const availablePlugins = await pluginsService.listPlugins({ enabled: true });
+            setPlugins(availablePlugins);
+            setState(prev => {
+                const pluginDisappeared = !!prev.plugin
+                    && !availablePlugins.some(plugin => plugin.name === prev.plugin);
+                if (!pluginDisappeared) {
+                    return prev;
+                }
+                // Le plugin sélectionné a été désactivé ou supprimé : la sélection ne doit pas survivre à la liste fraîche.
+                return { ...prev, plugin: '', pluginDetails: null };
+            });
+        } catch (error) {
+            messageService.error(`Erreur lors du chargement des plugins: ${error}`);
+        } finally {
+            setIsLoadingPlugins(false);
+        }
+    }, [pluginsService, messageService]);
+
     // Charger les plugins disponibles
     React.useEffect(() => {
-        const loadPlugins = async () => {
-            setIsLoadingPlugins(true);
-            try {
-                const availablePlugins = await pluginsService.listPlugins({ enabled: true });
-                setPlugins(availablePlugins);
-            } catch (error) {
-                messageService.error(`Erreur lors du chargement des plugins: ${error}`);
-            } finally {
-                setIsLoadingPlugins(false);
-            }
-        };
-        loadPlugins();
-    }, [pluginsService, messageService]);
+        void loadPlugins();
+    }, [loadPlugins]);
+
+    // Recharger la liste dès que l'ensemble des plugins change.
+    React.useEffect(() => {
+        const disposable = pluginsService.onDidChangePlugins(() => {
+            void loadPlugins();
+        });
+        return () => disposable.dispose();
+    }, [pluginsService, loadPlugins]);
 
     // Charger les détails du plugin sélectionné
     const loadPluginDetails = async (pluginName: string) => {

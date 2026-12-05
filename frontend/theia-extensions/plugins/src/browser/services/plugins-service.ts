@@ -45,6 +45,8 @@ export class PluginsServiceImpl implements IPluginsService {
     private baseUrl: string;
     private readonly aiExecutionEmitter = new Emitter<GeoAppAiExecutionRecord>();
     readonly onDidUpdateAiExecution = this.aiExecutionEmitter.event;
+    private readonly pluginsChangeEmitter = new Emitter<void>();
+    readonly onDidChangePlugins = this.pluginsChangeEmitter.event;
 
     private emitLatestAiExecution(taskId: string): void {
         const execution = this.getLatestAiExecution(taskId);
@@ -254,11 +256,13 @@ export class PluginsServiceImpl implements IPluginsService {
         try {
             const response = await this.client.post('/api/plugins/discover');
             const data = response.data || {};
-            return {
+            const result = {
                 discovered: data.discovered ?? 0,
                 errors: data.errors ?? {},
                 message: data.message
             };
+            this.pluginsChangeEmitter.fire();
+            return result;
             
         } catch (error) {
             console.error('Erreur lors de la découverte des plugins:', error);
@@ -280,6 +284,10 @@ export class PluginsServiceImpl implements IPluginsService {
             const detail = axios.isAxiosError(error) ? error.response?.data?.error : undefined;
             const suffix = typeof detail === 'string' && detail ? ` : ${detail}` : '';
             throw new Error(`Échec du rechargement: ${this.getErrorMessage(error)}${suffix}`);
+        } finally {
+            // Même en cas d'échec, le rechargement peut laisser le plugin dans
+            // un état modifié (erreur de chargement) : les consommateurs doivent se resynchroniser.
+            this.pluginsChangeEmitter.fire();
         }
     }
 
@@ -289,6 +297,7 @@ export class PluginsServiceImpl implements IPluginsService {
     async setPluginEnabled(name: string, enabled: boolean): Promise<Plugin> {
         try {
             const response = await this.client.put(`/api/plugins/${name}/enabled`, { enabled });
+            this.pluginsChangeEmitter.fire();
             return response.data.plugin;
 
         } catch (error) {
@@ -585,6 +594,7 @@ export class PluginsServiceImpl implements IPluginsService {
             const response = await this.client.post('/api/plugins/install', formData, {
                 headers: { 'Content-Type': 'multipart/form-data' }
             });
+            this.pluginsChangeEmitter.fire();
             return response.data;
 
         } catch (error) {
@@ -601,6 +611,7 @@ export class PluginsServiceImpl implements IPluginsService {
     async scaffoldPlugin(request: PluginScaffoldRequest): Promise<PluginInstallResult> {
         try {
             const response = await this.client.post('/api/plugins/scaffold', request);
+            this.pluginsChangeEmitter.fire();
             return response.data;
 
         } catch (error) {
@@ -617,6 +628,7 @@ export class PluginsServiceImpl implements IPluginsService {
     async uninstallPlugin(name: string): Promise<void> {
         try {
             await this.client.delete(`/api/plugins/${name}`);
+            this.pluginsChangeEmitter.fire();
 
         } catch (error) {
             console.error(`Erreur lors de la suppression du plugin ${name}:`, error);

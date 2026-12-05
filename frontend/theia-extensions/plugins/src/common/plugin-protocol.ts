@@ -827,6 +827,9 @@ export interface PluginsService {
     /** Notifie quand une exécution IA de plugin/backend change dans le journal partagé. */
     readonly onDidUpdateAiExecution: Event<GeoAppAiExecutionRecord>;
 
+    /** Événement émis quand l'ensemble des plugins change (découverte, installation, suppression, activation/désactivation, rechargement). */
+    readonly onDidChangePlugins: Event<void>;
+
     /**
      * Récupère la liste des plugins.
      */
