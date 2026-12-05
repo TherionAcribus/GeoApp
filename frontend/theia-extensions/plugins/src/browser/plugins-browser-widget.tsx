@@ -42,6 +42,9 @@ export class PluginsBrowserWidget extends ReactWidget {
     // Plugins en cours d'action (toggle / reload) : leurs contrôles sont gelés
     protected busyPlugins = new Set<string>();
 
+    // Catégories repliées dans la vue groupée (par défaut tout est déplié)
+    protected collapsedCategories = new Set<string>();
+
     // Champ fichier caché pour l'installation d'archives .zip
     protected fileInputRef = React.createRef<HTMLInputElement>();
     
@@ -125,6 +128,13 @@ export class PluginsBrowserWidget extends ReactWidget {
         });
         
         this.availableCategories = Array.from(categoriesSet).sort();
+
+        // La catégorie sélectionnée peut avoir disparu (suppression ou
+        // renommage du dernier plugin qui la portait) : le filtre redevient
+        // « Toutes » pour éviter une liste vide sans cause visible.
+        if (this.categoryFilter !== 'all' && !this.availableCategories.includes(this.categoryFilter)) {
+            this.categoryFilter = 'all';
+        }
     }
     
     /**
@@ -170,7 +180,11 @@ export class PluginsBrowserWidget extends ReactWidget {
      */
     async refresh(): Promise<void> {
         await this.loadPlugins();
-        this.messageService.info('Liste des plugins rafraîchie');
+        // loadPlugins absorbe les erreurs (elles sont affichées dans le widget
+        // et notifiées) : le message de succès ne doit pas masquer un échec.
+        if (!this.error) {
+            this.messageService.info('Liste des plugins rafraîchie');
+        }
     }
     
     /**
@@ -318,7 +332,7 @@ export class PluginsBrowserWidget extends ReactWidget {
             this.messageService.error(err instanceof Error ? err.message : String(err));
         } finally {
             this.loading = false;
-            await this.loadPlugins().catch(err => console.warn('Rechargement des plugins impossible:', err));
+            await this.loadPlugins();
             this.update();
         }
     }
@@ -346,7 +360,7 @@ export class PluginsBrowserWidget extends ReactWidget {
         } catch (err) {
             this.messageService.error(err instanceof Error ? err.message : String(err));
         }
-        await this.loadPlugins().catch(err => console.warn('Rechargement des plugins impossible:', err));
+        await this.loadPlugins();
         this.update();
     }
 
@@ -373,7 +387,7 @@ export class PluginsBrowserWidget extends ReactWidget {
             this.messageService.error(err instanceof Error ? err.message : String(err));
         } finally {
             this.busyPlugins.delete(plugin.name);
-            await this.loadPlugins().catch(err => console.warn('Rechargement des plugins impossible:', err));
+            await this.loadPlugins();
             this.update();
         }
     }
@@ -582,15 +596,92 @@ export class PluginsBrowserWidget extends ReactWidget {
             );
         }
         
+        // Le groupement par catégorie principale n'a de sens qu'en l'absence
+        // de filtre de catégorie et de recherche : le filtre de catégorie
+        // matche TOUTES les catégories d'un plugin, pas seulement la principale.
+        if (this.isGroupedView()) {
+            return this.renderGroupedPlugins();
+        }
+
+        const sortedPlugins = [...this.filteredPlugins].sort((a, b) => a.name.localeCompare(b.name));
         return (
             <div className="plugins-list">
-                {this.filteredPlugins.map(plugin => this.renderPluginItem(plugin))}
+                {sortedPlugins.map(plugin => this.renderPluginItem(plugin))}
+            </div>
+        );
+    }
+
+    /**
+     * Indique si la liste doit être affichée groupée par catégorie principale.
+     */
+    protected isGroupedView(): boolean {
+        return this.categoryFilter === 'all' && !this.searchQuery.trim();
+    }
+
+    /**
+     * Replie ou déplie un groupe de catégorie.
+     */
+    protected toggleCategoryCollapsed(category: string): void {
+        if (this.collapsedCategories.has(category)) {
+            this.collapsedCategories.delete(category);
+        } else {
+            this.collapsedCategories.add(category);
+        }
+        this.update();
+    }
+
+    /**
+     * Rendu de la liste groupée par catégorie principale, avec en-têtes repliables.
+     */
+    protected renderGroupedPlugins(): React.ReactNode {
+        // Regroupement sur la catégorie principale (première catégorie),
+        // avec repli sur « Sans catégorie » pour les plugins sans catégorie.
+        const groups = new Map<string, Plugin[]>();
+        for (const plugin of this.filteredPlugins) {
+            const category = plugin.category || 'Sans catégorie';
+            const group = groups.get(category);
+            if (group) {
+                group.push(plugin);
+            } else {
+                groups.set(category, [plugin]);
+            }
+        }
+
+        const sortedCategories = Array.from(groups.keys()).sort((a, b) => a.localeCompare(b));
+
+        return (
+            <div className="plugins-list">
+                {sortedCategories.map(category => {
+                    const groupPlugins = groups.get(category)!.sort((a, b) => a.name.localeCompare(b.name));
+                    const collapsed = this.collapsedCategories.has(category);
+                    return (
+                        <div key={category} className="plugin-group">
+                            <button
+                                type="button"
+                                className="plugin-group-header"
+                                aria-expanded={!collapsed}
+                                onClick={() => this.toggleCategoryCollapsed(category)}
+                            >
+                                <i
+                                    className={`fa ${collapsed ? 'fa-chevron-right' : 'fa-chevron-down'}`}
+                                    aria-hidden="true"
+                                />
+                                <span className="plugin-group-name">{category}</span>
+                                <span className="plugin-group-count">{groupPlugins.length}</span>
+                            </button>
+                            {!collapsed && groupPlugins.map(plugin => this.renderPluginItem(plugin))}
+                        </div>
+                    );
+                })}
             </div>
         );
     }
     
     /**
-     * Rendu d'un élément de plugin.
+     * Rendu d'un élément de plugin sous forme de ligne compacte :
+     * ligne 1 = statut, nom, version, indicateurs et actions ;
+     * ligne 2 = description tronquée (une seule ligne, texte complet en tooltip) ;
+     * erreurs et dépendances manquantes affichées en entier en dessous.
      */
     protected renderPluginItem(plugin: Plugin): React.ReactNode {
         const isOfficial = plugin.source === 'official';
@@ -608,7 +699,7 @@ export class PluginsBrowserWidget extends ReactWidget {
                 className={`plugin-item ${!isEnabled ? 'disabled' : ''} ${pluginError ? 'has-error' : ''} ${hasWarning ? 'has-warning' : ''}`}
                 onClick={() => this.handlePluginClick(plugin)}
             >
-                <div className="plugin-header">
+                <div className="plugin-row">
                     <div className="plugin-status">
                         {isEnabled ? (
                             <i className="fa fa-check-circle enabled-icon" title="Activé" />
@@ -617,11 +708,60 @@ export class PluginsBrowserWidget extends ReactWidget {
                         )}
                     </div>
                     <div className="plugin-name">
-                        <button type="button" className="plugin-name-button">
+                        <button
+                            type="button"
+                            className="plugin-name-button"
+                            title={plugin.author ? `${plugin.name} — par ${plugin.author}` : undefined}
+                        >
                             {plugin.name}
                         </button>
                         <span className="plugin-version">v{plugin.version}</span>
+                        {/* Indicateur discret de la provenance (officiel / custom) */}
+                        <span
+                            className={`plugin-source-indicator ${isOfficial ? 'official' : 'custom'}`}
+                            title={isOfficial ? 'Plugin officiel' : 'Plugin custom'}
+                        >
+                            <i className={`fa ${isOfficial ? 'fa-star' : 'fa-user'}`} aria-hidden="true" />
+                        </span>
                     </div>
+
+                    {/* Indicateurs de ressources et d'état */}
+                    <div className="plugin-indicators">
+                        {isLoaded && (
+                            <span className="indicator" title="Chargé en mémoire">
+                                <i className="fa fa-bolt" aria-hidden="true" />
+                            </span>
+                        )}
+                        {usage && usage.executions > 0 && (
+                            <span
+                                className="indicator plugin-usage"
+                                title={
+                                    `${usage.executions} exécution(s) · ` +
+                                    `${usage.errors} erreur(s) · ` +
+                                    `${usage.avg_execution_time_ms} ms en moyenne`
+                                }
+                            >
+                                <i className="fa fa-bar-chart" aria-hidden="true" />
+                                {` ${usage.executions}`}
+                            </span>
+                        )}
+                        {plugin.heavy_cpu && (
+                            <span className="indicator" title="Gourmand en CPU">
+                                <i className="fa fa-microchip" />
+                            </span>
+                        )}
+                        {plugin.needs_network && (
+                            <span className="indicator" title="Nécessite le réseau">
+                                <i className="fa fa-wifi" />
+                            </span>
+                        )}
+                        {plugin.needs_filesystem && (
+                            <span className="indicator" title="Accès fichiers">
+                                <i className="fa fa-folder-open" />
+                            </span>
+                        )}
+                    </div>
+
                     <div className="plugin-actions" onClick={e => e.stopPropagation()}>
                         <button
                             type="button"
@@ -660,21 +800,10 @@ export class PluginsBrowserWidget extends ReactWidget {
                             <span className="plugin-toggle-track" aria-hidden="true" />
                         </label>
                     </div>
-                    <div className="plugin-badge">
-                        {isOfficial ? (
-                            <span className="badge official" title="Plugin officiel">
-                                <i className="fa fa-star" />
-                            </span>
-                        ) : (
-                            <span className="badge custom" title="Plugin custom">
-                                <i className="fa fa-user" />
-                            </span>
-                        )}
-                    </div>
                 </div>
-                
+
                 {plugin.description && (
-                    <div className="plugin-description">
+                    <div className="plugin-description" title={plugin.description}>
                         {plugin.description}
                     </div>
                 )}
@@ -692,58 +821,6 @@ export class PluginsBrowserWidget extends ReactWidget {
                         {`Dépendance(s) manquante(s) : ${missingDeps.join(', ')}`}
                     </div>
                 )}
-                
-                <div className="plugin-footer">
-                    {plugin.categories && plugin.categories.length > 0 && (
-                        <div className="plugin-categories">
-                            {plugin.categories.map(cat => (
-                                <span key={cat} className="category-tag">{cat}</span>
-                            ))}
-                        </div>
-                    )}
-                    {plugin.author && (
-                        <div className="plugin-author">
-                            <i className="fa fa-user-o" /> {plugin.author}
-                        </div>
-                    )}
-
-                    {/* Indicateurs de ressources et d'état */}
-                    <div className="plugin-indicators">
-                        {isLoaded && (
-                            <span className="indicator" title="Chargé en mémoire">
-                                <i className="fa fa-bolt" aria-hidden="true" />
-                            </span>
-                        )}
-                        {usage && usage.executions > 0 && (
-                            <span
-                                className="indicator plugin-usage"
-                                title={
-                                    `${usage.executions} exécution(s) · ` +
-                                    `${usage.errors} erreur(s) · ` +
-                                    `${usage.avg_execution_time_ms} ms en moyenne`
-                                }
-                            >
-                                <i className="fa fa-bar-chart" aria-hidden="true" />
-                                {` ${usage.executions}`}
-                            </span>
-                        )}
-                        {plugin.heavy_cpu && (
-                            <span className="indicator" title="Gourmand en CPU">
-                                <i className="fa fa-microchip" />
-                            </span>
-                        )}
-                        {plugin.needs_network && (
-                            <span className="indicator" title="Nécessite le réseau">
-                                <i className="fa fa-wifi" />
-                            </span>
-                        )}
-                        {plugin.needs_filesystem && (
-                            <span className="indicator" title="Accès fichiers">
-                                <i className="fa fa-folder-open" />
-                            </span>
-                        )}
-                    </div>
-                </div>
             </div>
         );
     }
