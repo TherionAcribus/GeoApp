@@ -13,7 +13,7 @@ import logging
 import math
 import time
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 import requests
 
@@ -49,16 +49,17 @@ class GeocachingSearchClient:
 
     API_URL = "https://www.geocaching.com/api/proxy/web/search/v2"
 
-    def __init__(self, session: Optional[requests.Session] = None) -> None:
+    def __init__(self, session: Optional[requests.Session] = None, sleep: Callable[[float], None] = time.sleep) -> None:
         if session is not None:
             self.session = session
         else:
             auth_service = get_auth_service()
             self.session = auth_service.get_session()
-            
+
             if not auth_service.is_logged_in():
                 logger.warning("Not logged in to Geocaching.com - search may fail!")
                 logger.warning("Please configure authentication in GeoApp preferences.")
+        self._sleep = sleep
 
     def search(
         self,
@@ -105,6 +106,7 @@ class GeocachingSearchClient:
             params_base["box"] = box
 
         results: list[GeocacheSearchResult] = []
+        seen_gc_codes: set[str] = set()
         offset = 0
 
         while len(results) < limit:
@@ -120,10 +122,25 @@ class GeocachingSearchClient:
             for attempt in range(3):
                 resp = self.session.get(self.API_URL, params=params, headers=headers, timeout=30)
                 if resp.status_code == 429:
-                    wait = 2 ** attempt  # 1s, 2s, 4s
-                    logger.warning("[search] 429 rate limited at skip=%d, retrying in %ds…", offset, wait)
-                    time.sleep(wait)
-                    continue
+                    retry_after = self._retry_after_seconds(resp)
+                    # Plafond aligné sur GeocachingScraper.MAX_RETRY_AFTER : au-delà,
+                    # inutile de faire attendre l'utilisateur, on abandonne tout de suite.
+                    if retry_after is not None and retry_after > 30:
+                        logger.warning(
+                            "[search] 429 rate limited at skip=%d with Retry-After %ds (> 30s), giving up",
+                            offset, retry_after,
+                        )
+                        raise LookupError('gc_rate_limited')
+                    if attempt + 1 < 3:
+                        if retry_after is not None:
+                            wait = min(max(retry_after, 0), 30)
+                        else:
+                            wait = 2 ** attempt  # 1s, 2s
+                        logger.warning("[search] 429 rate limited at skip=%d, retrying in %ds…", offset, wait)
+                        self._sleep(wait)
+                        continue
+                    logger.error("[search] still rate limited after 3 attempts at skip=%d", offset)
+                    raise LookupError('gc_rate_limited')
                 break
             resp.raise_for_status()
             payload = resp.json() if resp.content else {}
@@ -163,9 +180,10 @@ class GeocachingSearchClient:
                     if not self._within_radius(center_lat, center_lon, r, float(min_km))
                 ]
 
-            # Dédupliquer tout en gardant l'ordre
+            # Dédupliquer tout en gardant l'ordre de première occurrence
             for r in page_results:
-                if all(existing.gc_code != r.gc_code for existing in results):
+                if r.gc_code not in seen_gc_codes:
+                    seen_gc_codes.add(r.gc_code)
                     results.append(r)
                     if len(results) >= limit:
                         break
@@ -177,6 +195,15 @@ class GeocachingSearchClient:
                 break
 
         return results
+
+    @staticmethod
+    def _retry_after_seconds(resp) -> Optional[int]:
+        """Valeur entière de l'en-tête ``Retry-After``, ``None`` si absente ou illisible."""
+        raw = resp.headers.get('Retry-After') if getattr(resp, 'headers', None) else None
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            return None
 
     @staticmethod
     def _bounding_box(center_lat: float, center_lon: float, radius_km: float) -> str:
