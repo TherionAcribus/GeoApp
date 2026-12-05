@@ -498,6 +498,590 @@ def extract_listing_images(soup, description_html: str | None, page_url: str) ->
     return images
 
 
+def text_or_none(el):
+    return el.get_text(strip=True) if el else None
+
+
+def extract_name(soup, code) -> str:
+    """Extrait le nom affiché du listing, avec repli sur le code GC."""
+    # Nom (ancien format précis)
+    logger.debug(f"[{code}] Extracting name...")
+    name = None
+    name_elem = soup.find('span', {'id': 'ctl00_ContentBody_CacheName'})
+    if name_elem:
+        name = name_elem.get_text(strip=True)
+        logger.debug(f"[{code}] Name found via ctl00_ContentBody_CacheName: {name}")
+    if not name:
+        # Nouveau format
+        h1 = soup.find('h1')
+        if h1:
+            name = h1.get_text(strip=True)
+            logger.debug(f"[{code}] Name found via h1: {name}")
+    if not name:
+        title_tag = soup.find('title')
+        if title_tag:
+            name = title_tag.get_text(strip=True)
+            logger.debug(f"[{code}] Name found via title: {name}")
+    if not name:
+        name = code
+        logger.debug(f"[{code}] Name fallback to code: {name}")
+    return name
+
+
+def extract_owner_name(soup, code) -> str | None:
+    """Extrait le pseudo du propriétaire selon l'ancien puis le nouveau gabarit."""
+    # Propriétaire (ancien format précis)
+    logger.debug(f"[{code}] Extracting owner...")
+    owner_text = None
+    owner_div = soup.find('div', {'id': 'ctl00_ContentBody_mcd1'})
+    if owner_div:
+        owner_link = owner_div.find('a')
+        if owner_link:
+            owner_text = owner_link.get_text(strip=True)
+            logger.debug(f"[{code}] Owner found via ctl00_ContentBody_mcd1: {owner_text}")
+    if not owner_text:
+        # Nouveau format fallback
+        owner_el = soup.select_one('[data-testid="owner-name"], .owner-name a, .owner a')
+        owner_text = text_or_none(owner_el)
+        if owner_text:
+            logger.debug(f"[{code}] Owner found via data-testid: {owner_text}")
+    logger.debug(f"[{code}] Final owner: {owner_text}")
+    return owner_text
+
+
+def extract_cache_type(soup, code) -> str | None:
+    """Extrait le type de cache depuis les liens, libellés ou icônes du listing."""
+    # Type de cache (ancien format précis)
+    logger.debug(f"[{code}] Extracting cache type...")
+    type_text = None
+    type_link = soup.find('a', {'class': 'cacheImage'})
+    if type_link:
+        type_text = type_link.get('title', '').replace(' Cache', '').strip()
+        logger.debug(f"[{code}] Type found via cacheImage: {type_text}")
+    if not type_text:
+        # Nouveau format fallback
+        type_el = soup.select_one('[data-testid="cache-type"], .cache-type, .li__cache-type')
+        type_text = text_or_none(type_el)
+        if type_text:
+            logger.debug(f"[{code}] Type found via data-testid: {type_text}")
+    if not type_text:
+        type_icon = soup.select_one(
+            'svg.cache-icon use[href], svg.cache-icon use[xlink\\:href], '
+            'meta[property="og:image"][content*="/wpttypes/"], '
+            'meta[name="og:image"][content*="/wpttypes/"]'
+        )
+        icon_ref = ''
+        if type_icon:
+            icon_ref = (
+                type_icon.get('href')
+                or type_icon.get('xlink:href')
+                or type_icon.get('content')
+                or ''
+            )
+        icon_match = re.search(r'(?:#icon-|/wpttypes/)(\d+)(?:\.png)?', icon_ref)
+        if icon_match:
+            type_text = GEOCACHING_CACHE_TYPE_ID_MAP.get(icon_match.group(1))
+            if type_text:
+                logger.debug(f"[{code}] Type found via cache type icon {icon_match.group(1)}: {type_text}")
+    logger.debug(f"[{code}] Final type: {type_text}")
+    return type_text
+
+
+def extract_size(soup, code) -> str | None:
+    """Extrait puis standardise la taille du conteneur."""
+    # Taille (ancien format précis)
+    logger.debug(f"[{code}] Extracting size...")
+    size_text = None
+    size_div = soup.find('div', {'class': 'CacheSize'})
+    if size_div:
+        size_img = size_div.find('img')
+        if size_img and size_img.get('alt'):
+            raw_size = size_img['alt'].split(':')[-1].strip().lower()
+            logger.debug(f"[{code}] Raw size from CacheSize: {raw_size}")
+            # Conversion standardisée
+            size_mapping = {
+                'micro': 'micro',
+                'small': 'small',
+                'regular': 'regular',
+                'large': 'large',
+                'very large': 'very_large',
+                'other': 'other',
+                'not chosen': 'unknown',
+                'virtual': 'virtual'
+            }
+            size_text = size_mapping.get(raw_size, raw_size)
+            logger.debug(f"[{code}] Size mapped to: {size_text}")
+    if not size_text:
+        # Nouveau format fallback
+        size_el = soup.select_one('[data-testid="container-size"], .cache-size')
+        size_text = text_or_none(size_el)
+        if size_text:
+            logger.debug(f"[{code}] Size found via data-testid: {size_text}")
+    logger.debug(f"[{code}] Final size: {size_text}")
+    return size_text
+
+
+def extract_difficulty_terrain(soup, code) -> tuple[float | None, float | None]:
+    """Extrait difficulté et terrain dans leur ordre historique de fallbacks."""
+    # Difficulté/Terrain (format historique avec images)
+    logger.debug(f"[{code}] Extracting difficulty/terrain...")
+    difficulty = None
+    terrain = None
+    difficulty_img = None
+    terrain_img = None
+
+    # Le conteneur ASP.NET diffTerr est la source la plus stable :
+    # deux <dl> dans l'ordre difficulté puis terrain.
+    container = soup.find('div', {'id': 'ctl00_ContentBody_diffTerr'})
+    logger.debug(f"[{code}] diffTerr container found: {container is not None}")
+    if container:
+        dls = container.find_all('dl')
+        logger.debug(f"[{code}] Found {len(dls)} dl elements in diffTerr")
+        if len(dls) >= 1:
+            difficulty_img = dls[0].find('img')
+        if len(dls) >= 2:
+            terrain_img = dls[1].find('img')
+
+    # Compléter champ par champ depuis les labels (FR/EN), moins fiables.
+    difficulty_text_node = soup.find(string=lambda t: t and t.strip().lower() in ('difficulty:', 'difficulté:'))
+    terrain_text_node = soup.find(string=lambda t: t and t.strip().lower() == 'terrain:')
+
+    if not difficulty_img and difficulty_text_node:
+        difficulty_img = difficulty_text_node.find_next('img')
+        logger.debug(f"[{code}] Difficulty img via label: {difficulty_img is not None}")
+    if not terrain_img and terrain_text_node:
+        terrain_img = terrain_text_node.find_next('img')
+        logger.debug(f"[{code}] Terrain img via label: {terrain_img is not None}")
+
+    if difficulty_img and difficulty_img.get('alt'):
+        try:
+            difficulty = float(difficulty_img['alt'].split()[0])
+            logger.debug(f"[{code}] Difficulty extracted from img alt: {difficulty}")
+        except Exception as e:
+            logger.warning(f"[{code}] Failed to parse difficulty: {e}")
+    if terrain_img and terrain_img.get('alt'):
+        try:
+            terrain = float(terrain_img['alt'].split()[0])
+            logger.debug(f"[{code}] Terrain extracted from img alt: {terrain}")
+        except Exception as e:
+            logger.warning(f"[{code}] Failed to parse terrain: {e}")
+
+    # Nouveau format fallback
+    if difficulty is None or terrain is None:
+        logger.debug(f"[{code}] Trying fallback for difficulty/terrain...")
+        def parse_rating(txt: Optional[str]) -> Optional[float]:
+            if not txt:
+                return None
+            m = re.search(r'(\d+(?:[\.,]\d+)?)', txt)
+            if m:
+                return float(m.group(1).replace(',', '.'))
+            return None
+
+        if difficulty is None:
+            d_el = soup.select_one('[data-testid="difficulty"], .difficulty')
+            difficulty = parse_rating(text_or_none(d_el))
+            if difficulty:
+                logger.debug(f"[{code}] Difficulty from fallback: {difficulty}")
+        if terrain is None:
+            t_el = soup.select_one('[data-testid="terrain"], .terrain')
+            terrain = parse_rating(text_or_none(t_el))
+            if terrain:
+                logger.debug(f"[{code}] Terrain from fallback: {terrain}")
+
+    logger.debug(f"[{code}] Final difficulty: {difficulty}, terrain: {terrain}")
+    return difficulty, terrain
+
+
+# Coordonnées brutes affichées (format GC: N 48° 51.402 E 002° 21.048)
+def parse_gc_coordinates(coords_text: str) -> tuple[Optional[float], Optional[float]]:
+    try:
+        parts = coords_text.split()
+        if len(parts) < 6:
+            return None, None
+        lat_dir = parts[0].upper()
+        lat_deg = float(parts[1].replace('°', ''))
+        lat_min = float(parts[2])
+        lat = lat_deg + (lat_min / 60.0)
+        if lat_dir == 'S':
+            lat = -lat
+        lon_dir = parts[3].upper()
+        lon_deg = float(parts[4].replace('°', ''))
+        lon_min = float(parts[5])
+        lon = lon_deg + (lon_min / 60.0)
+        if lon_dir == 'W':
+            lon = -lon
+        return lat, lon
+    except Exception:
+        return None, None
+
+
+def decimal_to_gc_coordinates(lat: float, lon: float) -> str:
+    """
+    Convertit des coordonnées décimales en format Geocaching.
+    Exemple: (48.856667, 2.350833) -> "N 48° 51.400 E 002° 21.050"
+    """
+    try:
+        # Latitude
+        lat_dir = 'N' if lat >= 0 else 'S'
+        lat_abs = abs(lat)
+        lat_deg = int(lat_abs)
+        lat_min = (lat_abs - lat_deg) * 60.0
+
+        # Longitude
+        lon_dir = 'E' if lon >= 0 else 'W'
+        lon_abs = abs(lon)
+        lon_deg = int(lon_abs)
+        lon_min = (lon_abs - lon_deg) * 60.0
+
+        # Format: N 48° 51.400 E 002° 21.050
+        return f"{lat_dir} {lat_deg}° {lat_min:.3f} {lon_dir} {lon_deg:03d}° {lon_min:.3f}"
+    except Exception:
+        return None
+
+
+def extract_coordinates(soup, html, code) -> dict:
+    """Extrait les coordonnées affichées, corrigées et originales du listing."""
+    # Extraction coordonnées (ancien format précis)
+    logger.debug(f"[{code}] Extracting coordinates...")
+    coordinates_raw = None
+    is_corrected: Optional[bool] = None
+    latitude = None
+    longitude = None
+    # Les coordonnées originales seront initialisées avec les coordonnées affichées
+    # puis remplacées si des coordonnées corrigées sont détectées
+    original_latitude: Optional[float] = None
+    original_longitude: Optional[float] = None
+    original_coordinates_raw: Optional[str] = None
+
+    coords_span = soup.find('span', {'id': 'uxLatLon'})
+    logger.debug(f"[{code}] uxLatLon span found: {coords_span is not None}")
+
+    if coords_span:
+        coordinates_raw = coords_span.get_text(strip=True)
+        logger.debug(f"[{code}] coordinates_raw from uxLatLon: '{coordinates_raw}'")
+
+        if not coordinates_raw or coordinates_raw == '???':
+            logger.warning(f"[{code}] Coordinates are hidden or require authentication!")
+        else:
+            lat2, lon2 = parse_gc_coordinates(coordinates_raw)
+            logger.debug(f"[{code}] Parsed coordinates: lat={lat2}, lon={lon2}")
+            if lat2 is not None and lon2 is not None:
+                latitude = lat2
+                longitude = lon2
+                logger.debug(f"[{code}] Coordinates set successfully")
+
+        # Détection coords corrigées par classe
+        classes = coords_span.get('class') or []
+        logger.debug(f"[{code}] uxLatLon classes: {classes}")
+        if any('myLatLon' in c for c in classes):
+            is_corrected = True
+            logger.debug(f"[{code}] Detected corrected coordinates via myLatLon class")
+    else:
+        logger.warning(f"[{code}] uxLatLon span NOT found - coordinates may require authentication!")
+
+    # Initialiser les coordonnées originales avec les coordonnées affichées
+    # Elles seront remplacées si des coordonnées corrigées sont détectées
+    original_coordinates_raw = coordinates_raw
+    if latitude is not None and longitude is not None:
+        original_latitude = latitude
+        original_longitude = longitude
+        logger.debug(f"[{code}] Initialized original coordinates with displayed coordinates")
+
+    # Détection via script userDefinedCoords (si présent)
+    try:
+        m = re.search(r'userDefinedCoords\s*=\s*\{[\s\S]*?\};', html)
+        if m:
+            block = m.group(0)
+            new_m = re.search(r'newLatLng\"?\s*:\s*\[\s*([-0-9\.]+)\s*,\s*([-0-9\.]+)\s*\]', block)
+            old_m = re.search(r'oldLatLng\"?\s*:\s*\[\s*([-0-9\.]+)\s*,\s*([-0-9\.]+)\s*\]', block)
+            is_def = re.search(r'isUserDefined\"?\s*:\s*(true|false)', block, re.I)
+            if is_def and is_def.group(1).lower() == 'true':
+                is_corrected = True
+            if new_m:
+                try:
+                    latitude = float(new_m.group(1))
+                    longitude = float(new_m.group(2))
+                except Exception:
+                    pass
+            if old_m:
+                try:
+                    original_latitude = float(old_m.group(1))
+                    original_longitude = float(old_m.group(2))
+                    # Convertir les coordonnées originales décimales en format Geocaching
+                    original_coordinates_raw = decimal_to_gc_coordinates(original_latitude, original_longitude)
+                    logger.debug(f"[{code}] Original coordinates in GC format: '{original_coordinates_raw}'")
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+    # Fallback meta tags (nouveau format)
+    if latitude is None or longitude is None:
+        geo_meta = soup.select_one('meta[property="place:location:latitude"]')
+        if geo_meta and geo_meta.get('content'):
+            try:
+                latitude = latitude or float(geo_meta['content'])
+            except Exception:
+                pass
+        geo_meta = soup.select_one('meta[property="place:location:longitude"]')
+        if geo_meta and geo_meta.get('content'):
+            try:
+                longitude = longitude or float(geo_meta['content'])
+            except Exception:
+                pass
+    return {
+        'coordinates_raw': coordinates_raw,
+        'latitude': latitude,
+        'longitude': longitude,
+        'is_corrected': is_corrected,
+        'original_latitude': original_latitude,
+        'original_longitude': original_longitude,
+        'original_coordinates_raw': original_coordinates_raw,
+    }
+
+
+def extract_placed_at(soup) -> tuple[datetime | None, str | None]:
+    """Extrait la date ISO éventuelle et la chaîne brute de placement."""
+    # Date de placement (si trouvée)
+    placed_at = None
+    placed_raw = None
+    date_el = soup.select_one('[data-testid="placed-on"], time[datetime]')
+    if date_el and date_el.get('datetime'):
+        try:
+            placed_at = datetime.fromisoformat(date_el['datetime'].replace('Z', '+00:00'))
+        except Exception:
+            placed_at = None
+    if not placed_at:
+        # Fallback ancienne page: ctl00_ContentBody_mcd2 -> "Hidden: dd/mm/yyyy" ou "Hidden: mm/dd/yyyy".
+        # On conserve ici la chaîne brute : l'ordre jour/mois ne pourra être inféré
+        # qu'une fois la date de trouvaille extraite, plus bas.
+        date_div = soup.find('div', {'id': 'ctl00_ContentBody_mcd2'})
+        if date_div:
+            txt = date_div.get_text(strip=True)
+            if ':' in txt:
+                placed_raw = txt.split(':', 1)[1].strip()
+    return placed_at, placed_raw
+
+
+def extract_status_and_counts(soup, code) -> tuple[str, int | None]:
+    """Extrait le statut de publication et le nombre de trouvailles."""
+    # Compteurs par type de log : ils donnent à la fois le statut archivé et
+    # le nombre de trouvailles, sans avoir à parcourir le logbook.
+    # 1. Archived : présence du log "Archive" (logtype 5) dans le compteur de logs
+    status = 'active'
+    finds_count: Optional[int] = None
+    find_counts_span = soup.find('span', {'id': 'ctl00_ContentBody_lblFindCounts'})
+    if find_counts_span:
+        for logtype_id, alt, title, count in parse_log_type_counts(find_counts_span):
+            if logtype_id in FIND_LOGTYPE_IDS and count is not None:
+                finds_count = (finds_count or 0) + count
+            if (logtype_id == ARCHIVE_LOGTYPE_ID
+                    or alt.lower() == 'archive' or title.lower() == 'archive'):
+                status = 'archived'
+                logger.debug(f"[{code}] Cache is archived (archive log found)")
+        logger.debug(f"[{code}] Finds count from log counters: {finds_count}")
+    # 2. Disabled : icône SVG avec "disabled" dans le href (seulement si pas archivée)
+    if status == 'active':
+        cache_image_div = soup.find('div', {'id': 'uxCacheImage'})
+        if cache_image_div:
+            for use_el in cache_image_div.find_all('use'):
+                href = (use_el.get('href') or use_el.get('xlink:href') or '')
+                if 'disabled' in href.lower():
+                    status = 'disabled'
+                    logger.debug(f"[{code}] Cache is disabled (disabled icon found)")
+                    break
+    logger.debug(f"[{code}] Final status: {status}")
+    return status, finds_count
+
+
+def extract_description(html, soup) -> tuple[str | None, str | None]:
+    """Extrait la description HTML et sa version texte avec le repli historique."""
+    # Description HTML
+    description_html = None
+    description_raw = None
+    desc_el = soup.find(id='ctl00_ContentBody_LongDescription')
+    extracted_description_html = extract_long_description_html(html, soup)
+    if extracted_description_html:
+        try:
+            description_html = extracted_description_html
+            # Extraire le texte brut avec préservation des sauts de ligne
+            description_raw = html_to_text_with_linebreaks(description_html)
+        except Exception:
+            desc_el = soup.find(id='ctl00_ContentBody_LongDescription')
+            description_html = desc_el.get_text(strip=True) if desc_el else None
+            description_raw = description_html
+    return description_html, description_raw
+
+
+def extract_favorites_count(soup) -> int | None:
+    """Extrait le compteur de favoris et ses fallbacks de gabarit."""
+    # Favoris
+    favorites_count: Optional[int] = None
+    fav_span = soup.find('span', {'class': 'favorite-value'})
+    if not fav_span:
+        fav_container = soup.find('div', {'class': 'favorite-container'})
+        if fav_container:
+            fav_span = fav_container.find('span', {'class': 'favorite-value'})
+    if not fav_span:
+        right = soup.find('div', {'class': 'favorite right'})
+        if right:
+            fav_span = right.find('span', {'class': 'favorite-value'})
+    if not fav_span:
+        for span in soup.find_all('span'):
+            classes = span.get('class') or []
+            if 'favorite-value' in classes:
+                fav_span = span
+                break
+    if fav_span:
+        try:
+            favorites_count = int(''.join(ch for ch in fav_span.get_text(strip=True) if ch.isdigit()))
+        except Exception:
+            favorites_count = None
+    return favorites_count
+
+
+def extract_logs_count(soup) -> int | None:
+    """Extrait le nombre total de logs affiché par le lien du logbook."""
+    # Logs count
+    logs_count: Optional[int] = None
+    link = soup.find('a', href=lambda x: x and 'geocache_logs.aspx' in x)
+    if link:
+        try:
+            text = link.get_text() or ''
+            digits = ''.join(ch for ch in text if ch.isdigit())
+            if digits:
+                logs_count = int(digits)
+        except Exception:
+            logs_count = None
+    return logs_count
+
+
+def extract_waypoints(soup) -> list[dict]:
+    """Extrait les waypoints additionnels visibles et leurs notes associées."""
+    # Waypoints additionnels
+    waypoints: list[dict] = []
+    wptable = soup.find('table', {'id': 'ctl00_ContentBody_Waypoints'})
+    if wptable:
+        rows = wptable.find_all('tr', {'class': 'BorderBottom', 'ishidden': 'false'})
+        for row in rows:
+            tds = row.find_all('td')
+            if len(tds) < 6:
+                continue
+            prefix = (tds[2].find('span').get_text(strip=True) if tds[2].find('span') else '').strip()
+            lookup = tds[3].get_text(strip=True)
+            name_cell = tds[4]
+            name_link = name_cell.find('a')
+            if name_link:
+                name_wp = name_link.get_text(strip=True)
+                type_text2 = name_cell.get_text().split('(')[-1].rstrip(')')
+            else:
+                name_wp = name_cell.get_text(strip=True)
+                type_text2 = ''
+            coords_text = tds[5].get_text(strip=True)
+            lat_wp, lon_wp = (None, None)
+            if coords_text:
+                lat_wp, lon_wp = parse_gc_coordinates(coords_text)
+            note = ''
+            note_row = row.find_next_sibling('tr', {'class': 'BorderBottom'})
+            if note_row:
+                td_note = note_row.find('td', colspan=True)
+                if td_note:
+                    note = td_note.get_text(strip=True)
+            waypoints.append({
+                'prefix': prefix,
+                'lookup': lookup,
+                'name': name_wp,
+                'type': type_text2,
+                'latitude': lat_wp,
+                'longitude': lon_wp,
+                'gc_coords': coords_text,
+                'note': note
+            })
+    return waypoints
+
+
+def extract_checkers(soup, page_url) -> list[dict]:
+    """Extrait les checkers externes et le checker interne Geocaching."""
+    # Checkers externes
+    checkers: list[dict] = []
+    for a in soup.find_all('a', href=True):
+        href = a['href']
+        low = href.lower()
+        if any(dom in low for dom in ['geocheck.org', 'geotjek.dk', 'geo_inputchkcoord.php']):
+            entry = {'name': 'GeoCheck', 'url': href}
+            if entry not in checkers:
+                checkers.append(entry)
+        elif 'certitudes.org' in low:
+            entry = {'name': 'Certitude', 'url': href}
+            if entry not in checkers:
+                checkers.append(entry)
+    if soup.find('div', {'class': 'CoordChecker'}):
+        checkers.append({'name': 'Geocaching', 'url': page_url})
+    return checkers
+
+
+def extract_found_status(soup, code) -> tuple[bool | None, str | None]:
+    """Extrait le statut trouvé et la date brute sans choisir son ordre jour/mois."""
+    # Statut trouvé.
+    #
+    # Le bandeau « FoundStatus » de la colonne de droite porte l'icône du
+    # type du dernier log personnel, dont l'URL encode l'identifiant
+    # numérique du type :
+    #     <div id="ctl00_ContentBody_GeoNav_foundStatus" class="FoundStatus">
+    #       <img src="/images/logtypes/48/2.png" id="..._logTypeImage" />
+    #       <p><strong id="..._logText">Found It!</strong>
+    #          <small id="..._logDate">Logged on: 08/24/2026</small></p>
+    #
+    # On lit cet identifiant plutôt que le libellé : « Found It! » devient
+    # « Trouvée ! », « Gefunden! »… selon la langue du compte, alors que le
+    # numéro du type de log, lui, ne bouge pas.
+    found = None
+    found_date = None
+    found_raw = None
+    found_div = soup.find('div', {'id': 'ctl00_ContentBody_GeoNav_foundStatus'})
+    if not found_div:
+        # Bloc absent aussi bien quand la cache n'est pas trouvée que
+        # lorsque la page a été servie sans session connectée : dans le
+        # doute on laisse found à None plutôt que de répondre False.
+        logger.debug("[%s] no foundStatus block on page", code)
+    else:
+        log_type_id = None
+        img = found_div.find('img', {'id': 'ctl00_ContentBody_GeoNav_logTypeImage'})
+        if img:
+            m = LOG_TYPE_ICON_RE.search(img.get('src') or '')
+            if m:
+                log_type_id = int(m.group(1))
+
+        if log_type_id is not None:
+            found = log_type_id in FIND_LOGTYPE_IDS
+            logger.debug(
+                "[%s] foundStatus: log type id=%s -> found=%s", code, log_type_id, found
+            )
+        else:
+            # Repli si la structure du bandeau change : le libellé anglais
+            # reste exploitable pour les comptes non traduits.
+            st = found_div.find('strong', {'id': 'ctl00_ContentBody_GeoNav_logText'})
+            label = st.get_text(strip=True) if st else ''
+            found = True if 'Found It' in label else None
+            logger.warning(
+                "[%s] foundStatus present but no usable log type icon "
+                "(logText=%r) -> found=%s", code, label, found
+            )
+
+        if found:
+            date_sm = found_div.find('small', {'id': 'ctl00_ContentBody_GeoNav_logDate'})
+            if date_sm:
+                txt = date_sm.get_text()
+                iso_match = GC_ISO_DATE_RE.search(txt)
+                slash_match = GC_SLASH_DATE_RE.search(txt) if not iso_match else None
+                if iso_match:
+                    found_raw = iso_match.group(0)
+                elif slash_match:
+                    found_raw = slash_match.group(0)
+    return found, found_raw
+
+
+
 class GeocachingScraper:
     BASE_URL = 'https://www.geocaching.com/geocache/'
 
@@ -660,376 +1244,26 @@ class GeocachingScraper:
         soup = BeautifulSoup(html, _BS4_PARSER)
         validate_listing_page(code, html, soup)
 
-        def text_or_none(el):
-            return el.get_text(strip=True) if el else None
-
-        # Nom (ancien format précis)
-        logger.debug(f"[{code}] Extracting name...")
-        name = None
-        name_elem = soup.find('span', {'id': 'ctl00_ContentBody_CacheName'})
-        if name_elem:
-            name = name_elem.get_text(strip=True)
-            logger.debug(f"[{code}] Name found via ctl00_ContentBody_CacheName: {name}")
-        if not name:
-            # Nouveau format
-            h1 = soup.find('h1')
-            if h1:
-                name = h1.get_text(strip=True)
-                logger.debug(f"[{code}] Name found via h1: {name}")
-        if not name:
-            title_tag = soup.find('title')
-            if title_tag:
-                name = title_tag.get_text(strip=True)
-                logger.debug(f"[{code}] Name found via title: {name}")
-        if not name:
-            name = code
-            logger.debug(f"[{code}] Name fallback to code: {name}")
-
-        # Propriétaire (ancien format précis)
-        logger.debug(f"[{code}] Extracting owner...")
-        owner_text = None
-        owner_div = soup.find('div', {'id': 'ctl00_ContentBody_mcd1'})
-        if owner_div:
-            owner_link = owner_div.find('a')
-            if owner_link:
-                owner_text = owner_link.get_text(strip=True)
-                logger.debug(f"[{code}] Owner found via ctl00_ContentBody_mcd1: {owner_text}")
-        if not owner_text:
-            # Nouveau format fallback
-            owner_el = soup.select_one('[data-testid="owner-name"], .owner-name a, .owner a')
-            owner_text = text_or_none(owner_el)
-            if owner_text:
-                logger.debug(f"[{code}] Owner found via data-testid: {owner_text}")
-        logger.debug(f"[{code}] Final owner: {owner_text}")
-
+        name = extract_name(soup, code)
+        owner_text = extract_owner_name(soup, code)
         owner_guid = extract_owner_guid(soup)
         logger.debug(f"[{code}] Owner guid: {owner_guid}")
+        type_text = extract_cache_type(soup, code)
+        size_text = extract_size(soup, code)
+        difficulty, terrain = extract_difficulty_terrain(soup, code)
 
-        # Type de cache (ancien format précis)
-        logger.debug(f"[{code}] Extracting cache type...")
-        type_text = None
-        type_link = soup.find('a', {'class': 'cacheImage'})
-        if type_link:
-            type_text = type_link.get('title', '').replace(' Cache', '').strip()
-            logger.debug(f"[{code}] Type found via cacheImage: {type_text}")
-        if not type_text:
-            # Nouveau format fallback
-            type_el = soup.select_one('[data-testid="cache-type"], .cache-type, .li__cache-type')
-            type_text = text_or_none(type_el)
-            if type_text:
-                logger.debug(f"[{code}] Type found via data-testid: {type_text}")
-        if not type_text:
-            type_icon = soup.select_one(
-                'svg.cache-icon use[href], svg.cache-icon use[xlink\\:href], '
-                'meta[property="og:image"][content*="/wpttypes/"], '
-                'meta[name="og:image"][content*="/wpttypes/"]'
-            )
-            icon_ref = ''
-            if type_icon:
-                icon_ref = (
-                    type_icon.get('href')
-                    or type_icon.get('xlink:href')
-                    or type_icon.get('content')
-                    or ''
-                )
-            icon_match = re.search(r'(?:#icon-|/wpttypes/)(\d+)(?:\.png)?', icon_ref)
-            if icon_match:
-                type_text = GEOCACHING_CACHE_TYPE_ID_MAP.get(icon_match.group(1))
-                if type_text:
-                    logger.debug(f"[{code}] Type found via cache type icon {icon_match.group(1)}: {type_text}")
-        logger.debug(f"[{code}] Final type: {type_text}")
+        coordinates = extract_coordinates(soup, html, code)
+        coordinates_raw = coordinates['coordinates_raw']
+        latitude = coordinates['latitude']
+        longitude = coordinates['longitude']
+        is_corrected = coordinates['is_corrected']
+        original_latitude = coordinates['original_latitude']
+        original_longitude = coordinates['original_longitude']
+        original_coordinates_raw = coordinates['original_coordinates_raw']
 
-        # Taille (ancien format précis)
-        logger.debug(f"[{code}] Extracting size...")
-        size_text = None
-        size_div = soup.find('div', {'class': 'CacheSize'})
-        if size_div:
-            size_img = size_div.find('img')
-            if size_img and size_img.get('alt'):
-                raw_size = size_img['alt'].split(':')[-1].strip().lower()
-                logger.debug(f"[{code}] Raw size from CacheSize: {raw_size}")
-                # Conversion standardisée
-                size_mapping = {
-                    'micro': 'micro',
-                    'small': 'small',
-                    'regular': 'regular',
-                    'large': 'large',
-                    'very large': 'very_large',
-                    'other': 'other',
-                    'not chosen': 'unknown',
-                    'virtual': 'virtual'
-                }
-                size_text = size_mapping.get(raw_size, raw_size)
-                logger.debug(f"[{code}] Size mapped to: {size_text}")
-        if not size_text:
-            # Nouveau format fallback
-            size_el = soup.select_one('[data-testid="container-size"], .cache-size')
-            size_text = text_or_none(size_el)
-            if size_text:
-                logger.debug(f"[{code}] Size found via data-testid: {size_text}")
-        logger.debug(f"[{code}] Final size: {size_text}")
-
-        # Difficulté/Terrain (format historique avec images)
-        logger.debug(f"[{code}] Extracting difficulty/terrain...")
-        difficulty = None
-        terrain = None
-        difficulty_img = None
-        terrain_img = None
-        
-        # Le conteneur ASP.NET diffTerr est la source la plus stable :
-        # deux <dl> dans l'ordre difficulté puis terrain.
-        container = soup.find('div', {'id': 'ctl00_ContentBody_diffTerr'})
-        logger.debug(f"[{code}] diffTerr container found: {container is not None}")
-        if container:
-            dls = container.find_all('dl')
-            logger.debug(f"[{code}] Found {len(dls)} dl elements in diffTerr")
-            if len(dls) >= 1:
-                difficulty_img = dls[0].find('img')
-            if len(dls) >= 2:
-                terrain_img = dls[1].find('img')
-        
-        # Compléter champ par champ depuis les labels (FR/EN), moins fiables.
-        difficulty_text_node = soup.find(string=lambda t: t and t.strip().lower() in ('difficulty:', 'difficulté:'))
-        terrain_text_node = soup.find(string=lambda t: t and t.strip().lower() == 'terrain:')
-        
-        if not difficulty_img and difficulty_text_node:
-            difficulty_img = difficulty_text_node.find_next('img')
-            logger.debug(f"[{code}] Difficulty img via label: {difficulty_img is not None}")
-        if not terrain_img and terrain_text_node:
-            terrain_img = terrain_text_node.find_next('img')
-            logger.debug(f"[{code}] Terrain img via label: {terrain_img is not None}")
-        
-        if difficulty_img and difficulty_img.get('alt'):
-            try:
-                difficulty = float(difficulty_img['alt'].split()[0])
-                logger.debug(f"[{code}] Difficulty extracted from img alt: {difficulty}")
-            except Exception as e:
-                logger.warning(f"[{code}] Failed to parse difficulty: {e}")
-        if terrain_img and terrain_img.get('alt'):
-            try:
-                terrain = float(terrain_img['alt'].split()[0])
-                logger.debug(f"[{code}] Terrain extracted from img alt: {terrain}")
-            except Exception as e:
-                logger.warning(f"[{code}] Failed to parse terrain: {e}")
-        
-        # Nouveau format fallback
-        if difficulty is None or terrain is None:
-            logger.debug(f"[{code}] Trying fallback for difficulty/terrain...")
-            def parse_rating(txt: Optional[str]) -> Optional[float]:
-                if not txt:
-                    return None
-                m = re.search(r'(\d+(?:[\.,]\d+)?)', txt)
-                if m:
-                    return float(m.group(1).replace(',', '.'))
-                return None
-            
-            if difficulty is None:
-                d_el = soup.select_one('[data-testid="difficulty"], .difficulty')
-                difficulty = parse_rating(text_or_none(d_el))
-                if difficulty:
-                    logger.debug(f"[{code}] Difficulty from fallback: {difficulty}")
-            if terrain is None:
-                t_el = soup.select_one('[data-testid="terrain"], .terrain')
-                terrain = parse_rating(text_or_none(t_el))
-                if terrain:
-                    logger.debug(f"[{code}] Terrain from fallback: {terrain}")
-        
-        logger.debug(f"[{code}] Final difficulty: {difficulty}, terrain: {terrain}")
-
-        # Coordonnées brutes affichées (format GC: N 48° 51.402 E 002° 21.048)
-        def parse_gc_coordinates(coords_text: str) -> tuple[Optional[float], Optional[float]]:
-            try:
-                parts = coords_text.split()
-                if len(parts) < 6:
-                    return None, None
-                lat_dir = parts[0].upper()
-                lat_deg = float(parts[1].replace('°', ''))
-                lat_min = float(parts[2])
-                lat = lat_deg + (lat_min / 60.0)
-                if lat_dir == 'S':
-                    lat = -lat
-                lon_dir = parts[3].upper()
-                lon_deg = float(parts[4].replace('°', ''))
-                lon_min = float(parts[5])
-                lon = lon_deg + (lon_min / 60.0)
-                if lon_dir == 'W':
-                    lon = -lon
-                return lat, lon
-            except Exception:
-                return None, None
-        
-        def decimal_to_gc_coordinates(lat: float, lon: float) -> str:
-            """
-            Convertit des coordonnées décimales en format Geocaching.
-            Exemple: (48.856667, 2.350833) -> "N 48° 51.400 E 002° 21.050"
-            """
-            try:
-                # Latitude
-                lat_dir = 'N' if lat >= 0 else 'S'
-                lat_abs = abs(lat)
-                lat_deg = int(lat_abs)
-                lat_min = (lat_abs - lat_deg) * 60.0
-                
-                # Longitude
-                lon_dir = 'E' if lon >= 0 else 'W'
-                lon_abs = abs(lon)
-                lon_deg = int(lon_abs)
-                lon_min = (lon_abs - lon_deg) * 60.0
-                
-                # Format: N 48° 51.400 E 002° 21.050
-                return f"{lat_dir} {lat_deg}° {lat_min:.3f} {lon_dir} {lon_deg:03d}° {lon_min:.3f}"
-            except Exception:
-                return None
-
-        # Extraction coordonnées (ancien format précis)
-        logger.debug(f"[{code}] Extracting coordinates...")
-        coordinates_raw = None
-        is_corrected: Optional[bool] = None
-        latitude = None
-        longitude = None
-        # Les coordonnées originales seront initialisées avec les coordonnées affichées
-        # puis remplacées si des coordonnées corrigées sont détectées
-        original_latitude: Optional[float] = None
-        original_longitude: Optional[float] = None
-        original_coordinates_raw: Optional[str] = None
-
-        coords_span = soup.find('span', {'id': 'uxLatLon'})
-        logger.debug(f"[{code}] uxLatLon span found: {coords_span is not None}")
-        
-        if coords_span:
-            coordinates_raw = coords_span.get_text(strip=True)
-            logger.debug(f"[{code}] coordinates_raw from uxLatLon: '{coordinates_raw}'")
-            
-            if not coordinates_raw or coordinates_raw == '???':
-                logger.warning(f"[{code}] Coordinates are hidden or require authentication!")
-            else:
-                lat2, lon2 = parse_gc_coordinates(coordinates_raw)
-                logger.debug(f"[{code}] Parsed coordinates: lat={lat2}, lon={lon2}")
-                if lat2 is not None and lon2 is not None:
-                    latitude = lat2
-                    longitude = lon2
-                    logger.debug(f"[{code}] Coordinates set successfully")
-            
-            # Détection coords corrigées par classe
-            classes = coords_span.get('class') or []
-            logger.debug(f"[{code}] uxLatLon classes: {classes}")
-            if any('myLatLon' in c for c in classes):
-                is_corrected = True
-                logger.debug(f"[{code}] Detected corrected coordinates via myLatLon class")
-        else:
-            logger.warning(f"[{code}] uxLatLon span NOT found - coordinates may require authentication!")
-
-        # Initialiser les coordonnées originales avec les coordonnées affichées
-        # Elles seront remplacées si des coordonnées corrigées sont détectées
-        original_coordinates_raw = coordinates_raw
-        if latitude is not None and longitude is not None:
-            original_latitude = latitude
-            original_longitude = longitude
-            logger.debug(f"[{code}] Initialized original coordinates with displayed coordinates")
-
-        # Détection via script userDefinedCoords (si présent)
-        try:
-            m = re.search(r'userDefinedCoords\s*=\s*\{[\s\S]*?\};', html)
-            if m:
-                block = m.group(0)
-                new_m = re.search(r'newLatLng\"?\s*:\s*\[\s*([-0-9\.]+)\s*,\s*([-0-9\.]+)\s*\]', block)
-                old_m = re.search(r'oldLatLng\"?\s*:\s*\[\s*([-0-9\.]+)\s*,\s*([-0-9\.]+)\s*\]', block)
-                is_def = re.search(r'isUserDefined\"?\s*:\s*(true|false)', block, re.I)
-                if is_def and is_def.group(1).lower() == 'true':
-                    is_corrected = True
-                if new_m:
-                    try:
-                        latitude = float(new_m.group(1))
-                        longitude = float(new_m.group(2))
-                    except Exception:
-                        pass
-                if old_m:
-                    try:
-                        original_latitude = float(old_m.group(1))
-                        original_longitude = float(old_m.group(2))
-                        # Convertir les coordonnées originales décimales en format Geocaching
-                        original_coordinates_raw = decimal_to_gc_coordinates(original_latitude, original_longitude)
-                        logger.debug(f"[{code}] Original coordinates in GC format: '{original_coordinates_raw}'")
-                    except Exception:
-                        pass
-        except Exception:
-            pass
-
-        # Fallback meta tags (nouveau format)
-        if latitude is None or longitude is None:
-            geo_meta = soup.select_one('meta[property="place:location:latitude"]')
-            if geo_meta and geo_meta.get('content'):
-                try:
-                    latitude = latitude or float(geo_meta['content'])
-                except Exception:
-                    pass
-            geo_meta = soup.select_one('meta[property="place:location:longitude"]')
-            if geo_meta and geo_meta.get('content'):
-                try:
-                    longitude = longitude or float(geo_meta['content'])
-                except Exception:
-                    pass
-
-        # Date de placement (si trouvée)
-        placed_at = None
-        placed_raw = None
-        date_el = soup.select_one('[data-testid="placed-on"], time[datetime]')
-        if date_el and date_el.get('datetime'):
-            try:
-                placed_at = datetime.fromisoformat(date_el['datetime'].replace('Z', '+00:00'))
-            except Exception:
-                placed_at = None
-        if not placed_at:
-            # Fallback ancienne page: ctl00_ContentBody_mcd2 -> "Hidden: dd/mm/yyyy" ou "Hidden: mm/dd/yyyy".
-            # On conserve ici la chaîne brute : l'ordre jour/mois ne pourra être inféré
-            # qu'une fois la date de trouvaille extraite, plus bas.
-            date_div = soup.find('div', {'id': 'ctl00_ContentBody_mcd2'})
-            if date_div:
-                txt = date_div.get_text(strip=True)
-                if ':' in txt:
-                    placed_raw = txt.split(':', 1)[1].strip()
-
-        # Compteurs par type de log : ils donnent à la fois le statut archivé et
-        # le nombre de trouvailles, sans avoir à parcourir le logbook.
-        # 1. Archived : présence du log "Archive" (logtype 5) dans le compteur de logs
-        status = 'active'
-        finds_count: Optional[int] = None
-        find_counts_span = soup.find('span', {'id': 'ctl00_ContentBody_lblFindCounts'})
-        if find_counts_span:
-            for logtype_id, alt, title, count in parse_log_type_counts(find_counts_span):
-                if logtype_id in FIND_LOGTYPE_IDS and count is not None:
-                    finds_count = (finds_count or 0) + count
-                if (logtype_id == ARCHIVE_LOGTYPE_ID
-                        or alt.lower() == 'archive' or title.lower() == 'archive'):
-                    status = 'archived'
-                    logger.debug(f"[{code}] Cache is archived (archive log found)")
-            logger.debug(f"[{code}] Finds count from log counters: {finds_count}")
-        # 2. Disabled : icône SVG avec "disabled" dans le href (seulement si pas archivée)
-        if status == 'active':
-            cache_image_div = soup.find('div', {'id': 'uxCacheImage'})
-            if cache_image_div:
-                for use_el in cache_image_div.find_all('use'):
-                    href = (use_el.get('href') or use_el.get('xlink:href') or '')
-                    if 'disabled' in href.lower():
-                        status = 'disabled'
-                        logger.debug(f"[{code}] Cache is disabled (disabled icon found)")
-                        break
-        logger.debug(f"[{code}] Final status: {status}")
-
-        # Description HTML
-        description_html = None
-        description_raw = None
-        desc_el = soup.find(id='ctl00_ContentBody_LongDescription')
-        extracted_description_html = extract_long_description_html(html, soup)
-        if extracted_description_html:
-            try:
-                description_html = extracted_description_html
-                # Extraire le texte brut avec préservation des sauts de ligne
-                description_raw = html_to_text_with_linebreaks(description_html)
-            except Exception:
-                desc_el = soup.find(id='ctl00_ContentBody_LongDescription')
-                description_html = desc_el.get_text(strip=True) if desc_el else None
-                description_raw = description_html
+        placed_at, placed_raw = extract_placed_at(soup)
+        status, finds_count = extract_status_and_counts(soup, code)
+        description_html, description_raw = extract_description(html, soup)
 
         # Hints
         hints = None
@@ -1039,159 +1273,14 @@ class GeocachingScraper:
             # séparateur et perd les sauts de ligne des indices multi-lignes.
             hints = html_to_text_with_linebreaks(hint_div.decode_contents())
 
-        # Attributs
         attributes: list[dict] = extract_attributes(soup)
-
-        # Favoris
-        favorites_count: Optional[int] = None
-        fav_span = soup.find('span', {'class': 'favorite-value'})
-        if not fav_span:
-            fav_container = soup.find('div', {'class': 'favorite-container'})
-            if fav_container:
-                fav_span = fav_container.find('span', {'class': 'favorite-value'})
-        if not fav_span:
-            right = soup.find('div', {'class': 'favorite right'})
-            if right:
-                fav_span = right.find('span', {'class': 'favorite-value'})
-        if not fav_span:
-            for span in soup.find_all('span'):
-                classes = span.get('class') or []
-                if 'favorite-value' in classes:
-                    fav_span = span
-                    break
-        if fav_span:
-            try:
-                favorites_count = int(''.join(ch for ch in fav_span.get_text(strip=True) if ch.isdigit()))
-            except Exception:
-                favorites_count = None
-
-        # Logs count
-        logs_count: Optional[int] = None
-        link = soup.find('a', href=lambda x: x and 'geocache_logs.aspx' in x)
-        if link:
-            try:
-                text = link.get_text() or ''
-                digits = ''.join(ch for ch in text if ch.isdigit())
-                if digits:
-                    logs_count = int(digits)
-            except Exception:
-                logs_count = None
-
-        # Waypoints additionnels
-        waypoints: list[dict] = []
-        wptable = soup.find('table', {'id': 'ctl00_ContentBody_Waypoints'})
-        if wptable:
-            rows = wptable.find_all('tr', {'class': 'BorderBottom', 'ishidden': 'false'})
-            for row in rows:
-                tds = row.find_all('td')
-                if len(tds) < 6:
-                    continue
-                prefix = (tds[2].find('span').get_text(strip=True) if tds[2].find('span') else '').strip()
-                lookup = tds[3].get_text(strip=True)
-                name_cell = tds[4]
-                name_link = name_cell.find('a')
-                if name_link:
-                    name_wp = name_link.get_text(strip=True)
-                    type_text2 = name_cell.get_text().split('(')[-1].rstrip(')')
-                else:
-                    name_wp = name_cell.get_text(strip=True)
-                    type_text2 = ''
-                coords_text = tds[5].get_text(strip=True)
-                lat_wp, lon_wp = (None, None)
-                if coords_text:
-                    lat_wp, lon_wp = parse_gc_coordinates(coords_text)
-                note = ''
-                note_row = row.find_next_sibling('tr', {'class': 'BorderBottom'})
-                if note_row:
-                    td_note = note_row.find('td', colspan=True)
-                    if td_note:
-                        note = td_note.get_text(strip=True)
-                waypoints.append({
-                    'prefix': prefix,
-                    'lookup': lookup,
-                    'name': name_wp,
-                    'type': type_text2,
-                    'latitude': lat_wp,
-                    'longitude': lon_wp,
-                    'gc_coords': coords_text,
-                    'note': note
-                })
-
-        # Checkers externes
-        checkers: list[dict] = []
-        for a in soup.find_all('a', href=True):
-            href = a['href']
-            low = href.lower()
-            if any(dom in low for dom in ['geocheck.org', 'geotjek.dk', 'geo_inputchkcoord.php']):
-                entry = {'name': 'GeoCheck', 'url': href}
-                if entry not in checkers:
-                    checkers.append(entry)
-            elif 'certitudes.org' in low:
-                entry = {'name': 'Certitude', 'url': href}
-                if entry not in checkers:
-                    checkers.append(entry)
-        if soup.find('div', {'class': 'CoordChecker'}):
-            checkers.append({'name': 'Geocaching', 'url': url})
-
-        # Images
+        favorites_count = extract_favorites_count(soup)
+        logs_count = extract_logs_count(soup)
+        waypoints = extract_waypoints(soup)
+        checkers = extract_checkers(soup, url)
         images: list[dict] = extract_listing_images(soup, description_html, url)
-
-        # Statut trouvé.
-        #
-        # Le bandeau « FoundStatus » de la colonne de droite porte l'icône du
-        # type du dernier log personnel, dont l'URL encode l'identifiant
-        # numérique du type :
-        #     <div id="ctl00_ContentBody_GeoNav_foundStatus" class="FoundStatus">
-        #       <img src="/images/logtypes/48/2.png" id="..._logTypeImage" />
-        #       <p><strong id="..._logText">Found It!</strong>
-        #          <small id="..._logDate">Logged on: 08/24/2026</small></p>
-        #
-        # On lit cet identifiant plutôt que le libellé : « Found It! » devient
-        # « Trouvée ! », « Gefunden! »… selon la langue du compte, alors que le
-        # numéro du type de log, lui, ne bouge pas.
-        found = None
+        found, found_raw = extract_found_status(soup, code)
         found_date = None
-        found_raw = None
-        found_div = soup.find('div', {'id': 'ctl00_ContentBody_GeoNav_foundStatus'})
-        if not found_div:
-            # Bloc absent aussi bien quand la cache n'est pas trouvée que
-            # lorsque la page a été servie sans session connectée : dans le
-            # doute on laisse found à None plutôt que de répondre False.
-            logger.debug("[%s] no foundStatus block on page", code)
-        else:
-            log_type_id = None
-            img = found_div.find('img', {'id': 'ctl00_ContentBody_GeoNav_logTypeImage'})
-            if img:
-                m = LOG_TYPE_ICON_RE.search(img.get('src') or '')
-                if m:
-                    log_type_id = int(m.group(1))
-
-            if log_type_id is not None:
-                found = log_type_id in FIND_LOGTYPE_IDS
-                logger.debug(
-                    "[%s] foundStatus: log type id=%s -> found=%s", code, log_type_id, found
-                )
-            else:
-                # Repli si la structure du bandeau change : le libellé anglais
-                # reste exploitable pour les comptes non traduits.
-                st = found_div.find('strong', {'id': 'ctl00_ContentBody_GeoNav_logText'})
-                label = st.get_text(strip=True) if st else ''
-                found = True if 'Found It' in label else None
-                logger.warning(
-                    "[%s] foundStatus present but no usable log type icon "
-                    "(logText=%r) -> found=%s", code, label, found
-                )
-
-            if found:
-                date_sm = found_div.find('small', {'id': 'ctl00_ContentBody_GeoNav_logDate'})
-                if date_sm:
-                    txt = date_sm.get_text()
-                    iso_match = GC_ISO_DATE_RE.search(txt)
-                    slash_match = GC_SLASH_DATE_RE.search(txt) if not iso_match else None
-                    if iso_match:
-                        found_raw = iso_match.group(0)
-                    elif slash_match:
-                        found_raw = slash_match.group(0)
 
         date_order = infer_gc_date_order(placed_raw, found_raw)
         if placed_at is None:
@@ -1200,34 +1289,17 @@ class GeocachingScraper:
             found_date = parse_gc_date(found_raw, date_order)
 
         scraped = ScrapedGeocache(
-            gc_code=code,
-            name=name,
-            url=url,
-            type=type_text,
-            size=size_text,
-            owner=owner_text,
-            owner_guid=owner_guid,
-            difficulty=difficulty,
-            terrain=terrain,
-            latitude=latitude,
-            longitude=longitude,
-            placed_at=placed_at,
-            status=status,
-            coordinates_raw=coordinates_raw,
-            is_corrected=is_corrected,
-            original_latitude=original_latitude,
-            original_longitude=original_longitude,
+            gc_code=code, name=name, url=url, type=type_text, size=size_text,
+            owner=owner_text, owner_guid=owner_guid,
+            difficulty=difficulty, terrain=terrain,
+            latitude=latitude, longitude=longitude, placed_at=placed_at,
+            status=status, coordinates_raw=coordinates_raw, is_corrected=is_corrected,
+            original_latitude=original_latitude, original_longitude=original_longitude,
             original_coordinates_raw=original_coordinates_raw,
-            description_html=description_html,
-            description_raw=description_raw,
-            hints=hints,
-            attributes=attributes or None,
-            favorites_count=favorites_count,
-            logs_count=logs_count,
-            finds_count=finds_count,
-            images=images or None,
-            waypoints=waypoints,
-            checkers=checkers,
+            description_html=description_html, description_raw=description_raw,
+            hints=hints, attributes=attributes or None,
+            favorites_count=favorites_count, logs_count=logs_count, finds_count=finds_count,
+            images=images or None, waypoints=waypoints, checkers=checkers,
             # Passer aussi le statut trouvé
             # types stables: Optional[bool]/Optional[datetime]
             **({'found': found} if found is not None else {}),
