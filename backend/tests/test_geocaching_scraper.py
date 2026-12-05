@@ -198,6 +198,100 @@ def test_scraper_extracts_cache_type_from_geocaching_type_icon_when_text_is_miss
     assert scraped.type == 'Mystery'
 
 
+# Difficulté / terrain
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_scraper_difficulty_terrain_container_wins_over_text_labels():
+    """L'id ASP.NET diffTerr est stable ; les labels peuvent accrocher une image piège."""
+    scraped = _scrape_html(
+        """
+        <html><body>
+            <h1>7-POLYGLOTTE</h1>
+            <div id="ctl00_ContentBody_diffTerr">
+                <dl><dd><img src="/images/difficulty.png" alt="3.5 out of 5" /></dd></dl>
+                <dl><dd><img src="/images/terrain.png" alt="2 out of 5" /></dd></dl>
+            </div>
+            <div>difficulty: <img src="/images/trap.png" alt="5 out of 5" /></div>
+        </body></html>
+        """
+    )
+
+    assert scraped.difficulty == 3.5
+    assert scraped.terrain == 2.0
+
+
+def test_scraper_extracts_difficulty_and_terrain_from_diffterr_alone():
+    scraped = _scrape_html(
+        """
+        <html><body>
+            <h1>7-POLYGLOTTE</h1>
+            <div id="ctl00_ContentBody_diffTerr">
+                <dl><dd><img src="/images/difficulty.png" alt="4 out of 5" /></dd></dl>
+                <dl><dd><img src="/images/terrain.png" alt="1.5 out of 5" /></dd></dl>
+            </div>
+        </body></html>
+        """
+    )
+
+    assert scraped.difficulty == 4.0
+    assert scraped.terrain == 1.5
+
+
+def test_scraper_extracts_difficulty_and_terrain_from_text_labels_without_diffterr():
+    scraped = _scrape_html(
+        """
+        <html><body>
+            <h1>7-POLYGLOTTE</h1>
+            <div>difficulty: <img src="/images/difficulty.png" alt="4.5 out of 5" /></div>
+            <div>terrain: <img src="/images/terrain.png" alt="2.5 out of 5" /></div>
+        </body></html>
+        """
+    )
+
+    assert scraped.difficulty == 4.5
+    assert scraped.terrain == 2.5
+
+
+def test_scraper_extracts_difficulty_and_terrain_from_new_format_fallback():
+    scraped = _scrape_html(
+        """
+        <html><body>
+            <h1>7-POLYGLOTTE</h1>
+            <span data-testid="difficulty">Difficulty 3.5 / 5</span>
+            <span data-testid="terrain">Terrain 2 / 5</span>
+        </body></html>
+        """
+    )
+
+    assert scraped.difficulty == 3.5
+    assert scraped.terrain == 2.0
+
+
+def test_scraper_completes_a_missing_diffterr_field_from_text_labels():
+    scraped = _scrape_html(
+        """
+        <html><body>
+            <h1>7-POLYGLOTTE</h1>
+            <div id="ctl00_ContentBody_diffTerr">
+                <dl><dd><img src="/images/difficulty.png" alt="3 out of 5" /></dd></dl>
+            </div>
+            <div>terrain: <img src="/images/terrain.png" alt="1.5 out of 5" /></div>
+        </body></html>
+        """
+    )
+
+    assert scraped.difficulty == 3.0
+    assert scraped.terrain == 1.5
+
+
+def test_scraper_leaves_difficulty_and_terrain_unknown_without_any_source():
+    scraped = _scrape_html('<html><body><h1>7-POLYGLOTTE</h1></body></html>')
+
+    assert scraped.difficulty is None
+    assert scraped.terrain is None
+
+
 def _found_status_html(img_src: str, log_text: str, log_date: str = '08/24/2026') -> str:
     """Bandeau « FoundStatus » tel que rendu dans la colonne de droite du listing."""
     return f"""

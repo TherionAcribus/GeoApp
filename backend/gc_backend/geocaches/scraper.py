@@ -774,37 +774,35 @@ class GeocachingScraper:
                 logger.debug(f"[{code}] Size found via data-testid: {size_text}")
         logger.debug(f"[{code}] Final size: {size_text}")
 
-        # Difficulté/Terrain (ancien format précis avec images)
+        # Difficulté/Terrain (format historique avec images)
         logger.debug(f"[{code}] Extracting difficulty/terrain...")
         difficulty = None
         terrain = None
-        
-        # Chercher les labels (FR/EN)
-        difficulty_text_node = soup.find(string=lambda t: t and t.strip().lower() in ('difficulty:', 'difficulté:'))
-        terrain_text_node = soup.find(string=lambda t: t and t.strip().lower() == 'terrain:')
-        
         difficulty_img = None
         terrain_img = None
         
-        if difficulty_text_node:
+        # Le conteneur ASP.NET diffTerr est la source la plus stable :
+        # deux <dl> dans l'ordre difficulté puis terrain.
+        container = soup.find('div', {'id': 'ctl00_ContentBody_diffTerr'})
+        logger.debug(f"[{code}] diffTerr container found: {container is not None}")
+        if container:
+            dls = container.find_all('dl')
+            logger.debug(f"[{code}] Found {len(dls)} dl elements in diffTerr")
+            if len(dls) >= 1:
+                difficulty_img = dls[0].find('img')
+            if len(dls) >= 2:
+                terrain_img = dls[1].find('img')
+        
+        # Compléter champ par champ depuis les labels (FR/EN), moins fiables.
+        difficulty_text_node = soup.find(string=lambda t: t and t.strip().lower() in ('difficulty:', 'difficulté:'))
+        terrain_text_node = soup.find(string=lambda t: t and t.strip().lower() == 'terrain:')
+        
+        if not difficulty_img and difficulty_text_node:
             difficulty_img = difficulty_text_node.find_next('img')
             logger.debug(f"[{code}] Difficulty img via label: {difficulty_img is not None}")
-        if terrain_text_node:
+        if not terrain_img and terrain_text_node:
             terrain_img = terrain_text_node.find_next('img')
             logger.debug(f"[{code}] Terrain img via label: {terrain_img is not None}")
-        
-        # Fallback: conteneur standard diffTerr
-        if not difficulty_img or not terrain_img:
-            container = soup.find('div', {'id': 'ctl00_ContentBody_diffTerr'})
-            logger.debug(f"[{code}] diffTerr container found: {container is not None}")
-            if container:
-                dls = container.find_all('dl')
-                logger.debug(f"[{code}] Found {len(dls)} dl elements in diffTerr")
-                if len(dls) >= 2:
-                    if not difficulty_img:
-                        difficulty_img = dls[0].find('img')
-                    if not terrain_img:
-                        terrain_img = dls[1].find('img')
         
         if difficulty_img and difficulty_img.get('alt'):
             try:
