@@ -44,6 +44,7 @@ Régénération de la fixture
 3. Écrire le résultat dans ``tests/fixtures/listing_GC40.html`` (utf-8) —
    jamais de HTML brut non assaini dans le repo.
 """
+import logging
 import re
 from pathlib import Path
 
@@ -151,6 +152,15 @@ def test_real_listing_scrapes_without_error_and_has_structural_shape():
     # l'assainissement), donc le scraper doit trancher — pas rester indéterminé.
     fixture_has_found_banner = 'foundStatus' in html
     assert isinstance(geocache.found, bool) or not fixture_has_found_banner
+
+
+def test_real_listing_emits_no_warning_during_scrape(caplog):
+    """La fixture authentifiée est complète : aucun signal de dérive ne doit apparaître."""
+    with caplog.at_level(logging.WARNING, logger='gc_backend.geocaches.scraper'):
+        _scrape_fixture()
+
+    warnings = [record for record in caplog.records if record.levelno >= logging.WARNING]
+    assert warnings == []
 
 
 def test_real_listing_fixture_identity_is_pinned():

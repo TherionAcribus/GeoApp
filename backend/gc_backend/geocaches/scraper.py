@@ -761,7 +761,9 @@ def extract_coordinates(soup, html, code) -> dict:
         logger.debug(f"[{code}] coordinates_raw from uxLatLon: '{coordinates_raw}'")
 
         if not coordinates_raw or coordinates_raw == '???':
-            logger.warning(f"[{code}] Coordinates are hidden or require authentication!")
+            # L'avertissement de production est consolidé dans la synthèse de
+            # fin de scrape() : doubler ce signal ici créerait du bruit.
+            logger.debug(f"[{code}] Coordinates are hidden or require authentication!")
         else:
             lat2, lon2 = parse_gc_coordinates(coordinates_raw)
             logger.debug(f"[{code}] Parsed coordinates: lat={lat2}, lon={lon2}")
@@ -777,7 +779,9 @@ def extract_coordinates(soup, html, code) -> dict:
             is_corrected = True
             logger.debug(f"[{code}] Detected corrected coordinates via myLatLon class")
     else:
-        logger.warning(f"[{code}] uxLatLon span NOT found - coordinates may require authentication!")
+        # L'avertissement de production est consolidé dans la synthèse de
+        # fin de scrape() : doubler ce signal ici créerait du bruit.
+        logger.debug(f"[{code}] uxLatLon span NOT found - coordinates may require authentication!")
 
     # Initialiser les coordonnées originales avec les coordonnées affichées
     # Elles seront remplacées si des coordonnées corrigées sont détectées
@@ -801,8 +805,29 @@ def extract_coordinates(soup, html, code) -> dict:
                 try:
                     latitude = float(new_m.group(1))
                     longitude = float(new_m.group(2))
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug(
+                        f"[{code}] Unable to parse userDefinedCoords newLatLng "
+                        f"({new_m.group(1)!r}, {new_m.group(2)!r}): {e}"
+                    )
+            else:
+                # Le motif d'extraction historique reste limité aux décimaux ;
+                # ce second passage ne sert qu'au diagnostic des valeurs malformées.
+                raw_new_m = re.search(r'newLatLng\"?\s*:\s*\[\s*([^,\]]+)\s*,\s*([^\]]+?)\s*\]', block)
+                if raw_new_m:
+                    try:
+                        float(raw_new_m.group(1))
+                        float(raw_new_m.group(2))
+                    except Exception as e:
+                        logger.debug(
+                            f"[{code}] Unable to parse userDefinedCoords newLatLng "
+                            f"({raw_new_m.group(1)!r}, {raw_new_m.group(2)!r}): {e}"
+                        )
+                    else:
+                        logger.debug(
+                            f"[{code}] Unable to parse userDefinedCoords newLatLng "
+                            f"({raw_new_m.group(1)!r}, {raw_new_m.group(2)!r}): unsupported coordinate format"
+                        )
             if old_m:
                 try:
                     original_latitude = float(old_m.group(1))
@@ -810,10 +835,29 @@ def extract_coordinates(soup, html, code) -> dict:
                     # Convertir les coordonnées originales décimales en format Geocaching
                     original_coordinates_raw = decimal_to_gc_coordinates(original_latitude, original_longitude)
                     logger.debug(f"[{code}] Original coordinates in GC format: '{original_coordinates_raw}'")
-                except Exception:
-                    pass
-    except Exception:
-        pass
+                except Exception as e:
+                    logger.debug(
+                        f"[{code}] Unable to parse userDefinedCoords oldLatLng "
+                        f"({old_m.group(1)!r}, {old_m.group(2)!r}): {e}"
+                    )
+            else:
+                raw_old_m = re.search(r'oldLatLng\"?\s*:\s*\[\s*([^,\]]+)\s*,\s*([^\]]+?)\s*\]', block)
+                if raw_old_m:
+                    try:
+                        float(raw_old_m.group(1))
+                        float(raw_old_m.group(2))
+                    except Exception as e:
+                        logger.debug(
+                            f"[{code}] Unable to parse userDefinedCoords oldLatLng "
+                            f"({raw_old_m.group(1)!r}, {raw_old_m.group(2)!r}): {e}"
+                        )
+                    else:
+                        logger.debug(
+                            f"[{code}] Unable to parse userDefinedCoords oldLatLng "
+                            f"({raw_old_m.group(1)!r}, {raw_old_m.group(2)!r}): unsupported coordinate format"
+                        )
+    except Exception as e:
+        logger.debug(f"[{code}] Unable to inspect userDefinedCoords block: {e}")
 
     # Fallback meta tags (nouveau format)
     if latitude is None or longitude is None:
@@ -821,14 +865,20 @@ def extract_coordinates(soup, html, code) -> dict:
         if geo_meta and geo_meta.get('content'):
             try:
                 latitude = latitude or float(geo_meta['content'])
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug(
+                    f"[{code}] Unable to parse place:location:latitude meta content "
+                    f"{geo_meta['content']!r}: {e}"
+                )
         geo_meta = soup.select_one('meta[property="place:location:longitude"]')
         if geo_meta and geo_meta.get('content'):
             try:
                 longitude = longitude or float(geo_meta['content'])
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug(
+                    f"[{code}] Unable to parse place:location:longitude meta content "
+                    f"{geo_meta['content']!r}: {e}"
+                )
     return {
         'coordinates_raw': coordinates_raw,
         'latitude': latitude,
@@ -1287,6 +1337,33 @@ class GeocachingScraper:
             placed_at = parse_gc_date(placed_raw, date_order)
         if found and found_date is None:
             found_date = parse_gc_date(found_raw, date_order)
+
+        # Les vraies pages listing comportent toujours ces champs pour un
+        # utilisateur connecté, et les pages invalides sont déjà rejetées par
+        # validate_listing_page : un champ manquant signale donc soit une
+        # dérive structurelle de Geocaching.com, soit une session expirée.
+        # C'est le signal à surveiller en production — en un seul warning.
+        missing = []
+        if latitude is None or longitude is None:
+            missing.append('coordonnées')
+        if difficulty is None:
+            missing.append('difficulté')
+        if terrain is None:
+            missing.append('terrain')
+        if not type_text:
+            missing.append('type')
+        if not owner_text:
+            missing.append('propriétaire')
+        if not description_html:
+            missing.append('description')
+        if name == code:
+            missing.append('nom')
+        if missing:
+            logger.warning(
+                f"[{code}] champs critiques non extraits : {', '.join(missing)} — "
+                "la structure de la page Geocaching.com a peut-être changé "
+                "(ou la session n'est plus connectée)"
+            )
 
         scraped = ScrapedGeocache(
             gc_code=code, name=name, url=url, type=type_text, size=size_text,

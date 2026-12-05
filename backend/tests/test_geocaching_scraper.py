@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 
 import pytest
@@ -714,6 +715,101 @@ def test_scraper_keeps_normal_long_description_without_hint_boundary():
     )
 
     assert 'Description complète et question finale ?' in scraped.description_raw
+
+
+# Diagnostic de complétude du scraping
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _complete_critical_listing_html(coordinates_html: str | None = None) -> str:
+    """Listing synthétique dont tous les champs critiques sont extractibles."""
+    if coordinates_html is None:
+        coordinates_html = '<span id="uxLatLon">N 48° 51.400 E 002° 21.050</span>'
+    return f"""
+    <html><body>
+        <span id="ctl00_ContentBody_CacheName">7-POLYGLOTTE</span>
+        {coordinates_html}
+        <ul class="ul__cache-details unstyled">
+            <li class="li__cache-type">Mystery</li>
+            <li class="li__gccode">GCB0ABT</li>
+        </ul>
+        <div id="ctl00_ContentBody_mcd1">
+            A cache by <a href="/p/?guid={OWNER_GUID}">reikja</a>
+        </div>
+        <div id="ctl00_ContentBody_diffTerr">
+            <dl><dd><img src="/images/difficulty.png" alt="3.5 out of 5" /></dd></dl>
+            <dl><dd><img src="/images/terrain.png" alt="2 out of 5" /></dd></dl>
+        </div>
+        <span id="ctl00_ContentBody_LongDescription">
+            <p>Description complète de la cache.</p>
+        </span>
+        <div id="div_hint">Sous un rocher</div>
+    </body></html>
+    """
+
+
+def _warning_records(caplog):
+    return [record for record in caplog.records if record.levelno >= logging.WARNING]
+
+
+def test_scraper_complete_listing_emits_no_warning(caplog):
+    with caplog.at_level(logging.WARNING, logger='gc_backend.geocaches.scraper'):
+        _scrape_raw_html(_complete_critical_listing_html())
+
+    assert _warning_records(caplog) == []
+
+
+def test_scraper_missing_coordinates_emit_exactly_one_summary_warning(caplog):
+    html = _complete_critical_listing_html(coordinates_html='')
+
+    with caplog.at_level(logging.WARNING, logger='gc_backend.geocaches.scraper'):
+        _scrape_raw_html(html)
+
+    warnings = _warning_records(caplog)
+    assert len(warnings) == 1
+    message = warnings[0].getMessage()
+    assert 'champs critiques non extraits' in message
+    assert 'coordonnées' in message
+    assert 'GCB0ABT' in message
+
+
+def test_scraper_skeletal_listing_lists_several_missing_fields_in_one_warning(caplog):
+    skeletal_html = """
+    <html><body>
+        <ul class="ul__cache-details unstyled"><li class="li__gccode">GCB0ABT</li></ul>
+    </body></html>
+    """
+
+    with caplog.at_level(logging.WARNING, logger='gc_backend.geocaches.scraper'):
+        _scrape_raw_html(skeletal_html)
+
+    warnings = _warning_records(caplog)
+    assert len(warnings) == 1
+    message = warnings[0].getMessage()
+    assert 'champs critiques non extraits' in message
+    assert 'coordonnées' in message
+    assert 'difficulté' in message
+
+
+def test_scraper_malformed_user_defined_coords_are_debug_logged_without_crashing(caplog):
+    html = _complete_critical_listing_html().replace(
+        '</body>',
+        '<script>userDefinedCoords = {"newLatLng":[abc,def],"oldLatLng":[48.8,2.3],"isUserDefined":true};</script></body>',
+        1,
+    )
+
+    with caplog.at_level(logging.DEBUG, logger='gc_backend.geocaches.scraper'):
+        scraped = _scrape_raw_html(html)
+
+    assert scraped.latitude is not None
+    assert scraped.longitude is not None
+    assert any(
+        record.levelno == logging.DEBUG
+        and 'GCB0ABT' in record.getMessage()
+        and 'userDefinedCoords' in record.getMessage()
+        and 'newLatLng' in record.getMessage()
+        for record in caplog.records
+    )
 
 
 class _ScriptedSession:
