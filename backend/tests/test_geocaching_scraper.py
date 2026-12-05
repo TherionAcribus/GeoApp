@@ -772,3 +772,136 @@ def test_fetch_raises_http_error_immediately_on_403():
         scraper.fetch_listing_html('GCB0ABT')
     assert session.calls == 1
     assert sleeps == []
+
+
+# Images du listing (description + galerie)
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _images_listing(description_inner: str = '', gallery_inner: str = '') -> str:
+    """Listing synthétique avec description et galerie ``CachePageImages``."""
+    gallery = f'<div class="CachePageImages">{gallery_inner}</div>' if gallery_inner else ''
+    return f"""
+    <html><body>
+        <h1>7-POLYGLOTTE</h1>
+        <span id="ctl00_ContentBody_LongDescription">
+            <p>Description de la cache.</p>
+            {description_inner}
+        </span>
+        <div id="div_hint">Aucun indice</div>
+        {gallery}
+    </body></html>
+    """
+
+
+def test_scraper_normalizes_root_relative_description_image_urls():
+    scraped = _scrape_html(_images_listing('<img src="/images/large/foo.jpg" />'))
+
+    assert [img['url'] for img in scraped.images] == [
+        'https://www.geocaching.com/images/large/foo.jpg'
+    ]
+
+
+def test_scraper_normalizes_protocol_relative_description_image_urls():
+    scraped = _scrape_html(_images_listing('<img src="//img.geocaching.com/cache/abc.jpg" />'))
+
+    assert [img['url'] for img in scraped.images] == [
+        'https://img.geocaching.com/cache/abc.jpg'
+    ]
+
+
+def test_scraper_keeps_absolute_external_image_urls_unchanged():
+    scraped = _scrape_html(_images_listing('<img src="https://cdn-example.com/pic.jpg" />'))
+
+    assert [img['url'] for img in scraped.images] == ['https://cdn-example.com/pic.jpg']
+
+
+def test_scraper_keeps_external_images_even_with_icons_in_their_path():
+    """Le filtre « icons » ne vise que l'habillage UI de geocaching.com."""
+    scraped = _scrape_html(_images_listing('<img src="https://cdn-example.com/icons/nature.png" />'))
+
+    assert [img['url'] for img in scraped.images] == ['https://cdn-example.com/icons/nature.png']
+
+
+def test_scraper_excludes_geocaching_ui_chrome_images_even_once_normalized():
+    scraped = _scrape_html(_images_listing(
+        '<img src="/images/wpttypes/8.png" />'
+        '<img src="/images/icons/smilies/smile.gif" />'
+        '<img src="/images/large/real.jpg" />'
+    ))
+
+    assert [img['url'] for img in scraped.images] == [
+        'https://www.geocaching.com/images/large/real.jpg'
+    ]
+
+
+def test_scraper_deduplicates_the_same_image_twice_in_the_description():
+    scraped = _scrape_html(_images_listing(
+        '<img src="/images/large/dup.jpg" />'
+        '<p>entre les deux</p>'
+        '<img src="/images/large/dup.jpg" />'
+    ))
+
+    assert [img['url'] for img in scraped.images] == [
+        'https://www.geocaching.com/images/large/dup.jpg'
+    ]
+
+
+def test_scraper_merges_a_description_image_also_present_in_the_gallery():
+    """Une seule entrée, enrichie du type et du titre de la galerie, à la position d'origine."""
+    scraped = _scrape_html(_images_listing(
+        '<img src="https://img.geocaching.com/cache/first.jpg" />'
+        '<img src="https://img.geocaching.com/cache/shared.jpg" />',
+        '<a href="https://img.geocaching.com/cache/shared.jpg" data-title="La cascade">photo</a>',
+    ))
+
+    assert [img['url'] for img in scraped.images] == [
+        'https://img.geocaching.com/cache/first.jpg',
+        'https://img.geocaching.com/cache/shared.jpg',
+    ]
+    merged = scraped.images[1]
+    assert merged['type'] == 'owner'
+    assert merged['title'] == 'La cascade'
+
+
+def test_scraper_a_poorer_later_occurrence_never_degrades_a_richer_entry():
+    """L'occurrence de la description (type listing, sans titre) ne doit pas
+    effacer la richesse de l'entrée de galerie, pas plus qu'une seconde
+    occurrence de galerie plus pauvre."""
+    scraped = _scrape_html(_images_listing(
+        '<img src="https://img.geocaching.com/cache/shared.jpg" />',
+        '<a href="https://img.geocaching.com/cache/shared.jpg" data-title="Spoiler: le coffre">photo</a>'
+        '<a href="https://img.geocaching.com/cache/shared.jpg">photo bis</a>',
+    ))
+
+    assert len(scraped.images) == 1
+    (entry,) = scraped.images
+    assert entry['type'] == 'spoiler'
+    assert entry['title'] == 'Spoiler: le coffre'
+
+
+def test_scraper_normalizes_relative_gallery_hrefs():
+    scraped = _scrape_html(_images_listing(
+        '',
+        '<a href="/cache/xyz.jpg" data-title="Vue">photo</a>',
+    ))
+
+    assert [img['url'] for img in scraped.images] == [
+        'https://www.geocaching.com/cache/xyz.jpg'
+    ]
+    assert scraped.images[0]['type'] == 'owner'
+    assert scraped.images[0]['title'] == 'Vue'
+
+
+def test_scraper_images_simple_case_regression():
+    """Comportement historique inchangé : image absolue de description en
+    ``listing`` sans titre, entrée de galerie « spoiler » détectée au titre."""
+    scraped = _scrape_html(_images_listing(
+        '<img src="https://img.geocaching.com/cache/desc.jpg" />',
+        '<a href="https://img.geocaching.com/cache/spoil.jpg" data-title="Spoiler: le trésor">photo</a>',
+    ))
+
+    assert scraped.images == [
+        {'url': 'https://img.geocaching.com/cache/desc.jpg', 'type': 'listing'},
+        {'url': 'https://img.geocaching.com/cache/spoil.jpg', 'title': 'Spoiler: le trésor', 'type': 'spoiler'},
+    ]

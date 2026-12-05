@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Callable, Optional
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
@@ -418,6 +418,89 @@ def validate_listing_page(code: str, html: str, soup: BeautifulSoup) -> None:
 
     if not has_cache_name and not soup.select_one('li.li__gccode'):
         raise LookupError('gc_not_a_listing')
+
+
+def _is_geocaching_ui_chrome(url: str) -> bool:
+    """Vrai si l'URL pointe vers l'habillage UI de geocaching.com.
+
+    Le filtre ne s'applique qu'aux images hébergées sur geocaching.com ou un
+    de ses sous-domaines (ou sans hôte, donc résolues contre la page du
+    listing) : une image externe n'est jamais exclue, même si son chemin
+    contient « icons ». Le test de sous-chaîne ne porte que sur le path —
+    pas la query — et est insensible à la casse.
+    """
+    try:
+        parsed = urlparse(url)
+    except Exception:  # pragma: no cover - URL exotique
+        return False
+    host = (parsed.hostname or '').lower()
+    if host and host != 'geocaching.com' and not host.endswith('.geocaching.com'):
+        return False
+    path = (parsed.path or '').lower()
+    return any(s in path for s in ('wpttypes', 'icons', 'smilies'))
+
+
+def extract_listing_images(soup, description_html: str | None, page_url: str) -> list[dict]:
+    """Extrait les images du listing, de la description puis de la galerie.
+
+    Chaque URL est normalisée par ``urljoin`` contre l'URL du listing avant
+    filtrage et stockage : les chemins relatifs, root-absolus et
+    protocol-relative deviennent des URL absolues directement
+    téléchargeables. L'habillage UI de geocaching.com (wpttypes, icônes,
+    smilies) est exclu après normalisation — jamais les images externes.
+
+    La déduplication se fait sur l'URL normalisée, à la position de la
+    première occurrence. Une occurrence de galerie (type ``owner`` ou
+    ``spoiler``, avec titre) enrichit une entrée ``listing`` sans titre
+    déjà connue ; l'inverse ne dégrade jamais une entrée existante.
+    """
+    images: list[dict] = []
+    by_url: dict[str, dict] = {}
+
+    def add_image(raw_url: str, image_type: str, title: str | None = None) -> None:
+        normalized = urljoin(page_url, raw_url)
+        if _is_geocaching_ui_chrome(normalized):
+            return
+        existing = by_url.get(normalized)
+        if existing is None:
+            entry: dict = {'url': normalized, 'type': image_type}
+            if title is not None:
+                entry['title'] = title
+            by_url[normalized] = entry
+            images.append(entry)
+            return
+        # Occurrence ultérieure : l'entrée de galerie, plus riche, prime sur
+        # un simple « listing » sans titre ; l'inverse ne dégrade rien.
+        if (existing.get('type') == 'listing' and not existing.get('title')
+                and image_type in ('owner', 'spoiler')):
+            existing['type'] = image_type
+            if title:
+                existing['title'] = title
+
+    description_image_root = BeautifulSoup(description_html, _BS4_PARSER) if description_html else soup.find(id='ctl00_ContentBody_LongDescription')
+    if description_image_root:
+        for img in description_image_root.find_all('img'):
+            src = img.get('src')
+            if not src:
+                continue
+            add_image(src, 'listing')
+
+    gallery = soup.find(class_='CachePageImages')
+    if gallery:
+        gallery_links = gallery.find_all('a', href=True)
+        logger.debug('[scraper] CachePageImages: found gallery element (%s), %d <a href> found', gallery.name, len(gallery_links))
+        for a in gallery_links:
+            href = (a.get('href') or '').strip()
+            if not href:
+                continue
+            title = (a.get('data-title') or a.get_text(strip=True) or '').strip()
+            img_type = 'spoiler' if 'spoiler' in title.lower() else 'owner'
+            logger.debug('[scraper] CachePageImages image: type=%s title=%r url=%s', img_type, title, href)
+            add_image(href, img_type, title)
+    else:
+        logger.debug('[scraper] CachePageImages: no gallery element found in page')
+
+    return images
 
 
 class GeocachingScraper:
@@ -1056,31 +1139,7 @@ class GeocachingScraper:
             checkers.append({'name': 'Geocaching', 'url': url})
 
         # Images
-        images: list[dict] = []
-        description_image_root = BeautifulSoup(description_html, _BS4_PARSER) if description_html else desc_el
-        if description_image_root:
-            for img in description_image_root.find_all('img'):
-                src = img.get('src')
-                if not src:
-                    continue
-                low = src.lower()
-                if any(s in low for s in ['wpttypes', 'icons', 'smilies']):
-                    continue
-                images.append({'url': src, 'type': 'listing'})
-        gallery = soup.find(class_='CachePageImages')
-        if gallery:
-            gallery_links = gallery.find_all('a', href=True)
-            logger.debug('[scraper] CachePageImages: found gallery element (%s), %d <a href> found', gallery.name, len(gallery_links))
-            for a in gallery_links:
-                href = (a.get('href') or '').strip()
-                if not href:
-                    continue
-                title = (a.get('data-title') or a.get_text(strip=True) or '').strip()
-                img_type = 'spoiler' if 'spoiler' in title.lower() else 'owner'
-                logger.debug('[scraper] CachePageImages image: type=%s title=%r url=%s', img_type, title, href)
-                images.append({'url': href, 'title': title, 'type': img_type})
-        else:
-            logger.debug('[scraper] CachePageImages: no gallery element found in page')
+        images: list[dict] = extract_listing_images(soup, description_html, url)
 
         # Statut trouvé.
         #
