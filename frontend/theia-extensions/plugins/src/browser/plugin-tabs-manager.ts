@@ -2,7 +2,7 @@ import { injectable, inject } from '@theia/core/shared/inversify';
 import { ApplicationShell, Widget } from '@theia/core/lib/browser';
 import { WidgetManager } from '@theia/core/lib/browser/widget-manager';
 import { PreferenceService } from '@theia/core/lib/common/preferences/preference-service';
-import { MessageService } from '@theia/core';
+import { Disposable, MessageService } from '@theia/core';
 import { PluginExecutorWidget, GeocacheContext } from './plugin-executor-widget';
 
 export type PluginTabMode = 'smart-replace' | 'always-new-tab' | 'always-replace';
@@ -11,6 +11,11 @@ interface PluginTabEntry {
     widget: PluginExecutorWidget;
     contextKey?: string;
     isPinned: boolean;
+}
+
+interface PluginTabResolution {
+    entry: PluginTabEntry;
+    reusedExisting: boolean;
 }
 
 export interface OpenPluginOptions {
@@ -26,7 +31,7 @@ export interface OpenPluginForGeocacheOptions {
 }
 
 @injectable()
-export class PluginTabsManager {
+export class PluginTabsManager implements Disposable {
 
     protected readonly tabs: PluginTabEntry[] = [];
     protected nextId = 1;
@@ -45,68 +50,66 @@ export class PluginTabsManager {
         }
     }
 
+    /**
+     * Retire le listener global si le singleton est un jour libéré.
+     */
+    dispose(): void {
+        if (typeof window !== 'undefined') {
+            window.removeEventListener('geoapp-plugin-tab-interaction', this.handleInteractionEvent as EventListener);
+        }
+    }
+
     setWidgetCreator(creator: () => PluginExecutorWidget): void {
         this.widgetCreator = creator;
     }
 
     async openPlugin(options: OpenPluginOptions): Promise<PluginExecutorWidget> {
         const { pluginName, forceDuplicate } = options;
-
-        this.cleanupDisposed();
-
         const contextKey = `plugin:${pluginName}`;
+        const resolution = await this.resolveTargetEntry(contextKey, forceDuplicate);
+        const widget = resolution.entry.widget;
 
-        if (!forceDuplicate) {
-            const existing = this.tabs.find(entry => entry.contextKey === contextKey && !entry.widget.isDisposed);
-            if (existing) {
-                this.attachAndActivate(existing.widget);
-                existing.widget.initializePluginMode(pluginName);
-                return existing.widget;
-            }
+        if (resolution.reusedExisting) {
+            this.attachAndActivate(widget);
+            widget.initializePluginMode(pluginName);
+            return widget;
         }
 
-        const mode = this.getMode();
-        const aliveTabs = this.tabs.filter(entry => !entry.widget.isDisposed);
+        widget.initializePluginMode(pluginName);
+        this.attachAndActivate(widget);
 
-        let targetEntry: PluginTabEntry | undefined;
-
-        if (mode === 'always-replace') {
-            targetEntry = aliveTabs[aliveTabs.length - 1];
-        } else if (mode === 'smart-replace') {
-            const previewTabs = aliveTabs.filter(entry => !entry.isPinned);
-            targetEntry = previewTabs[previewTabs.length - 1];
-        } else {
-            targetEntry = undefined;
-        }
-
-        if (!targetEntry) {
-            const widget = await this.createWidget();
-            targetEntry = { widget, contextKey: undefined, isPinned: false };
-            this.tabs.push(targetEntry);
-        }
-
-        targetEntry.contextKey = contextKey;
-        targetEntry.isPinned = false;
-        targetEntry.widget.initializePluginMode(pluginName);
-
-        this.attachAndActivate(targetEntry.widget);
-
-        return targetEntry.widget;
+        return widget;
     }
 
     async openForGeocache(options: OpenPluginForGeocacheOptions): Promise<PluginExecutorWidget> {
         const { context, pluginName, autoExecute, forceDuplicate } = options;
-
-        this.cleanupDisposed();
-
         const contextKey = `geocache:${context.gcCode}`;
+        const resolution = await this.resolveTargetEntry(contextKey, forceDuplicate);
+        const widget = resolution.entry.widget;
+
+        if (resolution.reusedExisting) {
+            this.attachAndActivate(widget);
+            widget.initializeGeocacheMode(context, pluginName, autoExecute);
+            return widget;
+        }
+
+        widget.initializeGeocacheMode(context, pluginName, autoExecute);
+        this.attachAndActivate(widget);
+
+        return widget;
+    }
+
+    /**
+     * Résout l'onglet cible pour un contexte donné : réutilisation d'un onglet
+     * existant, remplacement selon le mode configuré ou création d'un onglet.
+     */
+    protected async resolveTargetEntry(contextKey: string, forceDuplicate?: boolean): Promise<PluginTabResolution> {
+        this.cleanupDisposed();
 
         if (!forceDuplicate) {
             const existing = this.tabs.find(entry => entry.contextKey === contextKey && !entry.widget.isDisposed);
             if (existing) {
-                this.attachAndActivate(existing.widget);
-                existing.widget.initializeGeocacheMode(context, pluginName, autoExecute);
-                return existing.widget;
+                return { entry: existing, reusedExisting: true };
             }
         }
 
@@ -132,11 +135,8 @@ export class PluginTabsManager {
 
         targetEntry.contextKey = contextKey;
         targetEntry.isPinned = false;
-        targetEntry.widget.initializeGeocacheMode(context, pluginName, autoExecute);
 
-        this.attachAndActivate(targetEntry.widget);
-
-        return targetEntry.widget;
+        return { entry: targetEntry, reusedExisting: false };
     }
 
     protected getMode(): PluginTabMode {

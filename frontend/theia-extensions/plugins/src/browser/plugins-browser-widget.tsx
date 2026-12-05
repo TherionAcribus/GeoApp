@@ -14,6 +14,9 @@ import { PluginsService } from '../common/plugin-protocol';
 import { Plugin, PluginFilters, PluginsStatus } from '../common/plugin-protocol';
 import { PluginExecutorContribution } from './plugins-contribution';
 
+type PluginSourceFilter = 'all' | 'official' | 'custom';
+type PluginEnabledFilter = 'all' | 'enabled' | 'disabled';
+
 /**
  * Widget pour naviguer dans les plugins disponibles.
  */
@@ -49,9 +52,9 @@ export class PluginsBrowserWidget extends ReactWidget {
     protected fileInputRef = React.createRef<HTMLInputElement>();
     
     // Filtres
-    protected sourceFilter: 'all' | 'official' | 'custom' = 'all';
+    protected sourceFilter: PluginSourceFilter = 'all';
     protected categoryFilter = 'all';
-    protected enabledFilter: 'all' | 'enabled' | 'disabled' = 'all';
+    protected enabledFilter: PluginEnabledFilter = 'all';
     protected searchQuery = '';
 
     // Panneau des filtres avancés (source / catégorie / statut) replié par défaut
@@ -258,7 +261,7 @@ export class PluginsBrowserWidget extends ReactWidget {
      * Gère le changement de filtre de source.
      */
     protected handleSourceFilterChange = (event: React.ChangeEvent<HTMLSelectElement>): void => {
-        this.sourceFilter = event.target.value as any;
+        this.sourceFilter = event.target.value as PluginSourceFilter;
         this.applyFilters();
         this.update();
     };
@@ -276,7 +279,7 @@ export class PluginsBrowserWidget extends ReactWidget {
      * Gère le changement de filtre enabled.
      */
     protected handleEnabledFilterChange = (event: React.ChangeEvent<HTMLSelectElement>): void => {
-        this.enabledFilter = event.target.value as any;
+        this.enabledFilter = event.target.value as PluginEnabledFilter;
         this.applyFilters();
         this.update();
     };

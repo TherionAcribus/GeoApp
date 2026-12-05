@@ -8,7 +8,7 @@
 import { injectable, inject } from '@theia/core/shared/inversify';
 import { CommandContribution, CommandRegistry, MenuContribution, MenuModelRegistry } from '@theia/core/lib/common';
 import { AbstractViewContribution, FrontendApplicationContribution } from '@theia/core/lib/browser';
-import { MessageService } from '@theia/core';
+import { Disposable, MessageService } from '@theia/core';
 import { PluginsBrowserWidget } from './plugins-browser-widget';
 import { PluginExecutorWidget, GeocacheContext } from './plugin-executor-widget';
 import { CommonMenus } from '@theia/core/lib/browser';
@@ -134,8 +134,15 @@ export class PluginsBrowserContribution extends AbstractViewContribution<Plugins
  * Contribution pour le widget Plugin Executor.
  */
 @injectable()
-export class PluginExecutorContribution extends AbstractViewContribution<PluginExecutorWidget> {
-    
+export class PluginExecutorContribution extends AbstractViewContribution<PluginExecutorWidget> implements Disposable {
+
+    private readonly openPluginEventListener: EventListener = event => {
+        const { pluginName } = (event as CustomEvent).detail;
+        if (pluginName) {
+            this.openWithPlugin(pluginName);
+        }
+    };
+
     constructor(
         @inject(PluginTabsManager) protected readonly pluginTabsManager: PluginTabsManager,
         @inject(GridPuzzleWorkbenchContribution) protected readonly gridPuzzleWorkbenchContribution: GridPuzzleWorkbenchContribution
@@ -151,15 +158,19 @@ export class PluginExecutorContribution extends AbstractViewContribution<PluginE
 
         // Écouter l'événement d'ouverture de plugin depuis la recherche globale
         if (typeof window !== 'undefined') {
-            window.addEventListener('geoapp-open-plugin', ((event: CustomEvent) => {
-                const { pluginName } = event.detail;
-                if (pluginName) {
-                    this.openWithPlugin(pluginName);
-                }
-            }) as EventListener);
+            window.addEventListener('geoapp-open-plugin', this.openPluginEventListener);
         }
     }
-    
+
+    /**
+     * Retire le listener global si la contribution est un jour libérée.
+     */
+    dispose(): void {
+        if (typeof window !== 'undefined') {
+            window.removeEventListener('geoapp-open-plugin', this.openPluginEventListener);
+        }
+    }
+
     /**
      * Ouvre l'executor en MODE GEOCACHE avec un contexte de géocache.
      * Utilisé quand l'utilisateur clique "Analyser" depuis GeocacheDetailsWidget.
