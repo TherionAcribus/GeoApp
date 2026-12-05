@@ -905,3 +905,46 @@ def test_scraper_images_simple_case_regression():
         {'url': 'https://img.geocaching.com/cache/desc.jpg', 'type': 'listing'},
         {'url': 'https://img.geocaching.com/cache/spoil.jpg', 'title': 'Spoiler: le trésor', 'type': 'spoiler'},
     ]
+
+
+def _hint_html(inner_html: str) -> str:
+    """Listing minimal avec un ``div_hint`` au contenu fourni."""
+    return f"""
+    <html>
+        <body>
+            <h1>7-POLYGLOTTE</h1>
+            <div id="div_hint">{inner_html}</div>
+        </body>
+    </html>
+    """
+
+
+def test_scraper_preserves_line_breaks_in_multiline_hints_with_br():
+    scraped = _scrape_html(_hint_html('première ligne<br>deuxième ligne'))
+
+    assert scraped.hints is not None
+    first, rest = scraped.hints.split('\n', 1)
+    assert first == 'première ligne'
+    assert rest.lstrip('\n').startswith('deuxième ligne')
+
+
+def test_scraper_preserves_line_breaks_in_multiline_hints_with_block_tags():
+    scraped = _scrape_html(_hint_html('<p>première ligne</p><p>deuxième ligne</p>'))
+
+    assert scraped.hints is not None
+    assert '\n' in scraped.hints
+    first, rest = scraped.hints.split('\n', 1)
+    assert first == 'première ligne'
+    assert rest.lstrip('\n').startswith('deuxième ligne')
+
+
+def test_scraper_simple_hint_without_markup_stays_unchanged():
+    scraped = _scrape_html(_hint_html('Sous un rocher'))
+
+    assert scraped.hints == 'Sous un rocher'
+
+
+def test_scraper_hints_none_when_div_hint_absent():
+    scraped = _scrape_html('<html><body><h1>7-POLYGLOTTE</h1></body></html>')
+
+    assert scraped.hints is None

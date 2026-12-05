@@ -1042,7 +1042,9 @@ class GeocachingScraper:
         hints = None
         hint_div = soup.find('div', {'id': 'div_hint'})
         if hint_div:
-            hints = hint_div.get_text(strip=True)
+            # Pas get_text(strip=True) : il concatène les nœuds texte sans
+            # séparateur et perd les sauts de ligne des indices multi-lignes.
+            hints = html_to_text_with_linebreaks(hint_div.decode_contents())
 
         # Attributs
         attributes: list[dict] = extract_attributes(soup)
