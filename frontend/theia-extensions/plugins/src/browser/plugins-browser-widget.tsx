@@ -186,6 +186,7 @@ export class PluginsBrowserWidget extends ReactWidget {
             // rechargée immédiatement.
             const result = await this.pluginsService.discoverPlugins();
             await this.loadPlugins();
+            void this.pluginToolsManager.refreshTools({ silent: true });
 
             const errorCount = Object.keys(result.errors).length;
             if (errorCount > 0) {
@@ -294,6 +295,9 @@ export class PluginsBrowserWidget extends ReactWidget {
         } finally {
             // Rafraîchir le statut pour afficher une éventuelle erreur de chargement
             await this.fetchPlugins().catch(err => console.warn('Rafraîchissement des plugins impossible:', err));
+            // Le rechargement peut modifier les métadonnées du plugin (et donc
+            // ses tools IA), y compris lorsqu'il échoue partiellement.
+            void this.pluginToolsManager.refreshTools({ silent: true });
             this.busyPlugins.delete(plugin.name);
             this.update();
         }
@@ -324,6 +328,7 @@ export class PluginsBrowserWidget extends ReactWidget {
         } finally {
             this.loading = false;
             await this.loadPlugins().catch(err => console.warn('Rechargement des plugins impossible:', err));
+            void this.pluginToolsManager.refreshTools({ silent: true });
             this.update();
         }
     }
@@ -352,6 +357,7 @@ export class PluginsBrowserWidget extends ReactWidget {
             this.messageService.error(err instanceof Error ? err.message : String(err));
         }
         await this.loadPlugins().catch(err => console.warn('Rechargement des plugins impossible:', err));
+        void this.pluginToolsManager.refreshTools({ silent: true });
         this.update();
     }
 
@@ -379,6 +385,7 @@ export class PluginsBrowserWidget extends ReactWidget {
         } finally {
             this.busyPlugins.delete(plugin.name);
             await this.loadPlugins().catch(err => console.warn('Rechargement des plugins impossible:', err));
+            void this.pluginToolsManager.refreshTools({ silent: true });
             this.update();
         }
     }
