@@ -53,9 +53,13 @@ export class PluginsBrowserWidget extends ReactWidget {
     protected categoryFilter = 'all';
     protected enabledFilter: 'all' | 'enabled' | 'disabled' = 'all';
     protected searchQuery = '';
-    
-    // Catégories disponibles
+
+    // Panneau des filtres avancés (source / catégorie / statut) replié par défaut
+    protected filtersExpanded = false;
+
+    // Catégories disponibles, avec le nombre de plugins par catégorie
     protected availableCategories: string[] = [];
+    protected categoryCounts = new Map<string, number>();
     
     constructor() {
         super();
@@ -120,13 +124,20 @@ export class PluginsBrowserWidget extends ReactWidget {
      */
     protected extractCategories(): void {
         const categoriesSet = new Set<string>();
-        
+        this.categoryCounts.clear();
+
         this.plugins.forEach(plugin => {
             if (plugin.categories) {
-                plugin.categories.forEach(cat => categoriesSet.add(cat));
+                // Set par plugin : une catégorie dupliquée dans le manifeste
+                // ne doit compter qu'une fois (sémantique du filtre : le
+                // plugin matche si l'une de ses catégories matche).
+                new Set(plugin.categories).forEach(cat => {
+                    categoriesSet.add(cat);
+                    this.categoryCounts.set(cat, (this.categoryCounts.get(cat) ?? 0) + 1);
+                });
             }
         });
-        
+
         this.availableCategories = Array.from(categoriesSet).sort();
 
         // La catégorie sélectionnée peut avoir disparu (suppression ou
@@ -162,23 +173,54 @@ export class PluginsBrowserWidget extends ReactWidget {
             filtered = filtered.filter(p => p.enabled === false);
         }
         
-        // Filtre par recherche textuelle
+        // Filtre par recherche textuelle (insensible aux accents, étendu
+        // aux catégories du plugin)
         if (this.searchQuery.trim()) {
-            const query = this.searchQuery.toLowerCase();
+            const query = this.normalizeSearchText(this.searchQuery);
             filtered = filtered.filter(p =>
-                p.name.toLowerCase().includes(query) ||
-                p.description?.toLowerCase().includes(query) ||
-                p.author?.toLowerCase().includes(query)
+                this.normalizeSearchText(p.name).includes(query) ||
+                (p.description !== undefined && this.normalizeSearchText(p.description).includes(query)) ||
+                (p.author !== undefined && this.normalizeSearchText(p.author).includes(query)) ||
+                (p.categories !== undefined && p.categories.some(cat => this.normalizeSearchText(cat).includes(query)))
             );
         }
-        
+
         this.filteredPlugins = filtered;
+    }
+
+    /**
+     * Normalise un texte pour la recherche : minuscules sans accents,
+     * pour que « decodage » trouve « décodage ».
+     */
+    protected normalizeSearchText(text: string): string {
+        return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     }
     
     /**
      * Rafraîchit la liste des plugins.
+     *
+     * Si la liste est déjà chargée, le rafraîchissement est silencieux :
+     * pas de spinner, la liste reste affichée pendant le rechargement et
+     * la position de défilement est préservée. En cas d'erreur, la liste
+     * existante reste affichée et l'échec est signalé par un toast.
      */
     async refresh(): Promise<void> {
+        if (this.plugins.length > 0) {
+            try {
+                await this.fetchPlugins();
+                // Les données sont fraîches : une erreur d'un chargement
+                // précédent ne doit plus masquer la liste.
+                this.error = undefined;
+                this.update();
+                this.messageService.info('Liste des plugins rafraîchie');
+            } catch (err) {
+                const message = err instanceof Error ? err.message : 'Erreur inconnue';
+                this.messageService.error(`Erreur lors du rafraîchissement des plugins: ${message}`);
+            }
+            return;
+        }
+
+        // Premier chargement (ou liste vide) : comportement avec spinner.
         await this.loadPlugins();
         // loadPlugins absorbe les erreurs (elles sont affichées dans le widget
         // et notifiées) : le message de succès ne doit pas masquer un échec.
@@ -247,7 +289,47 @@ export class PluginsBrowserWidget extends ReactWidget {
         this.applyFilters();
         this.update();
     };
-    
+
+    /**
+     * Replie ou déplie le panneau des filtres avancés.
+     */
+    protected handleToggleFilters = (): void => {
+        this.filtersExpanded = !this.filtersExpanded;
+        this.update();
+    };
+
+    /**
+     * Indique si la recherche ou l'un des filtres est actif (non défaut).
+     */
+    protected hasActiveFilters(): boolean {
+        return this.searchQuery.trim() !== ''
+            || this.sourceFilter !== 'all'
+            || this.categoryFilter !== 'all'
+            || this.enabledFilter !== 'all';
+    }
+
+    /**
+     * Indique si l'un des filtres avancés (selects) est actif : le bouton
+     * de bascule est alors mis en évidence même quand le panneau est replié.
+     */
+    protected hasActiveSelectFilter(): boolean {
+        return this.sourceFilter !== 'all'
+            || this.categoryFilter !== 'all'
+            || this.enabledFilter !== 'all';
+    }
+
+    /**
+     * Remet la recherche et tous les filtres à leurs valeurs par défaut.
+     */
+    protected handleResetFilters = (): void => {
+        this.searchQuery = '';
+        this.sourceFilter = 'all';
+        this.categoryFilter = 'all';
+        this.enabledFilter = 'all';
+        this.applyFilters();
+        this.update();
+    };
+
     /**
      * Gère le clic sur un plugin - Ouvre le Plugin Executor avec le plugin pré-sélectionné.
      */
@@ -473,60 +555,90 @@ export class PluginsBrowserWidget extends ReactWidget {
     protected renderFilters(): React.ReactNode {
         return (
             <div className="plugins-filters">
-                <div className="filter-group">
-                    <label>Recherche:</label>
+                {/* La recherche reste toujours visible ; les selects de filtre
+                    sont repliables pour économiser l'espace vertical. */}
+                <div className="filter-search-row">
                     <input
                         type="text"
                         className="theia-input"
-                        placeholder="Nom, description..."
+                        aria-label="Rechercher un plugin"
+                        placeholder="Nom, description, catégorie..."
                         value={this.searchQuery}
                         onChange={this.handleSearchChange}
                         disabled={this.loading}
                     />
-                </div>
-                
-                <div className="filter-group">
-                    <label>Source:</label>
-                    <select
-                        className="theia-select"
-                        value={this.sourceFilter}
-                        onChange={this.handleSourceFilterChange}
-                        disabled={this.loading}
+                    <button
+                        type="button"
+                        className={`theia-button secondary filter-toggle-button${this.hasActiveSelectFilter() ? ' active' : ''}`}
+                        aria-expanded={this.filtersExpanded}
+                        title={this.filtersExpanded ? 'Masquer les filtres' : 'Afficher les filtres'}
+                        aria-label="Afficher ou masquer les filtres"
+                        onClick={this.handleToggleFilters}
                     >
-                        <option value="all">Tous</option>
-                        <option value="official">Official</option>
-                        <option value="custom">Custom</option>
-                    </select>
+                        <i className="fa fa-filter" aria-hidden="true" />
+                    </button>
+                    {this.hasActiveFilters() && (
+                        <button
+                            type="button"
+                            className="theia-button secondary filter-reset-button"
+                            title="Réinitialiser la recherche et les filtres"
+                            aria-label="Réinitialiser la recherche et les filtres"
+                            onClick={this.handleResetFilters}
+                        >
+                            <i className="fa fa-times" aria-hidden="true" />
+                        </button>
+                    )}
                 </div>
-                
-                <div className="filter-group">
-                    <label>Catégorie:</label>
-                    <select
-                        className="theia-select"
-                        value={this.categoryFilter}
-                        onChange={this.handleCategoryFilterChange}
-                        disabled={this.loading}
-                    >
-                        <option value="all">Toutes</option>
-                        {this.availableCategories.map(cat => (
-                            <option key={cat} value={cat}>{cat}</option>
-                        ))}
-                    </select>
-                </div>
-                
-                <div className="filter-group">
-                    <label>Statut:</label>
-                    <select
-                        className="theia-select"
-                        value={this.enabledFilter}
-                        onChange={this.handleEnabledFilterChange}
-                        disabled={this.loading}
-                    >
-                        <option value="all">Tous</option>
-                        <option value="enabled">Activés</option>
-                        <option value="disabled">Désactivés</option>
-                    </select>
-                </div>
+
+                {this.filtersExpanded && (
+                    <React.Fragment>
+                        <div className="filter-group">
+                            <label htmlFor="plugins-browser-filter-source">Source:</label>
+                            <select
+                                id="plugins-browser-filter-source"
+                                className="theia-select"
+                                value={this.sourceFilter}
+                                onChange={this.handleSourceFilterChange}
+                                disabled={this.loading}
+                            >
+                                <option value="all">Tous</option>
+                                <option value="official">Official</option>
+                                <option value="custom">Custom</option>
+                            </select>
+                        </div>
+
+                        <div className="filter-group">
+                            <label htmlFor="plugins-browser-filter-category">Catégorie:</label>
+                            <select
+                                id="plugins-browser-filter-category"
+                                className="theia-select"
+                                value={this.categoryFilter}
+                                onChange={this.handleCategoryFilterChange}
+                                disabled={this.loading}
+                            >
+                                <option value="all">Toutes</option>
+                                {this.availableCategories.map(cat => (
+                                    <option key={cat} value={cat}>{cat} ({this.categoryCounts.get(cat) ?? 0})</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div className="filter-group">
+                            <label htmlFor="plugins-browser-filter-status">Statut:</label>
+                            <select
+                                id="plugins-browser-filter-status"
+                                className="theia-select"
+                                value={this.enabledFilter}
+                                onChange={this.handleEnabledFilterChange}
+                                disabled={this.loading}
+                            >
+                                <option value="all">Tous</option>
+                                <option value="enabled">Activés</option>
+                                <option value="disabled">Désactivés</option>
+                            </select>
+                        </div>
+                    </React.Fragment>
+                )}
             </div>
         );
     }
@@ -692,6 +804,11 @@ export class PluginsBrowserWidget extends ReactWidget {
         const hasWarning = !pluginError && !!missingDeps && missingDeps.length > 0;
         const isBusy = this.busyPlugins.has(plugin.name);
         const isLoaded = this.status?.plugins[plugin.name]?.loaded === true;
+        const usageDescription = usage && usage.executions > 0
+            ? `${usage.executions} exécution(s) · ` +
+              `${usage.errors} erreur(s) · ` +
+              `${usage.avg_execution_time_ms} ms en moyenne`
+            : undefined;
 
         return (
             <div
@@ -702,9 +819,9 @@ export class PluginsBrowserWidget extends ReactWidget {
                 <div className="plugin-row">
                     <div className="plugin-status">
                         {isEnabled ? (
-                            <i className="fa fa-check-circle enabled-icon" title="Activé" />
+                            <i className="fa fa-check-circle enabled-icon" title="Activé" role="img" aria-label="Activé" />
                         ) : (
-                            <i className="fa fa-circle-o disabled-icon" title="Désactivé" />
+                            <i className="fa fa-circle-o disabled-icon" title="Désactivé" role="img" aria-label="Désactivé" />
                         )}
                     </div>
                     <div className="plugin-name">
@@ -720,6 +837,8 @@ export class PluginsBrowserWidget extends ReactWidget {
                         <span
                             className={`plugin-source-indicator ${isOfficial ? 'official' : 'custom'}`}
                             title={isOfficial ? 'Plugin officiel' : 'Plugin custom'}
+                            role="img"
+                            aria-label={isOfficial ? 'Plugin officiel' : 'Plugin custom'}
                         >
                             <i className={`fa ${isOfficial ? 'fa-star' : 'fa-user'}`} aria-hidden="true" />
                         </span>
@@ -728,36 +847,34 @@ export class PluginsBrowserWidget extends ReactWidget {
                     {/* Indicateurs de ressources et d'état */}
                     <div className="plugin-indicators">
                         {isLoaded && (
-                            <span className="indicator" title="Chargé en mémoire">
+                            <span className="indicator" title="Chargé en mémoire" role="img" aria-label="Chargé en mémoire">
                                 <i className="fa fa-bolt" aria-hidden="true" />
                             </span>
                         )}
                         {usage && usage.executions > 0 && (
                             <span
                                 className="indicator plugin-usage"
-                                title={
-                                    `${usage.executions} exécution(s) · ` +
-                                    `${usage.errors} erreur(s) · ` +
-                                    `${usage.avg_execution_time_ms} ms en moyenne`
-                                }
+                                title={usageDescription}
+                                role="img"
+                                aria-label={usageDescription}
                             >
                                 <i className="fa fa-bar-chart" aria-hidden="true" />
                                 {` ${usage.executions}`}
                             </span>
                         )}
                         {plugin.heavy_cpu && (
-                            <span className="indicator" title="Gourmand en CPU">
-                                <i className="fa fa-microchip" />
+                            <span className="indicator" title="Gourmand en CPU" role="img" aria-label="Gourmand en CPU">
+                                <i className="fa fa-microchip" aria-hidden="true" />
                             </span>
                         )}
                         {plugin.needs_network && (
-                            <span className="indicator" title="Nécessite le réseau">
-                                <i className="fa fa-wifi" />
+                            <span className="indicator" title="Nécessite le réseau" role="img" aria-label="Nécessite le réseau">
+                                <i className="fa fa-wifi" aria-hidden="true" />
                             </span>
                         )}
                         {plugin.needs_filesystem && (
-                            <span className="indicator" title="Accès fichiers">
-                                <i className="fa fa-folder-open" />
+                            <span className="indicator" title="Accès fichiers" role="img" aria-label="Accès fichiers">
+                                <i className="fa fa-folder-open" aria-hidden="true" />
                             </span>
                         )}
                     </div>
@@ -794,7 +911,7 @@ export class PluginsBrowserWidget extends ReactWidget {
                                 role="switch"
                                 checked={isEnabled}
                                 disabled={isBusy}
-                                aria-label={`Activer le plugin ${plugin.name}`}
+                                aria-label={`${isEnabled ? 'Désactiver' : 'Activer'} le plugin ${plugin.name}`}
                                 onChange={() => this.togglePluginEnabled(plugin)}
                             />
                             <span className="plugin-toggle-track" aria-hidden="true" />

@@ -11,7 +11,7 @@
 
 /* ========== Toolbar ========== */
 
-.plugins-toolbar {
+.mysterai-plugins-browser .plugins-toolbar {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -20,7 +20,7 @@
     background: var(--theia-editor-background);
 }
 
-.plugins-toolbar .theia-button {
+.mysterai-plugins-browser .plugins-toolbar .theia-button {
     display: flex;
     align-items: center;
     gap: 4px;
@@ -28,12 +28,12 @@
     font-size: 12px;
 }
 
-.plugins-toolbar .theia-button:disabled {
+.mysterai-plugins-browser .plugins-toolbar .theia-button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
 }
 
-.plugins-count {
+.mysterai-plugins-browser .plugins-count {
     margin-left: auto;
     font-size: 12px;
     color: var(--theia-descriptionForeground);
@@ -41,7 +41,7 @@
 
 /* ========== Filters ========== */
 
-.plugins-filters {
+.mysterai-plugins-browser .plugins-filters {
     padding: 12px;
     border-bottom: 1px solid var(--theia-panel-border);
     background: var(--theia-sideBar-background);
@@ -50,30 +50,59 @@
     gap: 8px;
 }
 
-.filter-group {
+/* Ligne recherche toujours visible : champ + bascule filtres + réinitialisation */
+.mysterai-plugins-browser .filter-search-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.mysterai-plugins-browser .filter-search-row .theia-input {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+}
+
+.mysterai-plugins-browser .filter-search-row .theia-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    padding: 2px 6px;
+    font-size: 12px;
+}
+
+/* Un filtre avancé est actif alors que le panneau peut être replié :
+   la bascule est mise en évidence pour le signaler. */
+.mysterai-plugins-browser .filter-toggle-button.active {
+    color: var(--theia-focusBorder);
+    box-shadow: inset 0 0 0 1px var(--theia-focusBorder);
+}
+
+.mysterai-plugins-browser .filter-group {
     display: flex;
     flex-direction: column;
     gap: 4px;
 }
 
-.filter-group label {
+.mysterai-plugins-browser .filter-group label {
     font-size: 11px;
     font-weight: 600;
     color: var(--theia-foreground);
     text-transform: uppercase;
 }
 
-.filter-group .theia-input,
-.filter-group .theia-select {
+.mysterai-plugins-browser .filter-group .theia-input,
+.mysterai-plugins-browser .filter-group .theia-select {
     width: 100%;
     font-size: 12px;
 }
 
 /* ========== Content States ========== */
 
-.plugins-loading,
-.plugins-error,
-.plugins-empty {
+.mysterai-plugins-browser .plugins-loading,
+.mysterai-plugins-browser .plugins-error,
+.mysterai-plugins-browser .plugins-empty {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -84,22 +113,22 @@
     color: var(--theia-descriptionForeground);
 }
 
-.plugins-loading i,
-.plugins-error i,
-.plugins-empty i {
+.mysterai-plugins-browser .plugins-loading i,
+.mysterai-plugins-browser .plugins-error i,
+.mysterai-plugins-browser .plugins-empty i {
     font-size: 48px;
     opacity: 0.5;
 }
 
-.plugins-error {
+.mysterai-plugins-browser .plugins-error {
     color: var(--theia-errorForeground);
 }
 
-.plugins-error i {
+.mysterai-plugins-browser .plugins-error i {
     color: var(--theia-errorForeground);
 }
 
-.plugins-empty .hint {
+.mysterai-plugins-browser .plugins-empty .hint {
     font-size: 11px;
     font-style: italic;
     margin-top: -8px;
@@ -107,7 +136,7 @@
 
 /* ========== Plugins List ========== */
 
-.plugins-list {
+.mysterai-plugins-browser .plugins-list {
     flex: 1;
     overflow-y: auto;
     padding: 4px 0;
@@ -115,7 +144,7 @@
 
 /* ========== Groupes de catégories ========== */
 
-.plugin-group-header {
+.mysterai-plugins-browser .plugin-group-header {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -132,28 +161,28 @@
     background: none;
 }
 
-.plugin-group-header:hover {
+.mysterai-plugins-browser .plugin-group-header:hover {
     background: var(--theia-list-hoverBackground);
 }
 
-.plugin-group-header:focus-visible {
+.mysterai-plugins-browser .plugin-group-header:focus-visible {
     outline: 1px solid var(--theia-focusBorder);
     outline-offset: -1px;
 }
 
-.plugin-group-header i {
+.mysterai-plugins-browser .plugin-group-header i {
     font-size: 10px;
     width: 12px;
     text-align: center;
 }
 
-.plugin-group-name {
+.mysterai-plugins-browser .plugin-group-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.plugin-group-count {
+.mysterai-plugins-browser .plugin-group-count {
     margin-left: auto;
     font-weight: normal;
     background: var(--theia-badge-background);
@@ -165,46 +194,47 @@
 
 /* ========== Ligne de plugin compacte ========== */
 
-.plugin-item {
+.mysterai-plugins-browser .plugin-item {
     padding: 6px 8px;
     cursor: pointer;
     border-bottom: 1px solid var(--theia-panel-border);
 }
 
-.plugin-item:hover {
+.mysterai-plugins-browser .plugin-item:hover {
     background: var(--theia-list-hoverBackground);
 }
 
-.plugin-item.disabled {
+/* Dans l'état désactivé, seuls les contenus non interactifs sont atténués :
+   les actions (notamment le toggle de réactivation) gardent leur contraste. */
+.mysterai-plugins-browser .plugin-item.disabled .plugin-status,
+.mysterai-plugins-browser .plugin-item.disabled .plugin-name,
+.mysterai-plugins-browser .plugin-item.disabled .plugin-description,
+.mysterai-plugins-browser .plugin-item.disabled .plugin-indicators {
     opacity: 0.6;
-}
-
-.plugin-item.disabled:hover {
-    opacity: 0.8;
 }
 
 /* ========== Plugin Row ========== */
 
-.plugin-row {
+.mysterai-plugins-browser .plugin-row {
     display: flex;
     align-items: center;
     gap: 8px;
 }
 
-.plugin-status {
+.mysterai-plugins-browser .plugin-status {
     font-size: 16px;
 }
 
-.plugin-status .enabled-icon {
+.mysterai-plugins-browser .plugin-status .enabled-icon {
     color: var(--theia-gitDecoration-addedResourceForeground);
 }
 
-.plugin-status .disabled-icon {
+.mysterai-plugins-browser .plugin-status .disabled-icon {
     color: var(--theia-descriptionForeground);
     opacity: 0.4;
 }
 
-.plugin-name {
+.mysterai-plugins-browser .plugin-name {
     flex: 1;
     min-width: 0;
     font-weight: 600;
@@ -215,7 +245,7 @@
     gap: 6px;
 }
 
-.plugin-name-button {
+.mysterai-plugins-browser .plugin-name-button {
     background: none;
     border: none;
     padding: 0;
@@ -229,12 +259,12 @@
     min-width: 0;
 }
 
-.plugin-name-button:focus-visible {
+.mysterai-plugins-browser .plugin-name-button:focus-visible {
     outline: 1px solid var(--theia-focusBorder);
     outline-offset: 1px;
 }
 
-.plugin-version {
+.mysterai-plugins-browser .plugin-version {
     font-weight: normal;
     font-size: 11px;
     color: var(--theia-descriptionForeground);
@@ -243,21 +273,21 @@
     border-radius: 3px;
 }
 
-.plugin-source-indicator {
+.mysterai-plugins-browser .plugin-source-indicator {
     font-size: 10px;
     color: var(--theia-descriptionForeground);
     opacity: 0.7;
     flex-shrink: 0;
 }
 
-.plugin-source-indicator.official {
+.mysterai-plugins-browser .plugin-source-indicator.official {
     color: var(--theia-button-background);
     opacity: 1;
 }
 
 /* ========== Plugin Description ========== */
 
-.plugin-description {
+.mysterai-plugins-browser .plugin-description {
     font-size: 11px;
     color: var(--theia-descriptionForeground);
     margin-top: 2px;
@@ -270,53 +300,53 @@
 
 /* ========== Plugin Indicators ========== */
 
-.plugin-indicators {
+.mysterai-plugins-browser .plugin-indicators {
     display: flex;
     align-items: center;
     gap: 6px;
     margin-left: auto;
 }
 
-.plugin-indicators .indicator {
+.mysterai-plugins-browser .plugin-indicators .indicator {
     font-size: 12px;
     color: var(--theia-descriptionForeground);
     opacity: 0.6;
 }
 
-.plugin-indicators .indicator:hover {
+.mysterai-plugins-browser .plugin-indicators .indicator:hover {
     opacity: 1;
 }
 
 /* ========== Scrollbar ========== */
 
-.plugins-list::-webkit-scrollbar {
+.mysterai-plugins-browser .plugins-list::-webkit-scrollbar {
     width: 8px;
 }
 
-.plugins-list::-webkit-scrollbar-track {
+.mysterai-plugins-browser .plugins-list::-webkit-scrollbar-track {
     background: var(--theia-editor-background);
 }
 
-.plugins-list::-webkit-scrollbar-thumb {
+.mysterai-plugins-browser .plugins-list::-webkit-scrollbar-thumb {
     background: var(--theia-scrollbarSlider-background);
     border-radius: 4px;
 }
 
-.plugins-list::-webkit-scrollbar-thumb:hover {
+.mysterai-plugins-browser .plugins-list::-webkit-scrollbar-thumb:hover {
     background: var(--theia-scrollbarSlider-hoverBackground);
 }
 
 /* ========== Responsive ========== */
 
 @media (max-width: 400px) {
-    .plugins-filters {
+    .mysterai-plugins-browser .plugins-filters {
         font-size: 11px;
     }
 }
 
 /* ========== Erreurs de découverte ========== */
 
-.plugins-discovery-errors {
+.mysterai-plugins-browser .plugins-discovery-errors {
     padding: 8px 12px;
     border-bottom: 1px solid var(--theia-panel-border);
     background: var(--theia-inputValidation-warningBackground);
@@ -325,14 +355,14 @@
     overflow-y: auto;
 }
 
-.plugins-discovery-errors summary {
+.mysterai-plugins-browser .plugins-discovery-errors summary {
     cursor: pointer;
     display: flex;
     align-items: center;
     gap: 4px;
 }
 
-.plugins-discovery-errors ul {
+.mysterai-plugins-browser .plugins-discovery-errors ul {
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -340,30 +370,30 @@
     padding-left: 16px;
 }
 
-.plugins-discovery-errors code {
+.mysterai-plugins-browser .plugins-discovery-errors code {
     font-size: 11px;
 }
 
 /* ========== Erreur par plugin ========== */
 
-.plugin-item.has-error {
+.mysterai-plugins-browser .plugin-item.has-error {
     box-shadow: inset 3px 0 0 var(--theia-inputValidation-errorBorder);
 }
 
-.plugin-item.has-warning {
+.mysterai-plugins-browser .plugin-item.has-warning {
     box-shadow: inset 3px 0 0 var(--theia-inputValidation-warningBorder);
 }
 
 /* ========== Actions par plugin ========== */
 
-.plugin-actions {
+.mysterai-plugins-browser .plugin-actions {
     display: flex;
     align-items: center;
     gap: 4px;
     flex-shrink: 0;
 }
 
-.plugin-action-button {
+.mysterai-plugins-browser .plugin-action-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -373,14 +403,14 @@
     font-size: 12px;
 }
 
-.plugin-toggle {
+.mysterai-plugins-browser .plugin-toggle {
     position: relative;
     display: inline-flex;
     align-items: center;
     cursor: pointer;
 }
 
-.plugin-toggle input {
+.mysterai-plugins-browser .plugin-toggle input {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -390,7 +420,7 @@
     cursor: pointer;
 }
 
-.plugin-toggle-track {
+.mysterai-plugins-browser .plugin-toggle-track {
     display: inline-block;
     position: relative;
     width: 28px;
@@ -401,7 +431,7 @@
     transition: background 0.15s ease;
 }
 
-.plugin-toggle-track::after {
+.mysterai-plugins-browser .plugin-toggle-track::after {
     content: '';
     position: absolute;
     top: 1px;
@@ -413,26 +443,26 @@
     transition: left 0.15s ease;
 }
 
-.plugin-toggle input:checked + .plugin-toggle-track {
+.mysterai-plugins-browser .plugin-toggle input:checked + .plugin-toggle-track {
     background: var(--theia-button-background);
 }
 
-.plugin-toggle input:checked + .plugin-toggle-track::after {
+.mysterai-plugins-browser .plugin-toggle input:checked + .plugin-toggle-track::after {
     left: 13px;
 }
 
-.plugin-toggle input:focus-visible + .plugin-toggle-track {
+.mysterai-plugins-browser .plugin-toggle input:focus-visible + .plugin-toggle-track {
     outline: 1px solid var(--theia-focusBorder);
     outline-offset: 1px;
 }
 
-.plugin-toggle input:disabled,
-.plugin-toggle input:disabled + .plugin-toggle-track {
+.mysterai-plugins-browser .plugin-toggle input:disabled,
+.mysterai-plugins-browser .plugin-toggle input:disabled + .plugin-toggle-track {
     opacity: 0.5;
     cursor: default;
 }
 
-.plugin-error-message {
+.mysterai-plugins-browser .plugin-error-message {
     display: flex;
     align-items: flex-start;
     gap: 4px;
@@ -443,7 +473,7 @@
     word-break: break-word;
 }
 
-.plugin-warning-message {
+.mysterai-plugins-browser .plugin-warning-message {
     display: flex;
     align-items: flex-start;
     gap: 4px;
