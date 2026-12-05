@@ -148,13 +148,20 @@ def parse_gc_date(text: str | None, order: str) -> datetime | None:
         return None
 
 
-# Identifiant de type de log porté par l'icône des compteurs (`/images/logtypes/<id>.png`).
-LOGTYPE_ID_RE = re.compile(r'/logtypes/(\d+)\.', re.I)
+# Identifiant de type de log porté par les icônes (`/images/logtypes/<id>.png` dans
+# les compteurs, `/images/logtypes/<taille>/<id>.png` dans le bandeau FoundStatus :
+# la taille varie selon le gabarit de la page, l'identifiant du type non).
+LOG_TYPE_ICON_RE = re.compile(r'/logtypes/(?:\d+/)?(\d+)\.(?:png|gif|jpg)', re.I)
 
-#: Types de log qui comptent comme une trouvaille, tels que Geocaching.com les
-#: additionne pour le pourcentage de favoris : « Found it », « Attended » (events)
-#: et « Webcam Photo Taken ». Les DNF, notes et logs de maintenance en sont exclus.
-FIND_LOGTYPE_IDS = (2, 10, 11)
+#: Types de log qui comptent comme une trouvaille : ce sont ceux que Geocaching.com
+#: additionne pour le pourcentage de favoris (« Found it », « Attended » pour les
+#: events, « Webcam Photo Taken ») et ceux qui créditent une trouvaille au compteur
+#: du joueur. Les DNF, notes et logs de maintenance en sont exclus.
+FIND_LOGTYPE_IDS = frozenset({
+    2,   # Found it
+    10,  # Attended (events)
+    11,  # Webcam Photo Taken
+})
 
 #: Type de log « Archive » : sa présence dans les compteurs marque la cache archivée.
 ARCHIVE_LOGTYPE_ID = 5
@@ -215,7 +222,7 @@ def parse_log_type_counts(span) -> list[tuple[int | None, str, str, int | None]]
     """
     entries: list[tuple[int | None, str, str, int | None]] = []
     for img in span.find_all('img'):
-        match = LOGTYPE_ID_RE.search(img.get('src') or '')
+        match = LOG_TYPE_ICON_RE.search(img.get('src') or '')
         logtype_id = int(match.group(1)) if match else None
         alt = (img.get('alt') or '').strip()
         title = (img.get('title') or '').strip()
@@ -372,18 +379,6 @@ def extract_attributes(soup) -> list[dict]:
             entry['base_filename'] = base_filename
         attributes.append(entry)
     return attributes
-
-
-# Icône du type de log dans le bandeau « FoundStatus » : /images/logtypes/48/2.png
-# (la taille varie selon le gabarit de la page, l'identifiant du type non).
-LOG_TYPE_ICON_RE = re.compile(r'/logtypes/(?:\d+/)?(\d+)\.(?:png|gif|jpg)', re.I)
-
-# Types de logs qui créditent une trouvaille au compteur Geocaching.com.
-FOUND_LOG_TYPE_IDS = frozenset({
-    2,   # Found it
-    10,  # Attended (events)
-    11,  # Webcam Photo Taken
-})
 
 
 def validate_listing_page(code: str, html: str, soup: BeautifulSoup) -> None:
@@ -1172,7 +1167,7 @@ class GeocachingScraper:
                     log_type_id = int(m.group(1))
 
             if log_type_id is not None:
-                found = log_type_id in FOUND_LOG_TYPE_IDS
+                found = log_type_id in FIND_LOGTYPE_IDS
                 logger.debug(
                     "[%s] foundStatus: log type id=%s -> found=%s", code, log_type_id, found
                 )
