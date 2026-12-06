@@ -8,6 +8,7 @@
 import { injectable, inject } from '@theia/core/shared/inversify';
 import { CommandContribution, CommandRegistry, MenuContribution, MenuModelRegistry } from '@theia/core/lib/common';
 import { AbstractViewContribution, FrontendApplicationContribution } from '@theia/core/lib/browser';
+import { TabBarToolbarContribution, TabBarToolbarRegistry } from '@theia/core/lib/browser/shell/tab-bar-toolbar';
 import { Disposable, MessageService } from '@theia/core';
 import { PluginsBrowserWidget } from './plugins-browser-widget';
 import { PluginExecutorWidget, GeocacheContext } from './plugin-executor-widget';
@@ -29,12 +30,26 @@ export namespace PluginsCommands {
     
     export const REFRESH_PLUGINS = {
         id: 'plugins.refresh',
-        label: 'Plugins: Rafraîchir la liste'
+        label: 'Plugins: Rafraîchir la liste',
+        iconClass: 'fa fa-refresh'
     };
     
     export const DISCOVER_PLUGINS = {
         id: 'plugins.discover',
-        label: 'Plugins: Redécouvrir les plugins'
+        label: 'Plugins: Redécouvrir les plugins',
+        iconClass: 'fa fa-search'
+    };
+
+    export const INSTALL_PLUGIN_ARCHIVE = {
+        id: 'plugins.installArchive',
+        label: 'Plugins: Installer depuis une archive zip',
+        iconClass: 'fa fa-upload'
+    };
+
+    export const SCAFFOLD_PLUGIN = {
+        id: 'plugins.scaffold',
+        label: 'Plugins: Créer un nouveau plugin',
+        iconClass: 'fa fa-plus'
     };
 
     export const OPEN_PLUGIN_EXECUTOR = {
@@ -52,7 +67,7 @@ export namespace PluginsCommands {
  * Contribution pour le widget Plugins Browser.
  */
 @injectable()
-export class PluginsBrowserContribution extends AbstractViewContribution<PluginsBrowserWidget> {
+export class PluginsBrowserContribution extends AbstractViewContribution<PluginsBrowserWidget> implements TabBarToolbarContribution {
 
     @inject(MessageService)
     protected readonly messages!: MessageService;
@@ -101,6 +116,28 @@ export class PluginsBrowserContribution extends AbstractViewContribution<Plugins
             isEnabled: () => this.tryGetWidget() !== undefined
         });
 
+        // Commande pour installer un plugin depuis une archive zip
+        registry.registerCommand(PluginsCommands.INSTALL_PLUGIN_ARCHIVE, {
+            execute: () => {
+                const widget = this.tryGetWidget();
+                if (widget) {
+                    widget.installPluginFromArchive();
+                }
+            },
+            isEnabled: () => this.tryGetWidget() !== undefined
+        });
+
+        // Commande pour créer le squelette d'un nouveau plugin
+        registry.registerCommand(PluginsCommands.SCAFFOLD_PLUGIN, {
+            execute: () => {
+                const widget = this.tryGetWidget();
+                if (widget) {
+                    void widget.createPlugin();
+                }
+            },
+            isEnabled: () => this.tryGetWidget() !== undefined
+        });
+
         // Commande pour vérifier le statut des tools IA
         registry.registerCommand(PluginsCommands.CHECK_TOOLS_STATUS, {
             execute: () => {
@@ -116,6 +153,41 @@ export class PluginsBrowserContribution extends AbstractViewContribution<Plugins
         });
     }
     
+    /**
+     * Enregistre les actions affichées dans la barre d'onglet du panneau.
+     * Sans `group`, Theia les rend inline dans la zone de navigation.
+     */
+    async registerToolbarItems(toolbar: TabBarToolbarRegistry): Promise<void> {
+        toolbar.registerItem({
+            id: `${PluginsCommands.REFRESH_PLUGINS.id}.toolbar`,
+            command: PluginsCommands.REFRESH_PLUGINS.id,
+            tooltip: 'Rafraîchir la liste',
+            priority: 0,
+            isVisible: widget => widget instanceof PluginsBrowserWidget
+        });
+        toolbar.registerItem({
+            id: `${PluginsCommands.DISCOVER_PLUGINS.id}.toolbar`,
+            command: PluginsCommands.DISCOVER_PLUGINS.id,
+            tooltip: 'Redécouvrir les plugins',
+            priority: 1,
+            isVisible: widget => widget instanceof PluginsBrowserWidget
+        });
+        toolbar.registerItem({
+            id: `${PluginsCommands.INSTALL_PLUGIN_ARCHIVE.id}.toolbar`,
+            command: PluginsCommands.INSTALL_PLUGIN_ARCHIVE.id,
+            tooltip: 'Installer depuis une archive zip',
+            priority: 2,
+            isVisible: widget => widget instanceof PluginsBrowserWidget
+        });
+        toolbar.registerItem({
+            id: `${PluginsCommands.SCAFFOLD_PLUGIN.id}.toolbar`,
+            command: PluginsCommands.SCAFFOLD_PLUGIN.id,
+            tooltip: 'Créer un nouveau plugin',
+            priority: 3,
+            isVisible: widget => widget instanceof PluginsBrowserWidget
+        });
+    }
+
     /**
      * Enregistre les menus.
      */

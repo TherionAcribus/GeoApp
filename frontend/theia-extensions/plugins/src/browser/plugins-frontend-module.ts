@@ -7,6 +7,7 @@
 
 import { ContainerModule } from '@theia/core/shared/inversify';
 import { WidgetFactory, bindViewContribution, FrontendApplicationContribution } from '@theia/core/lib/browser';
+import { TabBarToolbarContribution } from '@theia/core/lib/browser/shell/tab-bar-toolbar';
 import { CommandContribution, MenuContribution } from '@theia/core/lib/common';
 
 import { PluginsService } from '../common/plugin-protocol';
@@ -83,6 +84,7 @@ export default new ContainerModule(bind => {
     // Contributions
     // bindViewContribution already registers command and menu contributions
     bindViewContribution(bind, PluginsBrowserContribution);
+    bind(TabBarToolbarContribution).toService(PluginsBrowserContribution);
     
     bindViewContribution(bind, PluginExecutorContribution);
 

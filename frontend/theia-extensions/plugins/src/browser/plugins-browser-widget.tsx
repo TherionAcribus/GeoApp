@@ -8,11 +8,16 @@
 import * as React from '@theia/core/shared/react';
 import { injectable, inject, postConstruct } from '@theia/core/shared/inversify';
 import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
-import { ConfirmDialog, Dialog, SingleTextInputDialog } from '@theia/core/lib/browser';
+import { ConfirmDialog, Dialog, SingleTextInputDialog, StorageService } from '@theia/core/lib/browser';
 import { MessageService } from '@theia/core/lib/common/message-service';
 import { PluginsService } from '../common/plugin-protocol';
 import { Plugin, PluginFilters, PluginsStatus } from '../common/plugin-protocol';
 import { PluginExecutorContribution } from './plugins-contribution';
+import {
+    loadPluginsBrowserViewState,
+    PluginsBrowserViewState,
+    savePluginsBrowserViewState,
+} from './plugins-browser-view-state';
 
 type PluginSourceFilter = 'all' | 'official' | 'custom';
 type PluginEnabledFilter = 'all' | 'enabled' | 'disabled';
@@ -31,6 +36,9 @@ export class PluginsBrowserWidget extends ReactWidget {
     
     @inject(MessageService)
     protected readonly messageService!: MessageService;
+
+    @inject(StorageService)
+    protected readonly storageService!: StorageService;
     
     @inject(PluginExecutorContribution)
     protected readonly pluginExecutorContribution!: PluginExecutorContribution;
@@ -74,9 +82,53 @@ export class PluginsBrowserWidget extends ReactWidget {
     }
     
     @postConstruct()
-    protected init(): void {
+    protected async init(): Promise<void> {
+        // Restaurer les filtres avant le premier chargement : fetchPlugins
+        // applique ensuite directement l'état choisi par l'utilisateur.
+        const viewState = await loadPluginsBrowserViewState(this.storageService);
+        this.restoreViewState(viewState);
         this.update();
-        this.loadPlugins();
+        void this.loadPlugins();
+    }
+
+    /**
+     * Restaure l'état persisté en ignorant les valeurs hors domaine.
+     */
+    protected restoreViewState(state: PluginsBrowserViewState): void {
+        if (state.searchQuery !== undefined) {
+            this.searchQuery = state.searchQuery;
+        }
+        if (state.sourceFilter === 'all' || state.sourceFilter === 'official' || state.sourceFilter === 'custom') {
+            this.sourceFilter = state.sourceFilter;
+        }
+        if (state.categoryFilter !== undefined) {
+            this.categoryFilter = state.categoryFilter;
+        }
+        if (state.enabledFilter === 'all' || state.enabledFilter === 'enabled' || state.enabledFilter === 'disabled') {
+            this.enabledFilter = state.enabledFilter;
+        }
+        if (state.filtersExpanded !== undefined) {
+            this.filtersExpanded = state.filtersExpanded;
+        }
+        if (state.collapsedCategories !== undefined) {
+            this.collapsedCategories.clear();
+            state.collapsedCategories.forEach(category => this.collapsedCategories.add(category));
+        }
+        this.applyFilters();
+    }
+
+    /**
+     * Persiste l'état courant de la vue sans bloquer l'interaction.
+     */
+    protected persistViewState(): void {
+        void savePluginsBrowserViewState(this.storageService, {
+            searchQuery: this.searchQuery,
+            sourceFilter: this.sourceFilter,
+            categoryFilter: this.categoryFilter,
+            enabledFilter: this.enabledFilter,
+            filtersExpanded: this.filtersExpanded,
+            collapsedCategories: Array.from(this.collapsedCategories),
+        });
     }
     
     /**
@@ -264,6 +316,7 @@ export class PluginsBrowserWidget extends ReactWidget {
         this.sourceFilter = event.target.value as PluginSourceFilter;
         this.applyFilters();
         this.update();
+        this.persistViewState();
     };
     
     /**
@@ -273,6 +326,7 @@ export class PluginsBrowserWidget extends ReactWidget {
         this.categoryFilter = event.target.value;
         this.applyFilters();
         this.update();
+        this.persistViewState();
     };
     
     /**
@@ -282,6 +336,7 @@ export class PluginsBrowserWidget extends ReactWidget {
         this.enabledFilter = event.target.value as PluginEnabledFilter;
         this.applyFilters();
         this.update();
+        this.persistViewState();
     };
     
     /**
@@ -291,6 +346,7 @@ export class PluginsBrowserWidget extends ReactWidget {
         this.searchQuery = event.target.value;
         this.applyFilters();
         this.update();
+        this.persistViewState();
     };
 
     /**
@@ -299,6 +355,7 @@ export class PluginsBrowserWidget extends ReactWidget {
     protected handleToggleFilters = (): void => {
         this.filtersExpanded = !this.filtersExpanded;
         this.update();
+        this.persistViewState();
     };
 
     /**
@@ -331,6 +388,7 @@ export class PluginsBrowserWidget extends ReactWidget {
         this.enabledFilter = 'all';
         this.applyFilters();
         this.update();
+        this.persistViewState();
     };
 
     /**
@@ -394,6 +452,13 @@ export class PluginsBrowserWidget extends ReactWidget {
     }
 
     /**
+     * Ouvre le sélecteur de fichier pour installer un plugin depuis une archive zip.
+     */
+    installPluginFromArchive(): void {
+        this.fileInputRef.current?.click();
+    }
+
+    /**
      * Sélection d'une archive .zip : installe le plugin puis recharge la liste.
      */
     protected async onInstallFileSelected(event: React.ChangeEvent<HTMLInputElement>): Promise<void> {
@@ -425,7 +490,7 @@ export class PluginsBrowserWidget extends ReactWidget {
     /**
      * Assistant "nouveau plugin" : demande un nom et crée un squelette.
      */
-    protected async createPlugin(): Promise<void> {
+    async createPlugin(): Promise<void> {
         const dialog = new SingleTextInputDialog({
             title: 'Nouveau plugin',
             placeholder: 'nom_du_plugin',
@@ -491,53 +556,8 @@ export class PluginsBrowserWidget extends ReactWidget {
     protected render(): React.ReactNode {
         return (
             <div className="mysterai-plugins-browser">
-                {this.renderToolbar()}
-                {this.renderFilters()}
-                {this.renderDiscoveryErrors()}
-                {this.renderContent()}
-            </div>
-        );
-    }
-    
-    /**
-     * Rendu de la barre d'outils.
-     */
-    protected renderToolbar(): React.ReactNode {
-        return (
-            <div className="plugins-toolbar">
-                <button
-                    className="theia-button"
-                    onClick={() => this.refresh()}
-                    title="Rafraîchir la liste"
-                    aria-label="Rafraîchir la liste"
-                    disabled={this.loading}
-                >
-                    <i className="fa fa-refresh" aria-hidden="true" />
-                </button>
-                <button
-                    className="theia-button"
-                    onClick={() => this.discoverPlugins()}
-                    title="Redécouvrir les plugins"
-                    disabled={this.loading}
-                >
-                    <i className="fa fa-search" /> Découvrir
-                </button>
-                <button
-                    className="theia-button"
-                    onClick={() => this.fileInputRef.current?.click()}
-                    title="Installer un plugin depuis une archive .zip"
-                    disabled={this.loading}
-                >
-                    <i className="fa fa-upload" /> Installer
-                </button>
-                <button
-                    className="theia-button"
-                    onClick={() => this.createPlugin()}
-                    title="Créer un nouveau plugin (squelette)"
-                    disabled={this.loading}
-                >
-                    <i className="fa fa-plus" /> Nouveau
-                </button>
+                {/* Le sélecteur d'archive reste rendu même si la toolbar
+                    principale est désormais dans la barre d'onglet Theia. */}
                 <input
                     ref={this.fileInputRef}
                     type="file"
@@ -545,9 +565,9 @@ export class PluginsBrowserWidget extends ReactWidget {
                     style={{ display: 'none' }}
                     onChange={e => this.onInstallFileSelected(e)}
                 />
-                <div className="plugins-count">
-                    {this.filteredPlugins.length} / {this.plugins.length} plugins
-                </div>
+                {this.renderFilters()}
+                {this.renderDiscoveryErrors()}
+                {this.renderContent()}
             </div>
         );
     }
@@ -591,6 +611,9 @@ export class PluginsBrowserWidget extends ReactWidget {
                             <i className="fa fa-times" aria-hidden="true" />
                         </button>
                     )}
+                    <div className="plugins-count">
+                        {this.filteredPlugins.length} / {this.plugins.length} plugins
+                    </div>
                 </div>
 
                 {this.filtersExpanded && (
@@ -743,6 +766,7 @@ export class PluginsBrowserWidget extends ReactWidget {
             this.collapsedCategories.add(category);
         }
         this.update();
+        this.persistViewState();
     }
 
     /**

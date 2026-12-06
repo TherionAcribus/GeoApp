@@ -9,36 +9,6 @@
     overflow: hidden;
 }
 
-/* ========== Toolbar ========== */
-
-.mysterai-plugins-browser .plugins-toolbar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px;
-    border-bottom: 1px solid var(--theia-panel-border);
-    background: var(--theia-editor-background);
-}
-
-.mysterai-plugins-browser .plugins-toolbar .theia-button {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 8px;
-    font-size: 12px;
-}
-
-.mysterai-plugins-browser .plugins-toolbar .theia-button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-.mysterai-plugins-browser .plugins-count {
-    margin-left: auto;
-    font-size: 12px;
-    color: var(--theia-descriptionForeground);
-}
-
 /* ========== Filters ========== */
 
 .mysterai-plugins-browser .plugins-filters {
@@ -50,7 +20,7 @@
     gap: 8px;
 }
 
-/* Ligne recherche toujours visible : champ + bascule filtres + réinitialisation */
+/* Ligne recherche toujours visible : champ + bascule filtres + réinitialisation + compteur */
 .mysterai-plugins-browser .filter-search-row {
     display: flex;
     align-items: center;
@@ -70,6 +40,14 @@
     flex-shrink: 0;
     padding: 2px 6px;
     font-size: 12px;
+}
+
+.mysterai-plugins-browser .plugins-count {
+    flex-shrink: 0;
+    margin-left: 4px;
+    font-size: 11px;
+    white-space: nowrap;
+    color: var(--theia-descriptionForeground);
 }
 
 /* Un filtre avancé est actif alors que le panneau peut être replié :
