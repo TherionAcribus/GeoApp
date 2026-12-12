@@ -110,16 +110,21 @@ def fake_plugin(app, monkeypatch):
     state = {
         'sleep': 0.0,
         'result': copy.deepcopy(DEFAULT_PLUGIN_RESULT),
+        'metadata': {},
         'calls': [],
     }
 
     def fake_get_plugin_info(plugin_name):
         if plugin_name == 'fake_plugin':
-            return {'name': 'fake_plugin', 'metadata': {}}
+            return {'name': 'fake_plugin', 'metadata': copy.deepcopy(state['metadata'])}
         return None
 
     def fake_execute_plugin(plugin_name, inputs, **kwargs):
-        state['calls'].append((plugin_name, dict(inputs or {})))
+        state['calls'].append({
+            'plugin_name': plugin_name,
+            'inputs': dict(inputs or {}),
+            'kwargs': dict(kwargs),
+        })
         if state['sleep']:
             time.sleep(state['sleep'])
         result = state['result']
@@ -151,13 +156,13 @@ def wait_for_batch(client, task_id, timeout=10.0):
     pytest.fail(f"La tâche batch {task_id} n'est pas terminée: {last_status}")
 
 
-def start_batch(client, geocache_ids, execution_mode='sequential'):
+def start_batch(client, geocache_ids, execution_mode='sequential', inputs=None):
     response = client.post(
         '/api/plugins/batch-execute',
         json={
             'plugin_name': 'fake_plugin',
             'geocache_ids': geocache_ids,
-            'inputs': {},
+            'inputs': inputs or {},
             'options': {'execution_mode': execution_mode},
         },
     )
@@ -177,6 +182,90 @@ def test_batch_execute_completes(client, geocache_ids, fake_plugin):
     assert final_status['progress']['completed'] == 2
     assert final_status['progress']['errors'] == 0
     assert final_status['progress']['percentage'] == 100
+
+
+def test_batch_scoring_enabled_passed_to_executor(client, geocache_ids, fake_plugin):
+    task_id = start_batch(client, geocache_ids[:2], inputs={'enable_scoring': True})
+    final_status = wait_for_batch(client, task_id)
+
+    assert final_status['status'] == 'completed'
+    assert len(fake_plugin['calls']) == 2
+    assert all(call['kwargs'].get('apply_scoring') is True for call in fake_plugin['calls'])
+
+    # Cas témoin : sans input ni metadata, le scoring reste désactivé.
+    fake_plugin['calls'].clear()
+    task_id = start_batch(client, geocache_ids[:1])
+    final_status = wait_for_batch(client, task_id)
+
+    assert final_status['status'] == 'completed'
+    assert len(fake_plugin['calls']) == 1
+    assert fake_plugin['calls'][0]['kwargs'].get('apply_scoring') is False
+
+
+def test_batch_scoring_from_plugin_metadata(client, geocache_ids, fake_plugin):
+    fake_plugin['metadata'] = {'enable_scoring': True}
+
+    task_id = start_batch(client, geocache_ids[:2])
+    final_status = wait_for_batch(client, task_id)
+
+    assert final_status['status'] == 'completed'
+    assert len(fake_plugin['calls']) == 2
+    assert all(call['kwargs'].get('apply_scoring') is True for call in fake_plugin['calls'])
+
+
+def test_batch_archive_tracking(client, geocache_ids, fake_plugin, monkeypatch):
+    from gc_backend.geocaches.archive_service import ArchiveService
+
+    tracking_calls = []
+
+    def spy_add_resolution_plugin(gc_code, plugin_name):
+        tracking_calls.append((gc_code, plugin_name))
+        return True
+
+    monkeypatch.setattr(
+        ArchiveService,
+        'add_resolution_plugin',
+        staticmethod(spy_add_resolution_plugin),
+    )
+
+    ids = geocache_ids[:2]
+    task_id = start_batch(client, ids)
+    final_status = wait_for_batch(client, task_id)
+
+    assert final_status['status'] == 'completed'
+    expected_calls = sorted(
+        (result['gc_code'], 'fake_plugin') for result in final_status['results']
+    )
+    assert sorted(tracking_calls) == expected_calls
+    assert len(tracking_calls) == len(ids)
+
+    # Un résultat d'erreur ne doit jamais être tracké.
+    tracking_calls.clear()
+    fake_plugin['result'] = {
+        'status': 'error',
+        'error': {'message': 'boom'},
+        'results': [],
+    }
+    task_id = start_batch(client, ids)
+    final_status = wait_for_batch(client, task_id)
+
+    assert final_status['status'] == 'completed'
+    assert all(result['status'] == 'error' for result in final_status['results'])
+    assert tracking_calls == []
+
+    # Un succès sans résultats n'est pas tracké non plus.
+    tracking_calls.clear()
+    fake_plugin['result'] = {
+        'status': 'ok',
+        'summary': 'ok',
+        'results': [],
+    }
+    task_id = start_batch(client, ids)
+    final_status = wait_for_batch(client, task_id)
+
+    assert final_status['status'] == 'completed'
+    assert all(result['status'] == 'completed' for result in final_status['results'])
+    assert tracking_calls == []
 
 
 def test_batch_marks_error_results(client, geocache_ids, fake_plugin):

@@ -107,6 +107,7 @@ class BatchPluginTask:
         self.detect_coordinates = detect_coordinates
         self.app = app
         self.include_images = include_images
+        self.enable_scoring = False
         
         # État de la tâche
         self.status = 'pending'  # pending, running, completed, failed, cancelled
@@ -170,11 +171,13 @@ class BatchPluginTask:
 
             if self.app is not None:
                 with self.app.app_context():
+                    self._resolve_enable_scoring()
                     if self.execution_mode == 'sequential':
                         self._execute_sequential()
                     else:
                         self._execute_parallel()
             else:
+                self._resolve_enable_scoring()
                 if self.execution_mode == 'sequential':
                     self._execute_sequential()
                 else:
@@ -198,6 +201,16 @@ class BatchPluginTask:
         finally:
             self.completed_at = datetime.utcnow()
     
+    def _resolve_enable_scoring(self):
+        """Résout une fois le flag de scoring opt-in pour tout le batch."""
+        plugin_manager = get_plugin_manager()
+        plugin_info = plugin_manager.get_plugin_info(self.plugin_name) or {}
+        metadata = plugin_info.get('metadata') if isinstance(plugin_info, dict) else {}
+        plugin_enable_scoring = False
+        if isinstance(metadata, dict) and 'enable_scoring' in metadata:
+            plugin_enable_scoring = bool(metadata.get('enable_scoring'))
+        self.enable_scoring = bool(self.inputs.get('enable_scoring', plugin_enable_scoring))
+
     def _execute_one(self, index):
         """Exécute le plugin sur une géocache et met à jour son résultat."""
         geocache = self.geocaches[index]
@@ -221,7 +234,8 @@ class BatchPluginTask:
             plugin_manager = get_plugin_manager()
             plugin_result = plugin_manager.execute_plugin(
                 self.plugin_name,
-                geocache_inputs
+                geocache_inputs,
+                apply_scoring=self.enable_scoring
             )
 
             execution_time = (time.time() - start_time) * 1000  # en ms
@@ -257,6 +271,18 @@ class BatchPluginTask:
                     'execution_time': execution_time,
                     'completed_at': datetime.utcnow()
                 })
+
+                # Tracking : un succès avec résultats marque le plugin dans l'archive.
+                if (
+                    isinstance(plugin_result, dict)
+                    and isinstance(plugin_result.get('results'), list)
+                    and plugin_result.get('results')
+                ):
+                    try:
+                        from ...geocaches.archive_service import ArchiveService
+                        ArchiveService.add_resolution_plugin(geocache['gc_code'], self.plugin_name)
+                    except Exception:
+                        pass  # Le tracking ne doit jamais bloquer l'exécution du plugin
 
         except InterruptedError:
             raise

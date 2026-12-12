@@ -70,6 +70,13 @@ export class PluginsServiceImpl implements IPluginsService {
             }
         });
     }
+
+    /**
+     * Retourne l'URL de base actuellement configurée pour l'API backend.
+     */
+    getApiBaseUrl(): string {
+        return this.baseUrl;
+    }
     
     /**
      * Récupère la liste des plugins.
@@ -235,6 +242,86 @@ export class PluginsServiceImpl implements IPluginsService {
         } catch (error) {
             console.error('Erreur lors de la suppression de l etat de grille:', error);
             throw new Error(`Impossible de supprimer l etat de grille: ${this.getErrorMessage(error)}`);
+        }
+    }
+
+    /**
+     * Démarre une exécution groupée d'un plugin sur plusieurs géocaches.
+     */
+    async executeBatch(request: {
+        plugin_name: string;
+        geocache_ids: number[];
+        inputs: Record<string, any>;
+        options: {
+            execution_mode: 'sequential' | 'parallel';
+            max_concurrency: number;
+            detect_coordinates: boolean;
+            include_images: boolean;
+        };
+    }): Promise<{
+        task_id: string;
+        status: string;
+        total_geocaches: number;
+        execution_mode: string;
+        message: string;
+    }> {
+        try {
+            const response = await this.client.post('/api/plugins/batch-execute', request, { withCredentials: true });
+            return response.data;
+        } catch (error) {
+            console.error('Erreur lors du démarrage de l\'exécution batch:', error);
+            throw new Error(`Échec du démarrage de l'exécution batch: ${this.getBatchErrorMessage(error)}`);
+        }
+    }
+
+    /**
+     * Récupère le statut d'une tâche batch.
+     */
+    async getBatchStatus(taskId: string): Promise<any> {
+        try {
+            const response = await this.client.get(`/api/plugins/batch-status/${taskId}`, { withCredentials: true });
+            return response.data;
+        } catch (error) {
+            console.error('Erreur lors de la récupération du statut batch:', error);
+            throw new Error(`Impossible de récupérer le statut batch: ${this.getBatchErrorMessage(error)}`);
+        }
+    }
+
+    /**
+     * Annule une tâche batch.
+     */
+    async cancelBatchTask(taskId: string): Promise<void> {
+        try {
+            await this.client.post(`/api/plugins/batch-cancel/${taskId}`, undefined, { withCredentials: true });
+        } catch (error) {
+            console.error('Erreur lors de l\'annulation de la tâche batch:', error);
+            throw new Error(`Échec de l'annulation de la tâche batch: ${this.getBatchErrorMessage(error)}`);
+        }
+    }
+
+    /**
+     * Met en pause une tâche batch.
+     */
+    async pauseBatchTask(taskId: string): Promise<{ paused: boolean }> {
+        try {
+            const response = await this.client.post(`/api/plugins/batch-pause/${taskId}`, undefined, { withCredentials: true });
+            return response.data;
+        } catch (error) {
+            console.error('Erreur lors de la mise en pause de la tâche batch:', error);
+            throw new Error(`Échec de la mise en pause de la tâche batch: ${this.getBatchErrorMessage(error)}`);
+        }
+    }
+
+    /**
+     * Reprend une tâche batch mise en pause.
+     */
+    async resumeBatchTask(taskId: string): Promise<{ paused: boolean }> {
+        try {
+            const response = await this.client.post(`/api/plugins/batch-resume/${taskId}`, undefined, { withCredentials: true });
+            return response.data;
+        } catch (error) {
+            console.error('Erreur lors de la reprise de la tâche batch:', error);
+            throw new Error(`Échec de la reprise de la tâche batch: ${this.getBatchErrorMessage(error)}`);
         }
     }
 
@@ -529,6 +616,20 @@ export class PluginsServiceImpl implements IPluginsService {
                 error: this.getErrorMessage(error),
             };
         }
+    }
+
+    /**
+     * Extrait le message d'erreur des endpoints batch en privilégiant le champ
+     * 'error' renvoyé par le backend.
+     */
+    private getBatchErrorMessage(error: any): string {
+        if (axios.isAxiosError(error)) {
+            const detail = error.response?.data?.error;
+            if (typeof detail === 'string' && detail) {
+                return detail;
+            }
+        }
+        return this.getErrorMessage(error);
     }
 
     /**

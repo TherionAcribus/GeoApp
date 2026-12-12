@@ -353,15 +353,7 @@ const BatchPluginExecutorComponent: React.FC<{
 
             let terminal = false;
             try {
-                const response = await fetch(`http://127.0.0.1:8000/api/plugins/batch-status/${taskId}`, {
-                    credentials: 'include'
-                });
-
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}`);
-                }
-
-                const status = await response.json();
+                const status = await pluginsService.getBatchStatus(taskId);
                 consecutiveErrors = 0;
 
                 if (cancelled) {
@@ -430,7 +422,7 @@ const BatchPluginExecutorComponent: React.FC<{
                 window.clearTimeout(timeoutId);
             }
         };
-    }, [taskId, config.geocaches, messageService]);
+    }, [taskId, config.geocaches, pluginsService, messageService]);
 
     const [plugins, setPlugins] = React.useState<Plugin[]>([]);
     const [isLoadingPlugins, setIsLoadingPlugins] = React.useState(false);
@@ -715,21 +707,7 @@ const BatchPluginExecutorComponent: React.FC<{
             };
 
             // Démarrer la tâche batch
-            const response = await fetch('http://127.0.0.1:8000/api/plugins/batch-execute', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                credentials: 'include',
-                body: JSON.stringify(batchRequest)
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                throw new Error(errorData.error || `HTTP ${response.status}`);
-            }
-
-            const batchResponse = await response.json();
+            const batchResponse = await pluginsService.executeBatch(batchRequest);
             const newTaskId = batchResponse.task_id;
 
             messageService.info(`Tâche batch démarrée: ${newTaskId}`);
@@ -761,18 +739,10 @@ const BatchPluginExecutorComponent: React.FC<{
             return;
         }
 
-        const endpoint = state.isPaused ? 'batch-resume' : 'batch-pause';
         try {
-            const response = await fetch(`http://127.0.0.1:8000/api/plugins/${endpoint}/${taskId}`, {
-                method: 'POST',
-                credentials: 'include'
-            });
-
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}`);
-            }
-
-            const data = await response.json().catch(() => ({}));
+            const data = state.isPaused
+                ? await pluginsService.resumeBatchTask(taskId)
+                : await pluginsService.pauseBatchTask(taskId);
             setState(prev => ({ ...prev, isPaused: !!data.paused }));
             messageService.info(state.isPaused ? 'Reprise de l\'exécution' : 'Exécution mise en pause');
         } catch (error) {
@@ -788,14 +758,7 @@ const BatchPluginExecutorComponent: React.FC<{
         }
 
         try {
-            const response = await fetch(`http://127.0.0.1:8000/api/plugins/batch-cancel/${taskId}`, {
-                method: 'POST',
-                credentials: 'include'
-            });
-
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}`);
-            }
+            await pluginsService.cancelBatchTask(taskId);
 
             // Le polling n'est pas arrêté ici : il se terminera de lui-même
             // lorsque le statut backend atteindra 'cancelled'.
@@ -942,7 +905,7 @@ const BatchPluginExecutorComponent: React.FC<{
     const applyDetectedCoordinatesAsCorrected = async (geocacheId: number, coordinatesRaw: string): Promise<boolean> => {
         try {
             const sanitized = coordinatesRaw.replace(/'/g, '').replace(/\s+/g, ' ').trim();
-            const response = await fetch(`http://127.0.0.1:8000/api/geocaches/${geocacheId}/coordinates`, {
+            const response = await fetch(`${pluginsService.getApiBaseUrl()}/api/geocaches/${geocacheId}/coordinates`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
@@ -1044,7 +1007,7 @@ const BatchPluginExecutorComponent: React.FC<{
                     note: `Coordonnées détectées par ${state.plugin || 'Batch Plugin'}\n\n${coords.formatted}${sourceText ? `\n\n${sourceText}` : ''}`
                 };
 
-                const response = await fetch(`http://127.0.0.1:8000/api/geocaches/${result.geocacheId}/waypoints`, {
+                const response = await fetch(`${pluginsService.getApiBaseUrl()}/api/geocaches/${result.geocacheId}/waypoints`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
