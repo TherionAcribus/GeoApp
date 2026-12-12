@@ -14,7 +14,8 @@ import { ZonesService, ZoneDto } from './zones-service';
 import { GeocachesService } from './geocaches-service';
 import { GeoAppWidgetEventsService } from './geoapp-widget-events-service';
 import { getErrorMessage } from './backend-api-client';
-import { EmptyState } from './state-views';
+import { EmptyState, LoadingState, ErrorState } from './state-views';
+import { SearchInput, IconButton, Badge, Button } from 'geoapp-ui';
 
 import '../../src/browser/style/zones-tree.css';
 
@@ -140,9 +141,9 @@ const ZONE_SORT_PREFERENCE_KEY = 'geoApp.zones.sort';
 const DEFAULT_ZONE_SORT: ZoneSortPreference = { key: 'name', direction: 'asc' };
 const ZONE_SORT_OPTIONS: Array<{ key: ZoneSortKey; label: string }> = [
     { key: 'name', label: 'Nom' },
-    { key: 'created_at', label: 'Creation' },
+    { key: 'created_at', label: 'Création' },
     { key: 'geocaches_count', label: 'Nombre de caches' },
-    { key: 'latest_geocache_created_at', label: 'Derniere cache ajoutee' },
+    { key: 'latest_geocache_created_at', label: 'Dernière cache ajoutée' },
     { key: 'latest_resolution_updated_at', label: 'Dernière résolution' },
 ];
 
@@ -176,6 +177,14 @@ export class ZonesTreeWidget extends ReactWidget {
     protected activeItemId: string | undefined;
     /** Formulaire d'ajout de zone: champ description déplié (replié par défaut pour gagner de la place). */
     protected zoneFormExpanded = false;
+    /** Formulaire « nouvelle zone » ouvert (replié par défaut quand des zones existent). */
+    private addFormVisible = false;
+    /** Filtre texte de l'arbre (correspondance insensible aux diacritiques). */
+    private zoneFilter = '';
+    /** État du dernier chargement : pilote LoadingState / ErrorState. */
+    private treeStatus: 'loading' | 'ready' | 'error' = 'loading';
+    private readonly searchInputRef = React.createRef<HTMLInputElement>();
+    private readonly treeNodeRef = React.createRef<HTMLDivElement>();
     /** Vrai quand l'arbre a le focus clavier (pour n'afficher l'anneau de focus qu'alors). */
     protected treeFocused = false;
     /** Géocache en cours de glisser-déposer (avec sa zone source), ou null. */
@@ -413,11 +422,18 @@ export class ZonesTreeWidget extends ReactWidget {
             this.zones = zones;
             this.activeZoneId = typeof activeZone?.id === 'number' ? activeZone.id : undefined;
             this.lastRefreshAt = Date.now();
+            this.treeStatus = 'ready';
 
             this.update();
         } catch (e) {
             console.error('Zones: fetch error', e);
-            this.messages.error(getErrorMessage(e, 'Erreur lors du chargement des zones'));
+            this.treeStatus = 'error';
+            this.update();
+            // Les lignes déjà connues restent affichées : une seule notification
+            // suffit alors ; à vide, l'ErrorState avec « Réessayer » informe.
+            if (this.zones.length > 0) {
+                this.messages.error(getErrorMessage(e, 'Erreur lors du chargement des zones'));
+            }
         }
     }
 
@@ -456,6 +472,44 @@ export class ZonesTreeWidget extends ReactWidget {
             ...this.getSortedFolders(),
             ...this.getSortedPlainZones().filter(zone => !isFiled(zone)),
         ];
+    }
+
+    /** Correspondance insensible à la casse et aux diacritiques. */
+    private fold(text: string): string {
+        return text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    }
+
+    /**
+     * Racines affichées : filtrées à plat (une fois, zones rangées incluses)
+     * quand une recherche est en cours ; l'arborescence sinon.
+     */
+    private visibleRoots(): ZoneDto[] {
+        const text = this.fold(this.zoneFilter.trim());
+        if (!text) {
+            return this.getRootZones();
+        }
+        const matches = this.getSortedZones().filter(z => this.fold(z.name).includes(text));
+        // Une zone rangée dont le dossier (déplié) matche aussi serait rendue
+        // deux fois : à plat et sous le dossier. Le dossier gagne.
+        const filedInExpandedMatch = new Set<number>();
+        for (const folder of matches) {
+            if (folder.is_folder && this.expandedZones.has(folder.id)) {
+                for (const id of folder.zone_ids ?? []) {
+                    filedInExpandedMatch.add(id);
+                }
+            }
+        }
+        return matches.filter(z => z.is_folder || !filedInExpandedMatch.has(z.id));
+    }
+
+    private setZoneFilter(value: string): void {
+        if (value === this.zoneFilter) {
+            return;
+        }
+        this.zoneFilter = value;
+        // L'élément actif peut avoir disparu de la liste filtrée.
+        this.activeItemId = undefined;
+        this.update();
     }
 
     /** Zones d'un dossier, dans l'ordre de tri courant (une zone masquée en est absente). */
@@ -1263,6 +1317,9 @@ export class ZonesTreeWidget extends ReactWidget {
             await this.zonesService.create({ name, description });
             form.reset();
             this.zoneFormExpanded = false;
+            this.addFormVisible = false;
+            this.zoneFilter = '';
+            this.activeItemId = undefined;
             await this.refresh();
             this.widgetEventsService.notifyZoneListChanged();
             this.messages.info(`Zone "${name}" créée`);
@@ -1341,25 +1398,21 @@ export class ZonesTreeWidget extends ReactWidget {
         return (
             <div className='zone-sort-controls'>
                 <select
-                    className='zone-sort-select'
+                    className='zone-sort-select geo-ui-field'
                     value={this.zoneSort.key}
                     onChange={event => this.setZoneSort({ key: event.currentTarget.value as ZoneSortKey })}
-                    title='Critere de tri'
-                    aria-label='Critere de tri des zones'
+                    title='Critère de tri'
+                    aria-label='Critère de tri des zones'
                 >
                     {ZONE_SORT_OPTIONS.map(option => (
                         <option key={option.key} value={option.key}>{option.label}</option>
                     ))}
                 </select>
-                <button
-                    type='button'
-                    className='theia-button zone-sort-direction'
+                <IconButton
+                    icon={this.zoneSort.direction === 'asc' ? 'codicon-arrow-up' : 'codicon-arrow-down'}
+                    label={this.zoneSort.direction === 'asc' ? 'Tri croissant' : 'Tri décroissant'}
                     onClick={() => this.toggleZoneSortDirection()}
-                    title={this.zoneSort.direction === 'asc' ? 'Tri croissant' : 'Tri decroissant'}
-                    aria-label='Inverser le tri des zones'
-                >
-                    {this.zoneSort.direction === 'asc' ? 'Asc' : 'Desc'}
-                </button>
+                />
             </div>
         );
     }
@@ -1409,7 +1462,7 @@ export class ZonesTreeWidget extends ReactWidget {
                 });
             }
         };
-        for (const zone of this.getRootZones()) {
+        for (const zone of this.visibleRoots()) {
             if (!zone.is_folder) {
                 pushZone(zone);
                 continue;
@@ -1539,15 +1592,84 @@ export class ZonesTreeWidget extends ReactWidget {
         // Les dialogues de déplacement, de copie et de fusion visent une vraie zone.
         const sortedZones = this.getSortedPlainZones();
 
+        const roots = this.visibleRoots();
+        const showAddForm = this.addFormVisible;
+        const zoneCount = this.zones.filter(zone => !zone.is_folder).length;
+        const filtering = this.zoneFilter.trim().length > 0;
+
         return (
-            <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '8px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '8px', boxSizing: 'border-box' }}>
+                {/* Ligne 1 : filtre + actions */}
+                <div className='zones-tree-toolbar-row'>
+                    <SearchInput
+                        ref={this.searchInputRef}
+                        label='Filtrer les zones et dossiers'
+                        placeholder='Filtrer les zones…'
+                        value={this.zoneFilter}
+                        onChange={event => this.setZoneFilter(event.target.value)}
+                        onKeyDown={event => {
+                            if (event.key === 'Escape' && this.zoneFilter) {
+                                event.preventDefault();
+                                this.setZoneFilter('');
+                            } else if (event.key === 'ArrowDown') {
+                                event.preventDefault();
+                                this.treeNodeRef.current?.focus();
+                            }
+                        }}
+                    />
+                    {filtering && (
+                        <IconButton
+                            icon='codicon-clear-all'
+                            label='Effacer le filtre'
+                            onClick={() => { this.setZoneFilter(''); this.searchInputRef.current?.focus(); }}
+                        />
+                    )}
+                    <IconButton
+                        icon='codicon-add'
+                        label='Nouvelle zone'
+                        aria-expanded={showAddForm}
+                        onClick={() => { this.addFormVisible = !this.addFormVisible; this.update(); }}
+                    />
+                    <IconButton
+                        icon='codicon-new-folder'
+                        label='Créer un dossier (regroupe plusieurs zones)'
+                        onClick={e => this.onAddFolderClick(e)}
+                    />
+                    <IconButton
+                        icon='codicon-refresh'
+                        label='Recharger les zones'
+                        onClick={() => void this.refresh()}
+                    />
+                </div>
+
+                {/* Ligne 2 : tri + compteur + repli */}
+                <div className='zones-tree-toolbar-row zones-tree-toolbar-row--sort'>
+                    {this.renderSortControls()}
+                    <span className='zones-tree-count'>{zoneCount} zone{zoneCount > 1 ? 's' : ''}</span>
+                    <IconButton
+                        icon='codicon-collapse-all'
+                        label='Tout replier'
+                        onClick={() => { this.expandedZones.clear(); this.activeItemId = undefined; this.update(); }}
+                    />
+                </div>
+
                 {/* Formulaire d'ajout de zone (compact: une ligne, description repliable) */}
+                {showAddForm && (
                 <form
                     className='zone-add-form'
                     onSubmit={e => this.onAddZoneSubmit(e)}
+                    onKeyDown={e => {
+                        if (e.key === 'Escape') {
+                            e.preventDefault();
+                            this.addFormVisible = false;
+                            this.update();
+                            this.searchInputRef.current?.focus();
+                        }
+                    }}
                 >
                     <div className='zone-add-row'>
                         <input
+                            autoFocus
                             className='zone-add-input'
                             name='name'
                             placeholder='Nouvelle zone'
@@ -1571,15 +1693,6 @@ export class ZonesTreeWidget extends ReactWidget {
                         >
                             ＋
                         </button>
-                        <button
-                            type='button'
-                            className='zone-add-toggle'
-                            onClick={e => this.onAddFolderClick(e)}
-                            aria-label='Créer un dossier'
-                            title='Créer un dossier (regroupe plusieurs zones)'
-                        >
-                            <span className='codicon codicon-new-folder' aria-hidden='true' />
-                        </button>
                     </div>
                     {this.zoneFormExpanded && (
                         <input
@@ -1590,15 +1703,36 @@ export class ZonesTreeWidget extends ReactWidget {
                         />
                     )}
                 </form>
-
-                {this.renderSortControls()}
+                )}
 
                 {/* Arbre de navigation */}
-                <div style={{ flex: 1, overflow: 'auto' }}>
-                    {this.zones.length === 0 ? (
-                        <EmptyState icon='fa-map-signs' title='Aucune zone' description='Créez une zone pour commencer.' />
+                <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+                    {this.treeStatus === 'loading' && this.zones.length === 0 ? (
+                        <LoadingState compact message='Chargement des zones…' />
+                    ) : this.treeStatus === 'error' && this.zones.length === 0 ? (
+                        <ErrorState
+                            compact
+                            title='Zones indisponibles'
+                            message='Vérifiez la connexion au serveur.'
+                            onRetry={() => void this.refresh()}
+                        />
+                    ) : this.zones.length === 0 ? (
+                        <EmptyState
+                            icon='fa-map-signs'
+                            title='Aucune zone'
+                            description='Créez une zone pour commencer.'
+                            action={<Button variant='secondary' onClick={() => { this.addFormVisible = true; this.update(); }}>Créer une zone</Button>}
+                        />
+                    ) : roots.length === 0 ? (
+                        <EmptyState
+                            icon='fa-search'
+                            title='Aucun résultat'
+                            description={`Aucune zone ne correspond à « ${this.zoneFilter.trim()} ».`}
+                            action={<Button variant='secondary' onClick={() => this.setZoneFilter('')}>Réinitialiser le filtre</Button>}
+                        />
                     ) : (
                         <div
+                            ref={this.treeNodeRef}
                             role='tree'
                             aria-label='Zones et géocaches'
                             tabIndex={0}
@@ -1608,7 +1742,7 @@ export class ZonesTreeWidget extends ReactWidget {
                             onBlur={() => this.onTreeBlur()}
                             style={{ outline: 'none' }}
                         >
-                            {this.getRootZones().map(zone => zone.is_folder
+                            {roots.map(zone => zone.is_folder
                                 ? this.renderFolderNode(zone)
                                 : this.renderZoneNode(zone))}
                         </div>
@@ -1715,12 +1849,20 @@ export class ZonesTreeWidget extends ReactWidget {
                         )}
                     </span>
                     <span className='codicon codicon-folder-library' aria-hidden='true' style={{ marginRight: 6 }} />
-                    <span className='zone-name'>
-                        {folder.name}
-                        <span style={{ opacity: 0.6, marginLeft: 4, fontSize: '0.85em' }}>
-                            ({count})
-                        </span>
-                    </span>
+                    <span className='zone-name'>{folder.name}</span>
+                    <span className='zone-row-badge'><Badge>{count}</Badge></span>
+                    <button
+                        type='button'
+                        className='zone-open-table'
+                        tabIndex={-1}
+                        title={`Ouvrir le tableau : ${folder.name}`}
+                        aria-label={`Ouvrir le tableau : ${folder.name}`}
+                        onMouseDown={e => e.stopPropagation()}
+                        onClick={e => { e.stopPropagation(); this.onZoneRowDoubleClick(folder); }}
+                        onDoubleClick={e => e.stopPropagation()}
+                    >
+                        <span className='codicon codicon-table' aria-hidden='true' />
+                    </button>
                 </div>
 
                 {isExpanded && (
@@ -1786,16 +1928,25 @@ export class ZonesTreeWidget extends ReactWidget {
                         )}
                     </span>
 
-                    {/* Icône dossier */}
-                    <span className={isExpanded ? 'codicon codicon-folder-opened' : 'codicon codicon-folder'} aria-hidden='true' style={{ marginRight: 6 }} />
+                    {/* Icône de zone */}
+                    <span className='codicon codicon-layers' aria-hidden='true' style={{ marginRight: 6 }} />
 
                     {/* Nom de la zone */}
-                    <span className='zone-name'>
-                        {zone.name}
-                        <span style={{ opacity: 0.6, marginLeft: 4, fontSize: '0.85em' }}>
-                            ({zone.geocaches_count})
-                        </span>
-                    </span>
+                    <span className='zone-name'>{zone.name}</span>
+
+                    <span className='zone-row-badge'><Badge>{zone.geocaches_count}</Badge></span>
+                    <button
+                        type='button'
+                        className='zone-open-table'
+                        tabIndex={-1}
+                        title={`Ouvrir le tableau : ${zone.name}`}
+                        aria-label={`Ouvrir le tableau : ${zone.name}`}
+                        onMouseDown={e => e.stopPropagation()}
+                        onClick={e => { e.stopPropagation(); this.onZoneRowDoubleClick(zone); }}
+                        onDoubleClick={e => e.stopPropagation()}
+                    >
+                        <span className='codicon codicon-table' aria-hidden='true' />
+                    </button>
                 </div>
 
                 {/* Géocaches (si la zone est dépliée) */}

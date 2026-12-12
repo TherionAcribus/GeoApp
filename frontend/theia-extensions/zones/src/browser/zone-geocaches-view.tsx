@@ -193,6 +193,8 @@ export const ZoneGeocachesView: React.FC<ZoneGeocachesViewProps> = props => {
     // Menu « Importer ▾ » : un seul bouton dans l'en-tête, les quatre sources
     // d'import dans un menu (clic extérieur / Échap pour fermer).
     const [importMenuOpen, setImportMenuOpen] = React.useState(false);
+    // <=560px : les contrôles d'import/sortie se replient derrière ce bouton.
+    const [showZoneActions, setShowZoneActions] = React.useState(false);
     const importMenuContainerRef = React.useRef<HTMLDivElement | null>(null);
     React.useEffect(() => {
         if (!importMenuOpen) {
@@ -227,10 +229,24 @@ export const ZoneGeocachesView: React.FC<ZoneGeocachesViewProps> = props => {
     const importZoneId = props.folderZones ? props.importZoneId : props.zoneId;
     const importZoneName = props.zones.find(z => z.id === importZoneId)?.name;
     return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: 8 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-            <h3 style={{ margin: 0 }}>{props.titleLabel}</h3>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+    <div className='geoapp-zone-view' style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: 8, boxSizing: 'border-box', minWidth: 0 }}>
+        <div className='geoapp-zone-view__header'>
+            <h3 className='geoapp-zone-view__title' title={props.titleLabel}>
+                <span className='codicon codicon-layers' aria-hidden='true' />
+                <span className='geoapp-zone-view__title-full'>{props.titleLabel}</span>
+                <span className='geoapp-zone-view__title-short'>{props.titleLabel.replace(/^Géocaches - /, '')}</span>
+            </h3>
+            <button
+                type='button'
+                className='geo-ui-button geo-ui-button--ghost geoapp-zone-view__actions-toggle'
+                aria-expanded={showZoneActions}
+                aria-label='Import et sortie'
+                title='Import et sortie'
+                onClick={() => setShowZoneActions(v => !v)}
+            >
+                <span className='codicon codicon-ellipsis' aria-hidden='true' />
+            </button>
+            <div className={`geoapp-zone-view__actions${showZoneActions ? ' geoapp-zone-view__actions--open' : ''}`}>
                 {props.folderZones && (
                     <label
                         style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.9em' }}
@@ -262,6 +278,7 @@ export const ZoneGeocachesView: React.FC<ZoneGeocachesViewProps> = props => {
                         <input
                             name='gc_code'
                             placeholder='Code GC (ex: GC12345)'
+                            aria-label="Code GC à importer dans cette zone"
                             title="Entrez un code GC pour l'importer dans cette zone"
                             disabled={props.isAddingGeocache}
                             style={{

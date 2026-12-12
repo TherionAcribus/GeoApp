@@ -178,3 +178,110 @@
     background: var(--theia-scrollbarSlider-hoverBackground);
 }
 
+
+/* --- En-tête en deux lignes : filtre/actions puis tri/compteur --- */
+.theia-zones-tree-widget .zones-tree-toolbar-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 6px;
+}
+
+.theia-zones-tree-widget .zones-tree-toolbar-row .geo-ui-field {
+    flex: 1;
+    min-width: 0;
+    height: 26px;
+    padding: 0 8px;
+    font-size: 0.9em;
+    background: var(--theia-input-background);
+    color: var(--theia-input-foreground);
+    border: 1px solid var(--theia-input-border, transparent);
+    border-radius: 3px;
+}
+
+.theia-zones-tree-widget .zones-tree-toolbar-row .geo-ui-field:focus {
+    outline: 1px solid var(--theia-focusBorder);
+    outline-offset: -1px;
+}
+
+.theia-zones-tree-widget .zones-tree-toolbar-row--sort {
+    margin-bottom: 8px;
+}
+
+.theia-zones-tree-widget .zones-tree-toolbar-row--sort .zone-sort-controls {
+    flex: 1;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.theia-zones-tree-widget .zones-tree-toolbar-row--sort .zone-sort-select {
+    height: 26px;
+}
+
+.theia-zones-tree-widget .zones-tree-count {
+    flex: none;
+    font-size: 0.8em;
+    color: var(--theia-descriptionForeground);
+    white-space: nowrap;
+}
+
+/* Compteur d'éléments : badge aligné à droite, chiffres tabulaires */
+.theia-zones-tree-widget .zone-row-badge {
+    flex: none;
+    margin-left: auto;
+    margin-right: 2px;
+}
+
+.theia-zones-tree-widget .zone-row-badge .geo-ui-badge {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Bouton « ouvrir le tableau » : visible au survol/focus ou tactile */
+.theia-zones-tree-widget .zone-open-table {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--theia-descriptionForeground);
+    cursor: pointer;
+    opacity: 0;
+}
+
+.theia-zones-tree-widget .zone-node:hover .zone-open-table,
+.theia-zones-tree-widget .zone-node:focus-within .zone-open-table,
+.theia-zones-tree-widget .zone-node--focused .zone-open-table,
+.theia-zones-tree-widget .zone-open-table:focus-visible {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .theia-zones-tree-widget .zone-open-table {
+        opacity: 0.8;
+    }
+}
+
+.theia-zones-tree-widget .zone-open-table:hover {
+    background: var(--theia-list-hoverBackground);
+    color: var(--theia-foreground);
+    opacity: 1;
+}
+
+/* Nom : occupe l'espace restant, ellipsis propre */
+.theia-zones-tree-widget .zone-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Zone active : filet accentué à gauche plutôt qu'un plein fond écrasant */
+.theia-zones-tree-widget .zone-node.zone-node--active {
+    box-shadow: inset 2px 0 0 var(--theia-textLink-foreground);
+}

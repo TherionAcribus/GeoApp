@@ -22,6 +22,10 @@ export interface ContextMenuProps {
     x: number;
     y: number;
     onClose: () => void;
+    /** Focus le premier item à l'ouverture (menu lancé au clavier : Maj+F10). */
+    focusOnOpen?: boolean;
+    /** Classe supplémentaire (bornes viewport, styles propres à un usage). */
+    className?: string;
 }
 
 /**
@@ -169,8 +173,16 @@ const MenuList: React.FC<{ items: ContextMenuItem[]; onClose: () => void }> = ({
     );
 };
 
-export const ContextMenu: React.FC<ContextMenuProps> = ({ items, x, y, onClose }) => {
+export const ContextMenu: React.FC<ContextMenuProps> = ({ items, x, y, onClose, focusOnOpen, className }) => {
     const menuRef = React.useRef<HTMLDivElement>(null);
+    const openerRef = React.useRef<HTMLElement | null>(null);
+    React.useEffect(() => {
+        // L'opener est capturé avant de focaliser le menu : Échap le rend.
+        openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        if (focusOnOpen) {
+            menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+        }
+    }, [focusOnOpen]);
 
     React.useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -181,6 +193,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ items, x, y, onClose }
 
         const handleEscape = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
+                openerRef.current?.focus({ preventScroll: true });
                 onClose();
             }
         };
@@ -197,7 +210,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ items, x, y, onClose }
     return (
         <div
             ref={menuRef}
-            className='geo-ui-menu'
+            className={className ? `geo-ui-menu ${className}` : 'geo-ui-menu'}
             role='menu'
             onKeyDown={(e) => handleMenuArrowKeys(e, e.currentTarget)}
             style={{

@@ -28,6 +28,8 @@ export interface GeocacheFilterBarProps {
     /** Libellé du compteur de résultats (« 12 trackable(s) ») — défaut « géocache(s) ». */
     resultLabel?: string;
     disabled?: boolean;
+    /** Remplace les pastilles de préréglages par une liste déroulante (barre étroite). */
+    compactPresets?: boolean;
 }
 
 const INPUT_STYLE: React.CSSProperties = {
@@ -51,6 +53,7 @@ export const GeocacheFilterBar: React.FC<GeocacheFilterBarProps> = ({
     resultCount,
     resultLabel = 'géocache(s)',
     disabled = false,
+    compactPresets = false,
 }) => {
     const [advancedFiltersOpen, setAdvancedFiltersOpen] = React.useState(false);
     const [autocompleteOpen, setAutocompleteOpen] = React.useState(false);
@@ -260,11 +263,13 @@ export const GeocacheFilterBar: React.FC<GeocacheFilterBarProps> = ({
     );
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <div style={{ position: 'relative' }}>
+        <div className='geoapp-gc-filterbar' style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className='geoapp-gc-filterbar__row' style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', maxWidth: '100%' }}>
+                <div className='geoapp-gc-filterbar__search' style={{ position: 'relative', minWidth: 0, maxWidth: '100%' }}>
                     <input
                         ref={searchInputRef}
+                        aria-label={compactPresets ? 'Rechercher dans les géocaches' : 'Rechercher'}
+                        className={compactPresets ? 'geo-ui-field geoapp-gc-filterbar__input' : undefined}
                         type="text"
                         value={searchQuery ?? ''}
                         disabled={disabled}
@@ -304,7 +309,7 @@ export const GeocacheFilterBar: React.FC<GeocacheFilterBarProps> = ({
                         }}
                         placeholder={placeholder}
                         title={'Recherche insensible à la casse et aux accents.\nJoker * : remplace zéro, une ou plusieurs lettres (ex. gr*tte).\nFiltres ciblés : @champ:valeur (ex. @diff:>=3).'}
-                        style={{ ...INPUT_STYLE, width: 280 }}
+                        style={{ ...INPUT_STYLE, width: compactPresets ? 'min(280px, 100%)' : 280 }}
                     />
 
                     {autocompleteOpen && autocompleteSuggestions.length > 0 && (
@@ -314,7 +319,7 @@ export const GeocacheFilterBar: React.FC<GeocacheFilterBarProps> = ({
                                 top: '100%',
                                 left: 0,
                                 marginTop: 4,
-                                width: 360,
+                                width: 'min(360px, 100cqw)',
                                 maxHeight: 220,
                                 overflowY: 'auto',
                                 border: '1px solid var(--theia-panel-border)',
@@ -353,18 +358,38 @@ export const GeocacheFilterBar: React.FC<GeocacheFilterBarProps> = ({
                     <span style={{ fontSize: '0.9em', opacity: 0.7 }}>{resultCount} {resultLabel}</span>
                 )}
 
+                <div className='geoapp-gc-toolbar__extra'>
                 <button
                     type="button"
                     onClick={() => setAdvancedFiltersOpen(o => !o)}
                     className="theia-button secondary"
                     disabled={disabled}
+                    aria-expanded={advancedFiltersOpen}
                     title="Afficher / masquer les filtres supplémentaires"
                 >
-                    {advancedFiltersOpen ? 'Masquer les filtres' : 'Filtres supplémentaires'}
+                    Filtres avancés
                     {advancedClauses.length > 0 && ` (${advancedClauses.length})`}
                 </button>
 
-                {presets.map(preset => (
+                {compactPresets ? (
+                    <select
+                        className='geo-ui-field'
+                        aria-label='Filtres rapides'
+                        value=''
+                        disabled={disabled}
+                        onChange={e => {
+                            const preset = presets.find(p => p.id === e.target.value);
+                            if (preset) {
+                                applyPreset(preset);
+                            }
+                        }}
+                    >
+                        <option value='' disabled>Préréglages…</option>
+                        {presets.map(preset => (
+                            <option key={preset.id} value={preset.id}>{preset.label}</option>
+                        ))}
+                    </select>
+                ) : presets.map(preset => (
                     <button
                         key={preset.id}
                         type="button"
@@ -377,6 +402,7 @@ export const GeocacheFilterBar: React.FC<GeocacheFilterBarProps> = ({
                         {preset.label}
                     </button>
                 ))}
+                </div>
             </div>
 
             {advancedFiltersOpen && (

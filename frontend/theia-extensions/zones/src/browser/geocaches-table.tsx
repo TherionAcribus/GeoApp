@@ -1,4 +1,5 @@
 ﻿import * as React from 'react';
+import { createPortal } from 'react-dom';
 import {
     useReactTable,
     getCoreRowModel,
@@ -36,6 +37,16 @@ import {
 } from './geocache-filter-shared';
 import type { DistanceOrigin } from './geocache-distance-origin-store';
 import { VIRTUAL_ROW_HEIGHT, useRowVirtualizer } from './virtualized-table-window';
+
+const ROW_HEIGHTS = { compact: 28, standard: VIRTUAL_ROW_HEIGHT, comfortable: 42 } as const;
+type Density = keyof typeof ROW_HEIGHTS;
+const DENSITY_STORAGE_KEY = 'geoapp.geocaches.density.v1';
+
+const COLUMN_PRESETS: Record<string, GeocachesTableColumnId[]> = {
+    Essentiel: ['gc_code', 'name', 'cache_type', 'difficulty', 'terrain', 'found'],
+    Résolution: ['gc_code', 'name', 'cache_type', 'solved', 'has_notes', 'is_corrected', 'waypoints_count'],
+    Terrain: ['gc_code', 'name', 'distance', 'difficulty', 'terrain', 'size', 'found', 'status', 'need_maintenance'],
+};
 import {
     ALL_GEOCACHES_TABLE_COLUMN_IDS,
     DEFAULT_GEOCACHES_TABLE_VISIBLE_COLUMNS,
@@ -662,36 +673,42 @@ export const GeocachesTable: React.FC<GeocachesTableProps> = ({
             setGlobalFilter(appliedSearchQuery.value);
         }
     }, [appliedSearchQuery]);
-    const [contextMenu, setContextMenu] = React.useState<{ items: ContextMenuItem[]; x: number; y: number } | null>(null);
+    const [contextMenu, setContextMenu] = React.useState<{ items: ContextMenuItem[]; x: number; y: number; viaKeyboard?: boolean } | null>(null);
     const [moveDialog, setMoveDialog] = React.useState<Geocache | null>(null);
     const [copyDialog, setCopyDialog] = React.useState<Geocache | null>(null);
+    // Menu Colonnes en <div popover> natif : light-dismiss et Échap natifs,
+    // positionné sous le bouton et borné au viewport.
+    const columnsMenuId = React.useId();
+    const columnsMenuRef = React.useRef<HTMLDivElement>(null);
+    const columnsButtonRef = React.useRef<HTMLButtonElement>(null);
     const [columnsMenuOpen, setColumnsMenuOpen] = React.useState(false);
-    const columnsMenuContainerRef = React.useRef<HTMLDivElement | null>(null);
-
-    // Le menu Colonnes se ferme au clic à l'extérieur et à Échap — sans ça il
-    // restait ouvert tant qu'on ne recliquait pas le bouton ou la croix.
+    // <=640px : densité/colonnes se replient derrière le bouton Options.
+    const [toolbarOptionsOpen, setToolbarOptionsOpen] = React.useState(false);
     React.useEffect(() => {
-        if (!columnsMenuOpen) {
+        const panel = columnsMenuRef.current;
+        if (!panel) {
             return;
         }
-        const onPointerDown = (event: MouseEvent) => {
-            const container = columnsMenuContainerRef.current;
-            if (container && !container.contains(event.target as Node)) {
-                setColumnsMenuOpen(false);
+        const onToggle = (): void => {
+            const open = panel.matches(':popover-open');
+            setColumnsMenuOpen(open);
+            if (!open) {
+                return;
             }
+            const rect = columnsButtonRef.current?.getBoundingClientRect();
+            panel.style.left = '0px';
+            panel.style.top = '0px';
+            const w = panel.offsetWidth;
+            const h = panel.offsetHeight;
+            const x = rect ? rect.left : 16;
+            const y = rect ? rect.bottom + 4 : 16;
+            panel.style.left = `${Math.max(8, Math.min(x, window.innerWidth - w - 8))}px`;
+            panel.style.top = `${Math.max(8, Math.min(y, window.innerHeight - h - 8))}px`;
+            panel.querySelector<HTMLElement>('select, input, button')?.focus({ preventScroll: true });
         };
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                setColumnsMenuOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', onPointerDown);
-        document.addEventListener('keydown', onKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', onPointerDown);
-            document.removeEventListener('keydown', onKeyDown);
-        };
-    }, [columnsMenuOpen]);
+        panel.addEventListener('toggle', onToggle);
+        return () => panel.removeEventListener('toggle', onToggle);
+    }, []);
 
     const [draggedColumnId, setDraggedColumnId] = React.useState<GeocachesTableColumnId | null>(null);
     const [columnDragTarget, setColumnDragTarget] = React.useState<{ id: GeocachesTableColumnId; position: 'before' | 'after' } | null>(null);
@@ -878,6 +895,10 @@ export const GeocachesTable: React.FC<GeocachesTableProps> = ({
         return map;
     }, [data, friendFinds, coverageByFriend, knownFriends]);
 
+    // Rempli après la définition de showContextMenu (ordre des hooks : le menu
+    // d'actions de ligne référence ce ref depuis les cellules de sélection).
+    const showContextMenuRef = React.useRef<(geocache: Geocache, event: React.MouseEvent | React.KeyboardEvent) => void>(() => {});
+
     const columns = React.useMemo<ColumnDef<Geocache>[]>(
         () => [
             {
@@ -890,10 +911,12 @@ export const GeocachesTable: React.FC<GeocachesTableProps> = ({
                     />
                 ),
                 cell: ({ row, table }) => (
+                    <span className='geoapp-gc-select-cell'>
                     <input
                         type="checkbox"
                         checked={row.getIsSelected()}
                         disabled={!row.getCanSelect()}
+                        aria-label={`Sélectionner ${row.original.gc_code}`}
                         // Hors ordre de tabulation : la ligne elle-même est
                         // focalisable et Espace fait la même chose — sinon Tab
                         // traverserait une case par ligne.
@@ -916,8 +939,21 @@ export const GeocachesTable: React.FC<GeocachesTableProps> = ({
                             }
                         }}
                     />
+                    <button
+                        type='button'
+                        className='geoapp-gc-row-actions'
+                        tabIndex={-1}
+                        title={`Actions pour ${row.original.gc_code}`}
+                        aria-label={`Actions pour ${row.original.gc_code}`}
+                        onMouseDown={e => e.stopPropagation()}
+                        onClick={e => { e.stopPropagation(); showContextMenuRef.current?.(row.original, e); }}
+                        onDoubleClick={e => e.stopPropagation()}
+                    >
+                        <span className='codicon codicon-ellipsis' aria-hidden='true' />
+                    </button>
+                    </span>
                 ),
-                size: 40,
+                size: 60,
             },
             {
                 accessorKey: 'gc_code',
@@ -1259,14 +1295,13 @@ ${origin}`}
                         {onRefresh && (
                             <button
                                 onClick={() => onRefresh(row.original.id)}
-                                className="theia-button secondary"
+                                className="geoapp-gc-cell-action"
                                 // Hors ordre de tabulation : la navigation
                                 // clavier se fait par ligne, les actions sont
                                 // dans la barre de sélection.
                                 tabIndex={-1}
                                 title="Rafraîchir cette géocache"
                                 aria-label="Rafraîchir cette géocache"
-                                style={{ padding: '2px 6px', fontSize: '0.85em' }}
                             >
                                 <span className='codicon codicon-refresh' aria-hidden="true" />
                             </button>
@@ -1274,11 +1309,10 @@ ${origin}`}
                         {onDelete && (
                             <button
                                 onClick={() => onDelete(row.original)}
-                                className="theia-button secondary"
+                                className="geoapp-gc-cell-action geoapp-gc-cell-action--danger"
                                 tabIndex={-1}
                                 title="Supprimer cette géocache"
                                 aria-label="Supprimer cette géocache"
-                                style={{ padding: '2px 6px', fontSize: '0.85em', color: 'var(--theia-errorForeground)' }}
                             >
                                 <span className='codicon codicon-trash' aria-hidden="true" />
                             </button>
@@ -1336,25 +1370,29 @@ ${origin}`}
     const zoneStats = React.useMemo(() => {
         const needsMaintenance = GEOCACHE_FILTER_ACCESSORS.need_maintenance as (gc: Geocache) => boolean;
         const stats: Array<{ id: string; label: string; count: number; searchQuery: string }> = [
-            { id: 'found', label: 'trouvée(s)', count: data.filter(g => g.found === true).length, searchQuery: '@found:true' },
-            { id: 'not-found', label: 'non trouvée(s)', count: data.filter(g => g.found !== true).length, searchQuery: '@found:false' },
+            { id: 'found', label: 'Trouvées', count: data.filter(g => g.found === true).length, searchQuery: '@found:true' },
+            { id: 'not-found', label: 'Non trouvées', count: data.filter(g => g.found !== true).length, searchQuery: '@found:false' },
             {
                 id: 'unsolved-mysteries',
-                label: 'mystery(s) à résoudre',
+                label: 'Mysteries à résoudre',
                 count: data.filter(g => g.cache_type === 'Mystery' && (g.solved ?? 'not_solved') !== 'solved').length,
                 searchQuery: '@type:mystery @solved:not_solved,in_progress',
             },
-            { id: 'archived', label: 'archivée(s)', count: data.filter(g => g.status === 'archived').length, searchQuery: '@status:archived' },
-            { id: 'corrected', label: 'corrigée(s)', count: data.filter(g => g.is_corrected).length, searchQuery: '@corrigée:oui' },
-            { id: 'maintenance', label: 'maintenance', count: data.filter(g => needsMaintenance(g)).length, searchQuery: '@maintenance:oui' },
+            { id: 'in-progress', label: 'En cours', count: data.filter(g => g.solved === 'in_progress').length, searchQuery: '@solved:in_progress' },
+            { id: 'archived', label: 'Archivées', count: data.filter(g => g.status === 'archived').length, searchQuery: '@status:archived' },
+            { id: 'corrected', label: 'Corrigées', count: data.filter(g => g.is_corrected).length, searchQuery: '@corrigée:oui' },
+            { id: 'maintenance', label: 'Maintenance', count: data.filter(g => needsMaintenance(g)).length, searchQuery: '@maintenance:oui' },
         ];
         return stats.filter(s => s.count > 0);
     }, [data]);
+
+    const zoneFoundCount = zoneStats.find(st => st.id === 'found')?.count ?? 0;
 
     // « Trouvées cette année » est dynamique : la borne est recalculée à
     // chaque montage du tableau.
     const filterPresets = React.useMemo<FilterPreset[]>(() => [
         ...ZONE_FILTER_PRESETS,
+        { id: 'in-progress', label: 'En cours', searchQuery: '@solved:in_progress' },
         { id: 'found-this-year', label: 'Trouvées cette année', searchQuery: `@decouverte:>=${new Date().getFullYear()}` },
     ], []);
 
@@ -1501,12 +1539,38 @@ ${origin}`}
     }, [selectedGeocacheIds]);
 
     const tableScrollRef = React.useRef<HTMLDivElement>(null);
+
+    // Densité des lignes (persistée en local, tolérante aux valeurs invalides).
+    const [density, setDensityState] = React.useState<Density>(() => {
+        try {
+            const stored = window.localStorage.getItem(DENSITY_STORAGE_KEY);
+            return stored !== null && Object.prototype.hasOwnProperty.call(ROW_HEIGHTS, stored) ? stored as Density : 'standard';
+        } catch {
+            return 'standard';
+        }
+    });
+    const setDensity = (value: Density): void => {
+        setDensityState(value);
+        try {
+            window.localStorage.setItem(DENSITY_STORAGE_KEY, value);
+        } catch { /* stockage indisponible : la densité reste en mémoire */ }
+    };
+    const rowHeight = ROW_HEIGHTS[density];
+    // Ancre visuelle : la même ligne reste visible quand la hauteur change.
+    const prevRowHeight = React.useRef(rowHeight);
+    React.useLayoutEffect(() => {
+        const el = tableScrollRef.current;
+        if (el && prevRowHeight.current !== rowHeight) {
+            el.scrollTop = Math.round(el.scrollTop / prevRowHeight.current * rowHeight);
+        }
+        prevRowHeight.current = rowHeight;
+    }, [rowHeight]);
     // Ligne focalisée au clavier (roving tabindex : une seule ligne est dans
     // l'ordre de tabulation). Conservée par id pour survivre au tri/filtrage.
     const [focusedRowId, setFocusedRowId] = React.useState<string | null>(null);
 
     const tableRows = table.getRowModel().rows;
-    const { startIndex, endIndex, paddingTop, paddingBottom } = useRowVirtualizer(tableRows.length, tableScrollRef);
+    const { startIndex, endIndex, paddingTop, paddingBottom } = useRowVirtualizer(tableRows.length, tableScrollRef, rowHeight);
     const virtualRows = tableRows.slice(startIndex, endIndex);
     const visibleColumnCount = table.getVisibleLeafColumns().length;
     // Roving tabindex : la ligne focalisée est le seul arrêt de Tab dans le
@@ -1527,8 +1591,8 @@ ${origin}`}
         if (!el) {
             return;
         }
-        const top = index * VIRTUAL_ROW_HEIGHT;
-        const bottom = top + VIRTUAL_ROW_HEIGHT;
+        const top = index * rowHeight;
+        const bottom = top + rowHeight;
         if (top < el.scrollTop) {
             el.scrollTop = top;
         } else if (bottom > el.scrollTop + el.clientHeight) {
@@ -1569,7 +1633,9 @@ ${origin}`}
         }
         const target = event.target as HTMLElement;
         const onNativeControl = target instanceof HTMLInputElement || target instanceof HTMLButtonElement;
-        const currentIndex = tableRows.findIndex(row => row.id === focusedRowId);
+        // La ligne visée par la frappe (case, bouton…) prime sur le focus mémorisé.
+        const targetRow = target.closest<HTMLElement>('tr[data-row-id]');
+        const currentIndex = tableRows.findIndex(row => row.id === (targetRow?.dataset.rowId ?? focusedRowId));
 
         const moveFocus = (nextIndex: number, extendSelection: boolean): void => {
             const clamped = Math.max(0, Math.min(tableRows.length - 1, nextIndex));
@@ -1621,6 +1687,24 @@ ${origin}`}
                 event.preventDefault();
                 onRowClick?.(tableRows[currentIndex].original);
                 return;
+            case 'ContextMenu':
+                if (currentIndex >= 0) {
+                    event.preventDefault();
+                    if (targetRow) {
+                        setFocusedRowId(tableRows[currentIndex].id);
+                    }
+                    showContextMenuRef.current?.(tableRows[currentIndex].original, event);
+                }
+                return;
+            case 'F10':
+                if (event.shiftKey && currentIndex >= 0) {
+                    event.preventDefault();
+                    if (targetRow) {
+                        setFocusedRowId(tableRows[currentIndex].id);
+                    }
+                    showContextMenuRef.current?.(tableRows[currentIndex].original, event);
+                }
+                return;
             default:
                 if ((event.ctrlKey || event.metaKey) && (event.key === 'a' || event.key === 'A') && !onNativeControl) {
                     event.preventDefault();
@@ -1629,9 +1713,22 @@ ${origin}`}
         }
     };
 
-    const showContextMenu = (geocache: Geocache, event: React.MouseEvent) => {
+    const showContextMenu = (geocache: Geocache, event: React.MouseEvent | React.KeyboardEvent): void => {
         event.preventDefault();
         event.stopPropagation();
+        let x: number;
+        let y: number;
+        if ('clientX' in event) {
+            x = event.clientX;
+            y = event.clientY;
+        } else {
+            // Ouverture clavier (Maj+F10 / touche Menu) : ancré sur la ligne.
+            const rect = (event.target as HTMLElement).getBoundingClientRect();
+            x = rect.left + Math.min(rect.width - 8, 24);
+            y = rect.bottom + 2;
+        }
+        x = Math.max(4, Math.min(x, window.innerWidth - 260));
+        y = Math.max(4, Math.min(y, window.innerHeight - 320));
 
         const items: ContextMenuItem[] = [
             {
@@ -1699,10 +1796,12 @@ ${origin}`}
 
         setContextMenu({
             items,
-            x: event.clientX,
-            y: event.clientY
+            x,
+            y,
+            viaKeyboard: !('clientX' in event)
         });
     };
+    showContextMenuRef.current = showContextMenu;
 
 
     const toggleColumn = React.useCallback(
@@ -1812,10 +1911,20 @@ ${origin}`}
     }, [updateVisibleColumnIds]);
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: 8 }}>
+        <div className='geoapp-gc-workspace'>
             {/* Toolbar */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 0' }}>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className={`geoapp-gc-toolbar${toolbarOptionsOpen ? ' geoapp-gc-toolbar--options-open' : ''}`}>
+                <div className='geoapp-gc-toolbar__group'>
+                    <button
+                        type='button'
+                        className='geo-ui-button geo-ui-button--ghost geoapp-gc-toolbar__options-toggle'
+                        aria-expanded={toolbarOptionsOpen}
+                        aria-label='Options du tableau'
+                        title='Options du tableau'
+                        onClick={() => setToolbarOptionsOpen(v => !v)}
+                    >
+                        <span className='codicon codicon-settings-gear' aria-hidden='true' />
+                    </button>
                     <GeocacheFilterBar
                         searchQuery={globalFilter}
                         advancedClauses={advancedClauses}
@@ -1825,10 +1934,24 @@ ${origin}`}
                         enumOptionsByField={enumOptionsByField}
                         presets={filterPresets}
                         resultCount={filteredData.length}
+                        compactPresets
                     />
-                    <div ref={columnsMenuContainerRef} style={{ position: 'relative' }}>
+                    <div className='geoapp-gc-toolbar__extra'>
+                    <select
+                        className='geo-ui-field geoapp-gc-density'
+                        aria-label='Densité des lignes'
+                        title='Hauteur des lignes du tableau'
+                        value={density}
+                        onChange={e => setDensity(e.target.value as Density)}
+                    >
+                        <option value='compact'>Compacte</option>
+                        <option value='standard'>Standard</option>
+                        <option value='comfortable'>Confortable</option>
+                    </select>
+                    <div>
                         <button
-                            onClick={() => setColumnsMenuOpen(open => !open)}
+                            ref={columnsButtonRef}
+                            popoverTarget={columnsMenuId}
                             aria-expanded={columnsMenuOpen}
                             aria-haspopup="dialog"
                             className="theia-button secondary"
@@ -1836,28 +1959,18 @@ ${origin}`}
                         >
                             Colonnes ({activeVisibleColumnIds.length})
                         </button>
-                        {columnsMenuOpen && (
-                            <div
-                                style={{
-                                    position: 'absolute',
-                                    top: '100%',
-                                    left: 0,
-                                    marginTop: 4,
-                                    width: 320,
-                                    maxHeight: 420,
-                                    overflowY: 'auto',
-                                    border: '1px solid var(--theia-panel-border)',
-                                    background: 'var(--theia-editor-background)',
-                                    borderRadius: 3,
-                                    zIndex: 12,
-                                    boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
-                                    padding: 8
-                                }}
-                            >
+                        <div
+                            ref={columnsMenuRef}
+                            id={columnsMenuId}
+                            popover='auto'
+                            role='dialog'
+                            aria-label='Colonnes du tableau'
+                            className='geoapp-gc-columns-menu'
+                        >
                                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', marginBottom: 8 }}>
                                     <div style={{ fontWeight: 600 }}>Colonnes</div>
                                     <button
-                                        onClick={() => setColumnsMenuOpen(false)}
+                                        onClick={() => columnsMenuRef.current?.hidePopover()}
                                         className="theia-button secondary"
                                         style={{ padding: '2px 6px' }}
                                         title="Fermer"
@@ -1866,6 +1979,23 @@ ${origin}`}
                                         <span className="codicon codicon-close" />
                                     </button>
                                 </div>
+                                <select
+                                    className='geo-ui-field'
+                                    aria-label='Choisir une vue de colonnes'
+                                    value=''
+                                    style={{ width: '100%', marginBottom: 8 }}
+                                    onChange={e => {
+                                        const preset = COLUMN_PRESETS[e.target.value];
+                                        if (preset) {
+                                            updateVisibleColumnIds([...preset]);
+                                        }
+                                    }}
+                                >
+                                    <option value='' disabled>Choisir une vue…</option>
+                                    {Object.keys(COLUMN_PRESETS).map(name => (
+                                        <option key={name} value={name}>{name}</option>
+                                    ))}
+                                </select>
                                 <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
                                     <button onClick={showAllColumns} className="theia-button secondary">
                                         Tout afficher
@@ -1987,8 +2117,8 @@ ${origin}`}
                                         </div>
                                     </>
                                 )}
-                            </div>
-                        )}
+                        </div>
+                    </div>
                     </div>
                     {outingMode && (
                         <OutingTableFilters
@@ -2006,10 +2136,18 @@ ${origin}`}
 
             {/* Résumé de la zone : compteurs cliquables — chaque puce applique
                 la requête correspondante, la recliquer la retire. */}
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.85em', opacity: 0.7 }}>
-                    {data.length} géocache(s)
+            <div className='geoapp-gc-summary'>
+                <span className='geoapp-gc-summary__count'>
+                    {data.length} géocache{data.length > 1 ? 's' : ''}
                 </span>
+                <progress
+                    className='geoapp-gc-found-meter'
+                    aria-label='Géocaches trouvées'
+                    max={data.length || 1}
+                    value={zoneFoundCount}
+                    title={`${zoneFoundCount} trouvée${zoneFoundCount > 1 ? 's' : ''} sur ${data.length}`}
+                />
+                <span className='geoapp-gc-summary__pct'>{data.length ? Math.round(zoneFoundCount / data.length * 100) : 0} %</span>
                 {zoneStats.map(stat => {
                     const active = globalFilter.trim() === stat.searchQuery;
                     return (
@@ -2019,11 +2157,11 @@ ${origin}`}
                             className={`geoapp-gc-stat-chip${active ? ' geoapp-gc-stat-chip--active' : ''}`}
                             aria-pressed={active}
                             title={active
-                                ? `Retirer le filtre « ${stat.label} »`
-                                : `Filtrer sur ${stat.searchQuery}`}
+                                ? 'Retirer ce filtre (la recherche complète est effacée)'
+                                : `Remplace le filtre courant par « ${stat.label} » (${stat.searchQuery})`}
                             onClick={() => setGlobalFilter(active ? '' : stat.searchQuery)}
                         >
-                            {stat.count} {stat.label}
+                            {stat.label} <strong>{stat.count}</strong>
                         </button>
                     );
                 })}
@@ -2179,7 +2317,7 @@ ${origin}`}
                     </>
                 ) : (
                     <span className="geoapp-gc-actionbar__empty">
-                        Sélectionnez des géocaches pour afficher les actions
+                        Clic : sélectionner · Double-clic : ouvrir · Maj+clic : plage
                     </span>
                 )}
             </div>
@@ -2189,8 +2327,29 @@ ${origin}`}
                 ref={tableScrollRef}
                 className="geoapp-gc-table__scroll"
                 onKeyDown={handleTableKeyDown}
-                style={{ ['--geoapp-gc-row-height' as string]: `${VIRTUAL_ROW_HEIGHT}px` } as React.CSSProperties}
+                style={{ ['--geoapp-gc-row-height' as string]: `${rowHeight}px` } as React.CSSProperties}
             >
+                {tableRows.length === 0 && data.length > 0 && (
+                    <div className='geoapp-gc-noresult' role='status'>
+                        <span>Aucune géocache ne correspond aux filtres actuels.</span>
+                        <button
+                            type='button'
+                            className='theia-button secondary'
+                            onClick={() => {
+                                setGlobalFilter('');
+                                setAdvancedClauses([]);
+                                if (outingScopeOnly) {
+                                    setOutingScopeOnly(false);
+                                }
+                                if (friendFilter !== 'none') {
+                                    onFriendFilterChange?.('none');
+                                }
+                            }}
+                        >
+                            Effacer les filtres
+                        </button>
+                    </div>
+                )}
                 <table className="geoapp-gc-table" aria-label='Géocaches de la zone'>
                     <thead>
                         {table.getHeaderGroups().map(headerGroup => (
@@ -2303,14 +2462,18 @@ ${origin}`}
                 </table>
             </div>
 
-            {/* Menu contextuel */}
-            {contextMenu && (
+            {/* Menu contextuel : portal body — le conteneur requêtes + overflow
+                du workspace le rognerait sinon. */}
+            {contextMenu && createPortal(
                 <ContextMenu
                     items={contextMenu.items}
                     x={contextMenu.x}
                     y={contextMenu.y}
+                    focusOnOpen={contextMenu.viaKeyboard}
+                    className='geoapp-gc-context-menu'
                     onClose={() => setContextMenu(null)}
-                />
+                />,
+                document.body
             )}
 
             {/* Dialog de déplacement */}
