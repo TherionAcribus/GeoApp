@@ -15,7 +15,6 @@ import { TasksService } from '../common/task-protocol';
 import { PluginsServiceImpl } from './services/plugins-service';
 import { GeoAppAiScorerModelResolver } from './services/ai-scorer-model-resolver';
 import { TasksServiceImpl } from './services/tasks-service';
-import { BatchPluginService } from './services/batch-plugin-service';
 import { PluginsBrowserWidget } from './plugins-browser-widget';
 import { PluginExecutorWidget } from './plugin-executor-widget';
 import { BatchPluginExecutorWidget } from './batch-plugin-executor-widget';
@@ -36,8 +35,7 @@ export default new ContainerModule(bind => {
     bind(GeoAppAiScorerModelResolver).toSelf().inSingletonScope();
     bind(TasksService).to(TasksServiceImpl).inSingletonScope();
     bind(TasksServiceImpl).toSelf().inSingletonScope();
-    bind(BatchPluginService).to(BatchPluginService).inSingletonScope();
-    
+
     // Widget Plugins Browser
     bind(PluginsBrowserWidget).toSelf();
     bind(WidgetFactory).toDynamicValue(ctx => ({
