@@ -1,8 +1,8 @@
 {
   "private": true,
   "name": "theia-ide-browser-app",
-  "description": "Eclipse Theia IDE browser product",
-  "productName": "Theia IDE",
+  "description": "GeoApp",
+  "productName": "GeoApp",
   "version": "1.76.200",
   "license": "MIT",
   "author": "Eclipse Theia <theia-dev@eclipse.org>",
@@ -21,10 +21,13 @@
   "theia": {
     "frontend": {
       "config": {
-        "applicationName": "Theia IDE",
+        "applicationName": "GeoApp",
+        "defaultLocale": "fr",
+        "defaultTheme": "geoapp-expedition",
         "warnOnPotentiallyInsecureHostPattern": false,
         "preferences": {
-          "toolbar.showToolbar": true,
+          "workbench.colorTheme": "geoapp-expedition",
+          "toolbar.showToolbar": false,
           "files.enableTrash": false,
           "security.workspace.trust.enabled": false,
           "ai-features.openAiOfficial.useResponseApi": true,

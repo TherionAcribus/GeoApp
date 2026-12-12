@@ -8,15 +8,109 @@
  ********************************************************************************/
 
 :root {
-    --theia-branding-logo: url(../icons/TheiaIDE.png);
+    --theia-ui-font-family: 'Source Sans 3', 'Segoe UI', sans-serif;
+    --theia-branding-logo: url(../icons/geoapp.svg);
 }
 
 .theia-icon {
-    background-image: url("../icons/512-512.png");
+    background-image: url("../icons/geoapp.svg");
     background-position: center;
     background-repeat: no-repeat;
     background-size: contain;
   }
+
+/* ── Thème GeoApp — Expédition ─────────────────────────────── */
+/* Les variables inline de Theia sont posées sur :root ; on les
+   surcharge sur body quand le thème est actif (classe sur html). */
+html.geoapp-expedition body {
+    --theia-foreground: #e6edf0;
+    --theia-descriptionForeground: #a6b6c1;
+    --theia-focusBorder: #2dd4bf;
+    --theia-textLink-foreground: #2dd4bf;
+    --theia-textLink-activeForeground: #58e2ce;
+
+    --theia-editor-background: #151b20;
+    --theia-sideBar-background: #1b232a;
+    --theia-panel-background: #1b232a;
+    --theia-activityBar-background: #10171c;
+    --theia-statusBar-background: #103d40;
+    --theia-statusBar-noFolderBackground: #103d40;
+    --theia-statusBar-foreground: #dcfff8;
+    --theia-statusBarItem-remoteBackground: #103d40;
+    --theia-statusBarItem-remoteForeground: #dcfff8;
+
+    --theia-editorGroupHeader-tabsBackground: #10171c;
+    --theia-editorGroupHeader-noTabsBackground: #10171c;
+    --theia-tab-activeBackground: #151b20;
+    --theia-tab-inactiveBackground: #1b232a;
+    --theia-tab-activeForeground: #e6edf0;
+    --theia-tab-inactiveForeground: #a6b6c1;
+    --theia-tab-activeBorderTop: #2dd4bf;
+    --theia-tab-border: #10171c;
+    --theia-tab-unfocusedActiveBorderTop: #1f6f68;
+
+    --theia-menubar-selectionBackground: #1b232a;
+    --theia-menubar-selectionForeground: #e6edf0;
+    --theia-menu-background: #1b232a;
+    --theia-menu-foreground: #e6edf0;
+    --theia-menu-border: #34434d;
+    --theia-menu-selectionBackground: #165451;
+    --theia-menu-selectionForeground: #e6edf0;
+    --theia-menu-separatorBackground: #34434d;
+
+    --theia-titleBar-activeBackground: #10171c;
+    --theia-titleBar-activeForeground: #e6edf0;
+    --theia-titleBar-inactiveBackground: #151b20;
+
+    --theia-button-background: #08766d;
+    --theia-button-foreground: #fff;
+    --theia-button-hoverBackground: #096860;
+    --theia-button-secondaryBackground: #1b232a;
+    --theia-button-secondaryForeground: #e6edf0;
+    --theia-button-secondaryHoverBackground: #243038;
+
+    --theia-input-background: #10171c;
+    --theia-input-foreground: #e6edf0;
+    --theia-input-border: #34434d;
+    --theia-inputOption-activeBorder: #2dd4bf;
+    --theia-input-placeholderForeground: #a6b6c1;
+    --theia-inputValidation-infoBorder: #2dd4bf;
+    --theia-dropdown-background: #10171c;
+    --theia-dropdown-foreground: #e6edf0;
+    --theia-dropdown-border: #34434d;
+
+    --theia-list-hoverBackground: #243038;
+    --theia-list-activeSelectionBackground: #165451;
+    --theia-list-activeSelectionForeground: #e6edf0;
+    --theia-list-inactiveSelectionBackground: #1c3a3d;
+    --theia-list-inactiveSelectionForeground: #e6edf0;
+    --theia-list-focusOutline: #2dd4bf;
+    --theia-list-highlightForeground: #2dd4bf;
+    --theia-tree-indentGuidesStroke: #34434d;
+
+    --theia-widget-border: #34434d;
+    --theia-panel-border: #34434d;
+    --theia-sideBar-border: #34434d;
+    --theia-editorGroup-border: #34434d;
+    --theia-activityBar-border: #34434d;
+    --theia-activityBar-foreground: #e6edf0;
+    --theia-activityBar-inactiveForeground: #a6b6c1;
+    --theia-activityBar-activeBorder: #2dd4bf;
+    --theia-activityBarBadge-background: #2dd4bf;
+    --theia-activityBarBadge-foreground: #102025;
+
+    --theia-toolbar-background: #10171c;
+    --theia-toolbar-hoverBackground: #243038;
+    --theia-toolbar-activeBackground: #165451;
+
+    --theia-notifications-background: #1b232a;
+    --theia-notifications-border: #34434d;
+    --theia-notificationLink-foreground: #2dd4bf;
+
+    --theia-scrollbarSlider-background: rgba(166, 182, 193, 0.2);
+    --theia-scrollbarSlider-hoverBackground: rgba(166, 182, 193, 0.35);
+    --theia-scrollbarSlider-activeBackground: rgba(45, 212, 191, 0.5);
+}
 
 .gs-blue-header {
     color: var(--theia-charts-blue, #5088e7);
@@ -81,23 +175,33 @@ ul.theia-aboutExtensions {
 .geoapp-welcome {
     display: flex;
     flex-direction: column;
-    padding: 40px 56px;
+    padding: 40px clamp(20px, 6vw, 56px);
     max-width: 860px;
     margin: 0 auto;
     min-height: 100%;
     overflow-y: auto;
     color: var(--theia-foreground);
     box-sizing: border-box;
+    container-type: inline-size;
+    overflow-wrap: anywhere;
 }
 
 /* Hero */
 .geoapp-welcome-hero {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 24px;
     margin-bottom: 36px;
     padding-bottom: 28px;
     border-bottom: 1px solid var(--theia-widget-border);
+    /* Motif de courbes de niveau, discret, derrière le logo. */
+    background-image:
+        radial-gradient(circle at 78% 120%, transparent 34%, rgba(45, 212, 191, 0.06) 34.5%, rgba(45, 212, 191, 0.06) 36%, transparent 36.5%),
+        radial-gradient(circle at 78% 120%, transparent 46%, rgba(45, 212, 191, 0.05) 46.5%, rgba(45, 212, 191, 0.05) 48%, transparent 48.5%),
+        radial-gradient(circle at 78% 120%, transparent 58%, rgba(45, 212, 191, 0.04) 58.5%, rgba(45, 212, 191, 0.04) 60%, transparent 60.5%),
+        radial-gradient(circle at 78% 120%, transparent 70%, rgba(45, 212, 191, 0.03) 70.5%, rgba(45, 212, 191, 0.03) 72%, transparent 72.5%);
+    background-repeat: no-repeat;
 }
 
 .geoapp-welcome-logo {
@@ -155,7 +259,7 @@ ul.theia-aboutExtensions {
     flex-direction: column;
     gap: 2px;
     flex: 1;
-    min-width: 220px;
+    min-width: min(100%, 220px);
     font-size: 0.86rem;
 }
 
@@ -167,6 +271,7 @@ ul.theia-aboutExtensions {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    min-width: 0;
 }
 
 .geoapp-welcome-ai-banner-actions .theia-button {
@@ -175,11 +280,31 @@ ul.theia-aboutExtensions {
 
 .geoapp-welcome-ai-ready {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     margin: -16px 0 24px;
     font-size: 0.8rem;
     color: var(--theia-descriptionForeground);
+}
+
+.geoapp-welcome-ai-setup-link {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 6px;
+    margin: -16px 0 24px;
+    font-size: 0.8rem;
+    color: var(--theia-textLink-foreground);
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+.geoapp-welcome-ai-setup-link:hover {
+    color: var(--theia-textLink-activeForeground);
 }
 
 .geoapp-welcome-ai-ready .codicon {
@@ -195,10 +320,10 @@ ul.theia-aboutExtensions {
     margin: 0 0 14px 0;
 }
 
-/* Cards grid */
+/* Cards grid : 3 colonnes en large, 2 puis 1 en étroit. */
 .geoapp-welcome-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
     gap: 10px;
     margin-bottom: 28px;
 }
@@ -208,6 +333,9 @@ ul.theia-aboutExtensions {
     align-items: center;
     gap: 14px;
     padding: 14px 16px;
+    font: inherit;
+    text-align: left;
+    min-width: 0;
     border-radius: 8px;
     background: var(--theia-sideBar-background);
     border: 1px solid var(--theia-widget-border);
@@ -240,11 +368,13 @@ ul.theia-aboutExtensions {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    background: rgba(45, 212, 191, 0.14);
+    border: 1px solid rgba(45, 212, 191, 0.28);
 }
 
 .geoapp-welcome-card-icon .codicon {
     font-size: 19px;
-    color: #fff;
+    color: var(--theia-textLink-foreground);
 }
 
 .geoapp-welcome-card-body {
@@ -299,4 +429,26 @@ ul.theia-aboutExtensions {
     border-radius: 4px;
     color: inherit;
     margin: 0 2px;
+}
+/* Bouton principal lisible (fond teal foncé, texte clair) */
+html.geoapp-expedition .geoapp-welcome-ai-banner-actions .theia-button:not(.secondary) {
+    background-color: var(--theia-button-background);
+}
+
+html.geoapp-expedition .geoapp-welcome-ai-banner-actions .theia-button:not(.secondary):hover {
+    background-color: var(--theia-button-hoverBackground);
+}
+
+@container (max-width: 340px) {
+    .geoapp-welcome-hero { gap: 8px; flex-wrap: wrap; margin-bottom: 24px; padding-bottom: 16px; }
+    .geoapp-welcome-logo { width: 40px; height: 40px; }
+    .geoapp-welcome-app-name { font-size: 1.5rem; }
+    .geoapp-welcome-card { padding: 10px; gap: 8px; flex-wrap: wrap; }
+    .geoapp-welcome-card-title { white-space: normal; }
+    .geoapp-welcome-ai-banner { padding: 10px; gap: 8px; }
+    .geoapp-welcome-tip, .geoapp-welcome .gs-preference { white-space: normal; flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .geoapp-welcome-card, .geoapp-welcome-card:hover { transition: none; transform: none; }
 }

@@ -16,7 +16,7 @@ export interface ExternalBrowserLinkProps {
     windowService: WindowService;
 }
 
-function BrowserLink(props: ExternalBrowserLinkProps): JSX.Element {
+function BrowserLink(props: ExternalBrowserLinkProps): React.JSX.Element {
     return <a
         role={'button'}
         tabIndex={0}

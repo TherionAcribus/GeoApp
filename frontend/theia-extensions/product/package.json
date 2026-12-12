@@ -19,7 +19,8 @@
   "theiaExtensions": [
     {
       "frontend": "lib/browser/theia-ide-frontend-module",
-      "electronMain": "lib/electron-main/theia-ide-main-module"
+      "electronMain": "lib/electron-main/theia-ide-main-module",
+      "backend": "lib/node/geoapp-localization"
     }
   ],
   "keywords": [

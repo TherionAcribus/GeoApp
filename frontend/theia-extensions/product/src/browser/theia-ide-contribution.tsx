@@ -11,13 +11,39 @@ import { inject, injectable } from '@theia/core/shared/inversify';
 import { CommonMenus } from '@theia/core/lib/browser/common-frontend-contribution';
 import { ApplicationShell, FrontendApplicationContribution } from '@theia/core/lib/browser';
 import { Command, CommandContribution, CommandRegistry } from '@theia/core/lib/common/command';
-import { MenuContribution, MenuModelRegistry, MenuPath } from '@theia/core/lib/common/menu';
+import { MAIN_MENU_BAR, MenuContribution, MenuModelRegistry, MenuPath } from '@theia/core/lib/common/menu';
+import { ThemeService } from '@theia/core/lib/browser/theming';
+import { StatusBar, StatusBarAlignment } from '@theia/core/lib/browser/status-bar/status-bar';
 import { WindowService } from '@theia/core/lib/browser/window/window-service';
 
 const MENU_BAR_NODES_TO_REMOVE = [
-    '6_debug',
+    '3_selection',
     '5_go',
+    '6_debug',
     '7_terminal',
+];
+
+const GEOAPP_MENU_GROUPS: [string, string, [string, string][]][] = [
+    ['3_zones', 'Zones', [
+        ['zones:open', 'Mes zones'],
+        ['geoapp.globalSearch.open', 'Recherche globale'],
+        ['geoapp.archive.manager.open', 'Archives'],
+    ]],
+    ['3_zones_map', 'Carte', [
+        ['geoapp.map.toggle', 'Carte générale'],
+        ['geoapp.mapManager.open', 'Mes cartes'],
+    ]],
+    ['3_zones_tools', 'Outils', [
+        ['plugins.openBrowser', 'Plugins'],
+        ['alphabets.openList', 'Alphabets'],
+        ['geoapp.calculator.open', 'Calculatrice'],
+        ['geoapp.ai.setup.open', 'Configurer l’IA'],
+    ]],
+    ['3_zones_trips', 'Sorties', [
+        ['geoapp.outing.plan.open', 'Checklist de sortie'],
+        ['geoapp.gpsVisits.open', 'Visites GPS'],
+        ['geoapp.friends.open', 'Amis'],
+    ]],
 ];
 
 const SIDEBAR_WIDGET_IDS_TO_HIDE = new Set([
@@ -41,22 +67,49 @@ export class GeoAppMenuCleanupContribution implements FrontendApplicationContrib
     @inject(ApplicationShell)
     protected readonly shell: ApplicationShell;
 
+    @inject(ThemeService)
+    protected readonly themes: ThemeService;
+
+    @inject(StatusBar)
+    protected readonly statusBar: StatusBar;
+
+    initialize(): void {
+        this.themes.register({
+            id: 'geoapp-expedition',
+            label: 'GeoApp — Expédition',
+            type: 'dark',
+            editorTheme: 'dark-theia',
+            activate: () => document.documentElement.classList.add('geoapp-expedition'),
+            deactivate: () => document.documentElement.classList.remove('geoapp-expedition'),
+        });
+    }
+
     onStart(): void {
         this.removeMenuBarItems();
+        this.registerGeoAppMenus();
         this.setupSidebarCleanup();
+        this.statusBar.setElement('geoapp-search', {
+            alignment: StatusBarAlignment.LEFT,
+            priority: 100,
+            text: '$(search) Rechercher',
+            tooltip: 'Recherche globale (Ctrl+Maj+F)',
+            command: 'geoapp.globalSearch.open',
+        });
     }
 
     protected removeMenuBarItems(): void {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const root = (this.menuRegistry as any).root;
-        if (!root?.children) { return; }
-        const menubar = root.children.find((c: { id: string }) => c.id === 'menubar');
-        if (!menubar?.children) { return; }
         for (const id of MENU_BAR_NODES_TO_REMOVE) {
-            const node = menubar.children.find((c: { id: string }) => c.id === id);
-            if (node) {
-                menubar.removeNode(node);
-            }
+            this.menuRegistry.unregisterMenuAction(id, MAIN_MENU_BAR);
+        }
+    }
+
+    protected registerGeoAppMenus(): void {
+        for (const [id, title, items] of GEOAPP_MENU_GROUPS) {
+            const path = [...MAIN_MENU_BAR, id];
+            this.menuRegistry.registerSubmenu(path, title);
+            items.forEach(([commandId, label], i) =>
+                this.menuRegistry.registerMenuAction([...path, 'actions'], { commandId, label, order: String(i) })
+            );
         }
     }
 
@@ -114,14 +167,9 @@ export class TheiaIDEContribution implements CommandContribution, MenuContributi
 
     registerMenus(menus: MenuModelRegistry): void {
         menus.registerMenuAction(TheiaIDEMenus.THEIA_IDE_HELP, {
-            commandId: TheiaIDECommands.REPORT_ISSUE.id,
-            label: TheiaIDECommands.REPORT_ISSUE.label,
+            commandId: 'geoapp.documentation.open',
+            label: 'Documentation GeoApp',
             order: '1'
-        });
-        menus.registerMenuAction(TheiaIDEMenus.THEIA_IDE_HELP, {
-            commandId: TheiaIDECommands.DOCUMENTATION.id,
-            label: TheiaIDECommands.DOCUMENTATION.label,
-            order: '2'
         });
     }
 }
