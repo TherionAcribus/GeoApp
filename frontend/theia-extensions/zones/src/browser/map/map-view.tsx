@@ -26,6 +26,7 @@ import {
     requestListSelection
 } from './map-context-menu-builders';
 import { MapToolbar } from './map-toolbar';
+import type { MapPresentation } from './map-placement';
 import type { ImportAroundCenter } from '../import-around-dialog';
 import {
     GeocodingConfig,
@@ -85,6 +86,8 @@ export interface MapViewProps {
     onNotify?: (kind: MapNotifyKind, message: string) => void;
     /** Tracés à dessiner sous les géocaches (carte des visites GPS) : lignes de [lat, lon]. */
     trackLines?: Array<Array<[number, number]>>;
+    /** Présentation du conteneur (zone, agrandissement, déplacement) pour la barre d'outils. */
+    presentation?: MapPresentation;
 }
 
 /**
@@ -109,7 +112,8 @@ export const MapView: React.FC<MapViewProps> = ({
     preferences,
     onPreferenceChange,
     onNotify,
-    trackLines
+    trackLines,
+    presentation
 }) => {
     const mapRef = React.useRef<HTMLDivElement>(null);
     const popupRef = React.useRef<HTMLDivElement>(null);
@@ -339,10 +343,11 @@ export const MapView: React.FC<MapViewProps> = ({
             target: mapRef.current,
             controls: defaultControls({
                 zoom: true,
+                zoomOptions: { zoomInTipLabel: 'Zoom avant', zoomOutTipLabel: 'Zoom arrière' },
                 rotate: false
             }).extend([
                 new ScaleLine(),
-                new FullScreen()
+                new FullScreen({ tipLabel: 'Plein écran' })
             ]),
             interactions: defaultInteractions({
                 doubleClickZoom: true,
@@ -1154,6 +1159,7 @@ export const MapView: React.FC<MapViewProps> = ({
         <div className="geoapp-map-view">
             {/* Barre d'outils */}
             <MapToolbar
+                presentation={presentation}
                 geocodingConfig={geocodingConfig}
                 onNotify={notify}
                 onGoToSearchResult={goToSearchResult}

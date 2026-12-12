@@ -1,10 +1,12 @@
 import { injectable, inject, postConstruct } from '@theia/core/shared/inversify';
 import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
 import { MessageService } from '@theia/core/lib/common/message-service';
-import { ConfirmDialog, Dialog } from '@theia/core/lib/browser';
+import { ConfirmDialog, Dialog, ApplicationShell } from '@theia/core/lib/browser';
+import { MAXIMIZED_CLASS } from '@theia/core/lib/browser/shell/application-shell';
 import * as React from 'react';
 import { fromLonLat, toLonLat } from 'ol/proj';
 import { MapView, MapViewPreferences } from './map-view';
+import { MapArea, rememberMapArea } from './map-placement';
 import { MapService, MapViewState } from './map-service';
 import { MapGeocache } from './map-layer-manager';
 import { PreferenceService, PreferenceChange } from '@theia/core/lib/common/preferences/preference-service';
@@ -86,6 +88,9 @@ export class MapWidget extends ReactWidget {
     private isImporting = false;
     private autoSelectTimeout: ReturnType<typeof setTimeout> | undefined;
     private resizeTimeout: ReturnType<typeof setTimeout> | undefined;
+    @inject(ApplicationShell)
+    protected readonly shell!: ApplicationShell;
+
     private readonly geocacheChangeDisposable: { dispose: () => void };
     private readonly preferenceChangeDisposable: { dispose: () => void };
     private readonly zoneListChangeDisposable: { dispose: () => void };
@@ -381,8 +386,74 @@ export class MapWidget extends ReactWidget {
         this.title.iconClass = 'fa fa-map';
 
         this.addClass('geoapp-map-widget');
+        // Rerendu sur (dé)maximisation et après attachement (déplacement
+        // manuel par glisser-déposer) pour garder la présentation à jour.
+        this.toDispose.push(this.shell.onDidToggleMaximized(() => this.update()));
         this.update();
     }
+
+    protected onAfterAttach(msg: any): void {
+        super.onAfterAttach(msg);
+        this.update();
+    }
+
+    private readonly toggleMapSize = (): void => {
+        this.shell.toggleMaximized(this);
+    };
+
+    private mapMoveInProgress = false;
+
+    /**
+     * Vrai quand le dernier déplacement vers le bas a *révélé* un panneau
+     * inférieur qui était replié. Permet de le replier au retour dans la zone
+     * principale, sans toucher à un panneau que l'utilisateur avait ouvert.
+     */
+    private openedBottomPanel = false;
+
+    /**
+     * Déplace la carte entre la zone principale et le panneau inférieur, en
+     * conservant l'instance (viewport OpenLayers et données intacts). Un déménagement
+     * sort d'abord du mode agrandi ; les autres widgets du panneau ne sont pas fermés.
+     */
+    private readonly moveMap = async (): Promise<void> => {
+        if (this.mapMoveInProgress) {
+            return;
+        }
+        this.mapMoveInProgress = true;
+        try {
+            const area: MapArea = this.shell.getAreaFor(this) === 'main' ? 'bottom' : 'main';
+            if (this.node.closest('.' + MAXIMIZED_CLASS)) {
+                this.shell.toggleMaximized(this);
+            }
+            if (area === 'bottom') {
+                this.openedBottomPanel = !this.shell.isExpanded('bottom');
+            }
+            // Mémorisé avant le déplacement : après addWidget le titre courant du
+            // panneau bas change déjà.
+            const wasActiveBottomTab = this.shell.bottomPanel.currentTitle?.owner === this;
+            await this.shell.addWidget(this, { area });
+            if (area === 'main' && this.openedBottomPanel) {
+                // Le déplacement vers le bas avait révélé un panneau replié :
+                // on le replie pour rendre sa hauteur à la zone principale, sauf
+                // si une autre carte y vit encore ou si l'utilisateur avait
+                // choisi un autre onglet du panneau entre-temps.
+                const otherMaps = this.shell.getWidgets('bottom')
+                    .filter(w => w.id.startsWith('geoapp-map'));
+                if (otherMaps.length === 0 && wasActiveBottomTab) {
+                    await this.shell.collapsePanel('bottom');
+                }
+                this.openedBottomPanel = false;
+            }
+            await this.shell.activateWidget(this.id);
+            rememberMapArea(this.context.type, area);
+            this.update();
+            this.updateMapSize();
+        } catch (error) {
+            this.messageService.error(`Impossible de déplacer la carte : ${error instanceof Error ? error.message : String(error)}`);
+        } finally {
+            this.mapMoveInProgress = false;
+        }
+    };
 
     protected render(): React.ReactNode {
         const isGeocacheMap = this.context.type === 'geocache' && this.context.id;
@@ -402,6 +473,12 @@ export class MapWidget extends ReactWidget {
         return (
             <React.Fragment>
                 <MapView
+                    presentation={{
+                        area: this.shell.getAreaFor(this) === 'main' ? 'main' : 'bottom',
+                        maximized: this.node.closest('.' + MAXIMIZED_CLASS) !== null,
+                        onMove: () => void this.moveMap(),
+                        onMaximize: this.toggleMapSize
+                    }}
                     mapId={this.id}
                     mapService={this.mapService}
                     mapContextType={this.context.type}

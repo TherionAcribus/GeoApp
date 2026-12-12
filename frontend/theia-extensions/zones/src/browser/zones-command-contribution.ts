@@ -3,7 +3,7 @@ import { Command, CommandContribution, CommandRegistry } from '@theia/core/lib/c
 import { ApplicationShell, WidgetManager } from '@theia/core/lib/browser';
 import { ZonesTreeWidget } from './zones-tree-widget';
 import { ZoneGeocachesWidget } from './zone-geocaches-widget';
-import { MapWidget } from './map/map-widget';
+import { MapWidgetFactory } from './map/map-widget-factory';
 
 import { GeocachingAuthWidget } from './geocaching-auth-widget';
 import { FriendsTab, GeocachingFriendsWidget } from './geocaching-friends-widget';
@@ -46,6 +46,9 @@ export class ZonesCommandContribution implements CommandContribution {
     @inject(ApplicationShell)
     protected readonly shell: ApplicationShell;
 
+    @inject(MapWidgetFactory)
+    protected readonly mapWidgetFactory: MapWidgetFactory;
+
     registerCommands(commands: CommandRegistry): void {
         commands.registerCommand(ZonesCommands.OPEN, {
             execute: async () => {
@@ -71,14 +74,11 @@ export class ZonesCommandContribution implements CommandContribution {
             }
         });
 
-        // Ouvre/ferme la carte dans le Bottom Layer
+        // Ouvre la carte générale (zone principale par défaut ; réutilise une
+        // carte déjà ouverte où qu'elle soit, restauration préservée).
         commands.registerCommand(ZonesCommands.OPEN_MAP, {
             execute: async () => {
-                const widget = await this.widgetManager.getOrCreateWidget(MapWidget.ID);
-                if (!widget.isAttached) {
-                    this.shell.addWidget(widget, { area: 'bottom' });
-                }
-                this.shell.activateWidget(widget.id);
+                await this.mapWidgetFactory.openGeneralMap();
             }
         });
 

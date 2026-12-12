@@ -17,61 +17,38 @@
     flex-direction: column;
     width: 100%;
     height: 100%;
+    min-height: 0;
     position: relative;
+    container-type: inline-size;
 }
 
 /* Zone de rendu de la carte */
 .geoapp-map-view__canvas {
     flex: 1;
     width: 100%;
+    min-height: 0;
     position: relative;
     background: var(--theia-editor-background);
 }
 
-/* Barre d'outils de la carte */
+/* Barre d'outils de la carte : une ligne compacte, repli propre si étroite */
 .geoapp-map-toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px; /* row-gap colonne-gap : permet le retour à la ligne propre */
-    padding: 8px;
-    background: var(--theia-editor-background);
-    border-bottom: 1px solid var(--theia-panel-border);
-}
-
-.geoapp-map-toolbar label {
-    display: flex;
-    align-items: center;
     gap: 4px;
+    padding: 6px 8px;
+    background: var(--geoapp-panel, var(--theia-sideBar-background, var(--theia-editor-background)));
+    border-bottom: 1px solid var(--geoapp-border, var(--theia-panel-border));
     font-size: 12px;
-    color: var(--theia-foreground);
-    white-space: nowrap;
-}
-
-.geoapp-map-toolbar select {
-    padding: 4px 8px;
-    font-size: 12px;
-    background: var(--theia-input-background);
-    color: var(--theia-input-foreground);
-    border: 1px solid var(--theia-input-border);
-    border-radius: 2px;
-    cursor: pointer;
-}
-
-.geoapp-map-toolbar input[type="checkbox"] {
-    margin: 0;
-    cursor: pointer;
-}
-
-.geoapp-map-toolbar input[type="checkbox"]:disabled {
-    cursor: not-allowed;
+    color: var(--geoapp-text, var(--theia-foreground));
 }
 
 /* Recherche textuelle d'adresse / lieu */
 .geoapp-map-search {
     position: relative;
-    flex: 1 1 220px;
-    min-width: 180px;
+    flex: 1 1 160px;
+    min-width: min(100%, 140px);
     max-width: 360px;
 }
 
@@ -84,70 +61,19 @@
 .geoapp-map-search__input {
     flex: 1;
     min-width: 0;
-    padding: 4px 8px;
-    font-size: 12px;
-    background: var(--theia-input-background);
-    color: var(--theia-input-foreground);
-    border: 1px solid var(--theia-input-border);
-    border-radius: 2px;
 }
 
 .geoapp-map-search__input::placeholder {
     color: var(--theia-input-placeholderForeground);
 }
 
-.geoapp-map-search__button,
-.geoapp-map-search__clear {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 26px;
-    height: 26px;
-    padding: 0 6px;
-    font-size: 13px;
-    background: var(--theia-button-secondaryBackground, var(--theia-input-background));
-    color: var(--theia-button-secondaryForeground, var(--theia-input-foreground));
-    border: 1px solid var(--theia-input-border);
-    border-radius: 2px;
-    cursor: pointer;
+/* Sélecteur de fond de carte */
+.geoapp-map-toolbar__provider {
+    max-width: 145px;
+    min-width: 0;
 }
 
-.geoapp-map-search__button:hover:not(:disabled),
-.geoapp-map-search__clear:hover {
-    background: var(--theia-button-secondaryHoverBackground, var(--theia-button-hoverBackground));
-}
-
-.geoapp-map-search__button:disabled {
-    opacity: 0.6;
-    cursor: default;
-}
-
-.geoapp-map-toolbar__display-button {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    height: 26px;
-    padding: 0 8px;
-    font-size: 12px;
-    background: var(--theia-button-secondaryBackground, var(--theia-input-background));
-    color: var(--theia-button-secondaryForeground, var(--theia-input-foreground));
-    border: 1px solid var(--theia-input-border);
-    border-radius: 2px;
-    cursor: pointer;
-}
-
-.geoapp-map-toolbar__display-button:hover {
-    background: var(--theia-button-secondaryHoverBackground, var(--theia-button-hoverBackground));
-}
-
-.geoapp-map-search__clear {
-    border: none;
-    background: transparent;
-    color: var(--theia-descriptionForeground);
-    font-size: 16px;
-    line-height: 1;
-}
-
+/* Résultats de recherche */
 .geoapp-map-search__results {
     position: absolute;
     top: calc(100% + 2px);
@@ -157,9 +83,9 @@
     margin: 0;
     padding: 4px 0;
     list-style: none;
-    background: var(--theia-editor-background);
-    border: 1px solid var(--theia-panel-border);
-    border-radius: 4px;
+    background: var(--geoapp-panel, var(--theia-editor-background));
+    border: 1px solid var(--geoapp-border, var(--theia-panel-border));
+    border-radius: var(--geoapp-radius-sm, 4px);
     box-shadow: 0 3px 14px rgba(0, 0, 0, 0.4);
     max-height: 260px;
     overflow-y: auto;
@@ -172,7 +98,7 @@
     text-align: left;
     font-size: 12px;
     background: transparent;
-    color: var(--theia-foreground);
+    color: var(--geoapp-text, var(--theia-foreground));
     border: none;
     cursor: pointer;
     white-space: normal;
@@ -180,20 +106,98 @@
 
 .geoapp-map-search__result:hover,
 .geoapp-map-search__result:focus {
-    background: var(--theia-list-hoverBackground);
+    background: var(--geoapp-hover, var(--theia-list-hoverBackground));
     outline: none;
 }
 
-/* Petit indicateur de chargement (ex. géocaches voisines) */
+/* Petit indicateur de chargement (recherche, géocaches voisines) */
 .geoapp-map-toolbar__spinner {
     display: inline-block;
     width: 12px;
     height: 12px;
-    border: 2px solid var(--theia-panel-border);
+    border: 2px solid var(--geoapp-border, var(--theia-panel-border));
     border-top-color: var(--theia-progressBar-background);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
     flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .geoapp-map-toolbar__spinner {
+        animation: none;
+    }
+}
+
+/* Panneau flottant « Affichage de la carte » (popover natif, couche supérieure) */
+.geoapp-map-settings {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 8px;
+    min-width: 200px;
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+    box-sizing: border-box;
+    background: var(--geoapp-panel, var(--theia-editor-background));
+    color: var(--geoapp-text, var(--theia-foreground));
+    border: 1px solid var(--geoapp-border, var(--theia-panel-border));
+    border-radius: var(--geoapp-radius-md, 6px);
+    box-shadow: 0 3px 14px rgba(0, 0, 0, 0.4);
+    font-size: 12px;
+}
+
+.geoapp-map-settings__title {
+    margin: 0 0 6px;
+    font-weight: 600;
+    color: var(--theia-descriptionForeground);
+    text-transform: uppercase;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+}
+
+.geoapp-map-settings__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 3px 0;
+    white-space: nowrap;
+}
+
+.geoapp-map-settings__row > span {
+    color: var(--geoapp-text, var(--theia-foreground));
+}
+
+.geoapp-map-settings__row .geo-ui-field {
+    flex: 1;
+    min-width: 0;
+    max-width: 160px;
+}
+
+/* Déplacement / agrandissement : poussés à droite, séparés du reste */
+.geoapp-map-toolbar__presentation {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    padding-left: 4px;
+    border-left: 1px solid var(--geoapp-border, var(--theia-panel-border));
+}
+
+/* Libellés masqués quand la barre se rétrécit */
+@container (max-width: 850px) {
+    .geoapp-map-toolbar__label {
+        display: none;
+    }
+}
+
+/* Barre très étroite : la recherche passe sur sa propre ligne */
+@container (max-width: 530px) {
+    .geoapp-map-search {
+        flex: 1 1 100%;
+        max-width: none;
+        order: -1;
+    }
 }
 
 /* Styles pour les contrôles OpenLayers */
@@ -221,11 +225,11 @@
     outline: 1px solid var(--theia-focusBorder);
 }
 
-/* Zoom controls */
+/* Zoom controls : à gauche pour ne pas chevaucher le plein écran OL */
 .geoapp-map-widget .ol-zoom {
     top: 0.5em;
-    left: auto;
-    right: 0.5em;
+    left: 0.5em;
+    right: auto;
 }
 
 /* Attribution */
@@ -367,17 +371,3 @@
 .geoapp-map-no-data-text {
     font-size: 14px;
 }
-
-/* Responsive */
-@media (max-width: 768px) {
-    .geoapp-map-widget .ol-zoom {
-        top: auto;
-        bottom: 3em;
-    }
-    
-    .geoapp-map-widget .ol-attribution {
-        font-size: 9px;
-    }
-}
-
-

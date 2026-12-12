@@ -24,7 +24,7 @@ export class GeocacheDetailsNavigationController {
         }
 
         const mapId = this.getMapId(geocacheId);
-        const existingMap = this.shell.getWidgets('bottom').find(widget => widget.id === mapId);
+        const existingMap = this.shell.getWidgetById(mapId);
         if (existingMap) {
             existingMap.close();
         }
@@ -36,6 +36,8 @@ export class GeocacheDetailsNavigationController {
         }
 
         const mapId = this.getMapId(geocacheId);
+        // Réactivation automatique limitée au panneau inférieur : une carte
+        // déplacée dans la zone principale ne reprend pas le focus au panneau.
         const existingMap = this.shell.getWidgets('bottom').find(widget => widget.id === mapId);
         if (existingMap) {
             this.shell.activateWidget(mapId);

@@ -1,6 +1,7 @@
 import { injectable, inject } from '@theia/core/shared/inversify';
-import { ApplicationShell } from '@theia/core/lib/browser';
+import { ApplicationShell, WidgetManager } from '@theia/core/lib/browser';
 import { MapWidget, MapContext } from './map-widget';
+import { preferredMapArea } from './map-placement';
 import { MapService } from './map-service';
 
 /**
@@ -11,6 +12,9 @@ export class MapWidgetFactory {
 
     @inject(ApplicationShell)
     protected readonly shell!: ApplicationShell;
+
+    @inject(WidgetManager)
+    private widgetManager!: WidgetManager;
 
     @inject(MapService)
     protected readonly mapService!: MapService;
@@ -26,38 +30,57 @@ export class MapWidgetFactory {
     }
 
     /**
+     * Toutes les cartes ouvertes, qu'elles soient dans la zone principale ou le
+     * panneau inférieur (une carte déplacée à la main reste retrouvée).
+     */
+    getOpenMaps(): MapWidget[] {
+        return [...this.shell.getWidgets('main'), ...this.shell.getWidgets('bottom')]
+            .filter((w): w is MapWidget => w instanceof MapWidget);
+    }
+
+    findMap(id: string): MapWidget | undefined {
+        return this.getOpenMaps().find(w => w.id === id);
+    }
+
+    /**
      * Ouvre ou crée une carte pour un contexte donné
      */
     async openMapForContext(context: MapContext, geocaches?: any[]): Promise<MapWidget> {
         const widgetId = this.generateWidgetId(context);
-        
-        
-        // Vérifier si une carte pour ce contexte existe déjà
-        let widget = this.shell.getWidgets('bottom').find(w => w.id === widgetId) as MapWidget;
-        
+
+        // Vérifier si une carte pour ce contexte existe déjà (zone principale
+        // ou panneau inférieur : une carte déplacée à la main est réutilisée).
+        let widget = this.findMap(widgetId);
+
+        // Une carte de zone déjà dans la zone principale se rafraîchit en
+        // arrière-plan : on ne vole pas le focus au tableau de géocaches.
+        const refreshInMain = context.type === 'zone' && widget !== undefined && this.shell.getAreaFor(widget) === 'main';
+
         if (!widget) {
-            
-            if (!this.widgetCreator) {
-                throw new Error('Widget creator not initialized. Call setWidgetCreator first.');
+            if (context.type === 'general') {
+                // Via le WidgetManager pour préserver la restauration de la carte.
+                widget = await this.widgetManager.getOrCreateWidget<MapWidget>(MapWidget.ID);
+            } else {
+                if (!this.widgetCreator) {
+                    throw new Error('Widget creator not initialized. Call setWidgetCreator first.');
+                }
+                // Créer une nouvelle instance via le créateur
+                widget = this.widgetCreator(context);
             }
-            
-            // ✅ Créer une nouvelle instance via le créateur
-            widget = this.widgetCreator(context);
-            
-            
-            // Ouvrir dans le bottom layer
-            await this.shell.addWidget(widget, { area: 'bottom' });
-        } else {
+
+            // Ajouter seulement s'il n'est pas déjà attaché
+            if (!this.shell.getAreaFor(widget)) {
+                await this.shell.addWidget(widget, { area: preferredMapArea(context.type) });
+            }
         }
 
         const targetWidgetId = widget.id;
-        
+
         // Charger les géocaches si fournies. Une liste vide est significative (zone
         // vide, ou dont les caches viennent d'être supprimées) : elle vide la carte.
         // Ne pas passer de liste du tout (carte libre, carte générale) laisse en
         // revanche le contenu existant intact.
         if (geocaches) {
-
             // Si le widget existe déjà, charger immédiatement
             if (widget.isAttached) {
                 widget.loadGeocaches(geocaches);
@@ -68,10 +91,13 @@ export class MapWidgetFactory {
                 }, 300);
             }
         }
-        
-        // Activer le widget après avoir chargé les données
-        this.shell.activateWidget(targetWidgetId);
-        
+
+        // Activer le widget après avoir chargé les données, sauf
+        // rafraîchissement d'une carte de zone déjà en zone principale.
+        if (!refreshInMain) {
+            await this.shell.activateWidget(targetWidgetId);
+        }
+
         return widget;
     }
 
@@ -155,7 +181,7 @@ export class MapWidgetFactory {
 
     /** La carte des visites GPS, si elle est ouverte. */
     findGpsVisitsMap(): MapWidget | undefined {
-        return this.shell.getWidgets('bottom').find(w => w.id === MapWidget.GPS_VISITS_ID) as MapWidget | undefined;
+        return this.findMap(MapWidget.GPS_VISITS_ID);
     }
 
     /**
@@ -181,7 +207,7 @@ export class MapWidgetFactory {
      * rouvrir un onglet que l'utilisateur vient de fermer.
      */
     isFriendsMapOpen(): boolean {
-        return this.shell.getWidgets('bottom').some(w => w.id === MapWidget.FRIENDS_ID);
+        return this.findMap(MapWidget.FRIENDS_ID) !== undefined;
     }
 
     /**
@@ -190,7 +216,7 @@ export class MapWidgetFactory {
      */
     private nextCustomMapNumber(): number {
         const prefix = 'geoapp-map-custom-';
-        const numbers = this.shell.getWidgets('bottom')
+        const numbers = this.getOpenMaps()
             .filter(w => w.id.startsWith(prefix))
             .map(w => parseInt(w.id.substring(prefix.length), 10))
             .filter(n => Number.isFinite(n));

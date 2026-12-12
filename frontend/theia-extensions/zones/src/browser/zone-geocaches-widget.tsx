@@ -1324,8 +1324,7 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
      */
     private closeAssociatedMap(): void {
         if (this.zoneId && this.zoneName) {
-            const mapId = `geoapp-map-zone-${this.zoneId}`;
-            const existingMap = this.shell.getWidgets('bottom').find(w => w.id === mapId);
+            const existingMap = this.findZoneMapWidget();
 
             if (existingMap) {
                 existingMap.close();
@@ -1341,13 +1340,13 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
         // Si on a une zone chargée, réactiver sa carte
         if (this.zoneId && this.zoneName) {
             const mapId = `geoapp-map-zone-${this.zoneId}`;
-            const bottomWidgets = this.shell.getWidgets('bottom');
-            
-            const existingMap = bottomWidgets.find(w => w.id === mapId);
-            
+            // Réactivation automatique limitée au panneau inférieur : si la
+            // carte a été déplacée dans la zone principale, on ne reprend pas
+            // le focus au tableau.
+            const existingMap = this.shell.getWidgets('bottom').find(w => w.id === mapId);
+
             if (existingMap) {
                 this.shell.activateWidget(mapId);
-            } else {
             }
         } else {
         }
@@ -1452,7 +1451,7 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
     private findZoneMapWidget(): MapWidget | undefined {
         if (!this.zoneId) { return undefined; }
         const widgetId = `geoapp-map-zone-${this.zoneId}`;
-        return this.shell.getWidgets('bottom').find(w => w.id === widgetId) as MapWidget | undefined;
+        return this.mapWidgetFactory.findMap(widgetId);
     }
 
     private async reloadZonesList(): Promise<void> {

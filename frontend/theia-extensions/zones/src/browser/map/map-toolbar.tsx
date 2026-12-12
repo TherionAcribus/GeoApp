@@ -1,8 +1,8 @@
 import * as React from 'react';
+import { Button, IconButton, SearchInput } from 'geoapp-ui';
 import { TILE_PROVIDERS } from './map-tile-providers';
 import { MapLabelMode, ClusteringMode } from './map-layer-manager';
 import { FoundGeocacheDisplayMode } from './map-geocache-style-sprite';
-import { ContextMenu, ContextMenuItem } from '../context-menu';
 import {
     geocodeAddress,
     GeocodingConfig,
@@ -10,8 +10,12 @@ import {
     GEOCODING_PROVIDER_LABELS
 } from './map-geocoding';
 import { MapNotifyKind } from './map-view';
+import type { MapPresentation } from './map-placement';
 
 export interface MapToolbarProps {
+    /** Présentation du conteneur (zone, agrandissement, déplacement). */
+    presentation?: MapPresentation;
+
     /** Configuration du géocodage (fournisseur, clé, fallback, langue). */
     geocodingConfig: GeocodingConfig;
     onNotify: (kind: MapNotifyKind, message: string) => void;
@@ -48,7 +52,7 @@ export interface MapToolbarProps {
 
 /**
  * Barre d'outils de la carte : recherche textuelle d'adresse/lieu (autonome,
- * l'état de recherche vit ici), bascules d'usage courant et menu « Affichage »
+ * l'état de recherche vit ici), bascules d'usage courant et panneau « Affichage »
  * pour les réglages rares (trouvées, taille des icônes, intitulés, regroupement).
  */
 export const MapToolbar: React.FC<MapToolbarProps> = props => {
@@ -56,7 +60,8 @@ export const MapToolbar: React.FC<MapToolbarProps> = props => {
         geocodingConfig,
         onNotify,
         onGoToSearchResult,
-        onClearSearchResult
+        onClearSearchResult,
+        presentation
     } = props;
 
     // Recherche textuelle d'adresse / lieu
@@ -147,8 +152,53 @@ export const MapToolbar: React.FC<MapToolbarProps> = props => {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [showSearchResults]);
 
-    // Menu « Affichage » : réglages rares, avec la valeur active cochée dans chaque sous-menu.
-    const [displayMenu, setDisplayMenu] = React.useState<{ x: number; y: number } | null>(null);
+    // Panneau « Affichage » : popover natif lié au déclencheur via
+    // popoverTarget (Escape, clic extérieur et second clic ferment),
+    // positionné sous le déclencheur et borné au viewport.
+    const settingsRef = React.useRef<HTMLDivElement>(null);
+    const settingsButtonRef = React.useRef<HTMLButtonElement>(null);
+    const settingsId = React.useId();
+    React.useEffect(() => {
+        const panel = settingsRef.current;
+        if (!panel) {
+            return;
+        }
+        const reposition = (): void => {
+            const rect = settingsButtonRef.current?.getBoundingClientRect();
+            if (!rect) {
+                return;
+            }
+            const width = panel.offsetWidth;
+            const height = panel.offsetHeight;
+            const x = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+            let y = rect.bottom + 4;
+            if (y + height > window.innerHeight - 8 && rect.top - height - 4 > 8) {
+                y = rect.top - height - 4;
+            }
+            panel.style.left = `${x}px`;
+            panel.style.top = `${Math.max(8, Math.min(y, window.innerHeight - height - 8))}px`;
+            panel.style.right = 'auto';
+            panel.style.bottom = 'auto';
+        };
+        const handleToggle = (): void => {
+            if (!panel.matches(':popover-open')) {
+                return;
+            }
+            reposition();
+            panel.querySelector('select')?.focus({ preventScroll: true });
+        };
+        const handleResize = (): void => {
+            if (panel.matches(':popover-open')) {
+                reposition();
+            }
+        };
+        panel.addEventListener('toggle', handleToggle);
+        window.addEventListener('resize', handleResize);
+        return () => {
+            panel.removeEventListener('toggle', handleToggle);
+            window.removeEventListener('resize', handleResize);
+        };
+    }, []);
 
     const scaleLabels: Array<[number, string]> = [
         [0.5, 'Très petite'],
@@ -157,65 +207,14 @@ export const MapToolbar: React.FC<MapToolbarProps> = props => {
         [0.9, 'Grande'],
         [1.1, 'Très grande']
     ];
-    const displayMenuItems: ContextMenuItem[] = [
-        {
-            label: 'Trouvées',
-            icon: '✅',
-            submenu: ([
-                ['transparent', 'Transparentes'],
-                ['hidden', 'Masquées'],
-                ['found-icon', 'Icône Found it']
-            ] as Array<[FoundGeocacheDisplayMode, string]>).map(([value, label]) => ({
-                label,
-                checked: props.foundGeocacheDisplayMode === value,
-                action: () => props.onFoundDisplayModeChange(value)
-            }))
-        },
-        {
-            label: 'Taille des icônes',
-            icon: '📏',
-            submenu: scaleLabels.map(([value, label]) => ({
-                label,
-                checked: props.geocacheIconScale === value,
-                action: () => props.onIconScaleChange(value)
-            }))
-        },
-        {
-            label: 'Intitulés',
-            icon: '🏷️',
-            submenu: ([
-                ['none', 'Masqués'],
-                ['geocaches', 'Caches'],
-                ['waypoints', 'Waypoints'],
-                ['all', 'Caches + WP']
-            ] as Array<[MapLabelMode, string]>).map(([value, label]) => ({
-                label,
-                checked: props.labelMode === value,
-                action: () => props.onLabelModeChange(value)
-            }))
-        },
-        {
-            label: 'Regroupement (clusters)',
-            icon: '🧩',
-            submenu: ([
-                ['auto', 'Automatique'],
-                ['always', 'Toujours'],
-                ['never', 'Jamais']
-            ] as Array<[ClusteringMode, string]>).map(([value, label]) => ({
-                label,
-                checked: props.clusteringMode === value,
-                action: () => props.onClusteringModeChange(value)
-            }))
-        }
-    ];
 
     return (
         <div className="geoapp-map-toolbar">
             {/* Recherche textuelle d'adresse / lieu */}
             <div className="geoapp-map-search" ref={searchBoxRef}>
                 <form className="geoapp-map-search__form" onSubmit={handleSearchSubmit}>
-                    <input
-                        type="text"
+                    <SearchInput
+                        label="Rechercher une adresse ou un lieu"
                         className="geoapp-map-search__input"
                         value={searchQuery}
                         placeholder="Rechercher une adresse, un lieu…"
@@ -225,24 +224,20 @@ export const MapToolbar: React.FC<MapToolbarProps> = props => {
                                 setShowSearchResults(true);
                             }
                         }}
-                        aria-label="Rechercher une adresse ou un lieu"
                     />
                     {searchQuery && (
-                        <button
-                            type="button"
-                            className="geoapp-map-search__clear"
+                        <IconButton
+                            icon="codicon-close"
+                            label="Effacer la recherche"
                             onClick={handleClearSearch}
-                            title="Effacer la recherche"
-                            aria-label="Effacer la recherche"
-                        >
-                            ×
-                        </button>
+                        />
                     )}
-                    <button
+                    <Button
+                        variant="ghost"
                         type="submit"
-                        className="geoapp-map-search__button"
                         disabled={searchLoading || !searchQuery.trim()}
                         title="Rechercher"
+                        aria-label="Rechercher"
                     >
                         {searchLoading ? (
                             <span
@@ -251,9 +246,9 @@ export const MapToolbar: React.FC<MapToolbarProps> = props => {
                                 aria-label="Recherche en cours"
                             />
                         ) : (
-                            '🔍'
+                            <span aria-hidden="true" className="codicon codicon-search" />
                         )}
-                    </button>
+                    </Button>
                 </form>
 
                 {showSearchResults && searchResults.length > 0 && (
@@ -273,74 +268,139 @@ export const MapToolbar: React.FC<MapToolbarProps> = props => {
                 )}
             </div>
 
-            <label>
-                Fond de cartes:
-                <select value={props.currentProvider} onChange={props.onProviderChange}>
-                    {TILE_PROVIDERS
-                        // Les fonds exigeant une clé API (Thunderforest) sont
-                        // masqués tant qu'aucune clé n'est configurée, sauf
-                        // s'il s'agit du fond actuellement actif.
-                        .filter(provider =>
-                            !provider.requiresApiKey
-                            || props.hasThunderforestKey
-                            || provider.id === props.currentProvider)
-                        .map(provider => (
-                            <option key={provider.id} value={provider.id}>
-                                {provider.name}
-                            </option>
-                        ))}
-                </select>
-            </label>
+            <select
+                className="geo-ui-field geoapp-map-toolbar__provider"
+                aria-label="Fond de carte"
+                value={props.currentProvider}
+                onChange={props.onProviderChange}
+            >
+                {TILE_PROVIDERS
+                    // Les fonds exigeant une clé API (Thunderforest) sont
+                    // masqués tant qu'aucune clé n'est configurée, sauf
+                    // s'il s'agit du fond actuellement actif.
+                    .filter(provider =>
+                        !provider.requiresApiKey
+                        || props.hasThunderforestKey
+                        || provider.id === props.currentProvider)
+                    .map(provider => (
+                        <option key={provider.id} value={provider.id}>
+                            {provider.name}
+                        </option>
+                    ))}
+            </select>
 
-            {/* Bouton pour afficher/masquer les géocaches voisines */}
-            <label>
-                <input
-                    type="checkbox"
-                    checked={props.showNearbyGeocaches}
-                    onChange={e => props.onNearbyToggle(e.target.checked)}
-                    disabled={props.nearbyDisabled}
-                />
-                Géocaches voisines (5km)
+            {/* Bascule : géocaches voisines */}
+            <Button
+                variant="ghost"
+                aria-pressed={props.showNearbyGeocaches}
+                disabled={props.nearbyDisabled}
+                onClick={() => props.onNearbyToggle(!props.showNearbyGeocaches)}
+                title="Géocaches voisines (5 km)"
+                aria-label="Géocaches voisines (5 km)"
+            >
+                <span aria-hidden="true" className="codicon codicon-location" />
+                <span className="geoapp-map-toolbar__label">Voisines</span>
                 {props.nearbyLoading && (
                     <span
                         className="geoapp-map-toolbar__spinner"
                         role="status"
                         aria-label="Chargement des géocaches voisines"
-                        title="Chargement…"
                     />
                 )}
-            </label>
+            </Button>
 
-            {/* Bouton pour afficher/masquer les zones d'exclusion */}
-            <label>
-                <input
-                    type="checkbox"
-                    checked={props.showExclusionZones}
-                    onChange={e => props.onExclusionToggle(e.target.checked)}
-                />
-                Zones d'exclusion (161m)
-            </label>
-
-            {/* Réglages rares regroupés dans un menu déroulant */}
-            <button
-                type="button"
-                className="geoapp-map-toolbar__display-button"
-                title="Réglages d'affichage (trouvées, taille, intitulés, regroupement)"
-                onClick={event => {
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    setDisplayMenu({ x: rect.left, y: rect.bottom + 2 });
-                }}
+            {/* Bascule : zones d'exclusion */}
+            <Button
+                variant="ghost"
+                aria-pressed={props.showExclusionZones}
+                onClick={() => props.onExclusionToggle(!props.showExclusionZones)}
+                title="Zones d'exclusion (161 m)"
+                aria-label="Zones d'exclusion (161 m)"
             >
-                ⚙️ Affichage
-            </button>
+                <span aria-hidden="true" className="codicon codicon-circle-large" />
+                <span className="geoapp-map-toolbar__label">Exclusions</span>
+            </Button>
 
-            {displayMenu && (
-                <ContextMenu
-                    items={displayMenuItems}
-                    x={displayMenu.x}
-                    y={displayMenu.y}
-                    onClose={() => setDisplayMenu(null)}
-                />
+            {/* Réglages rares regroupés dans un panneau flottant */}
+            <Button
+                variant="ghost"
+                ref={settingsButtonRef}
+                popoverTarget={settingsId}
+                title="Réglages d'affichage (trouvées, taille, intitulés, regroupement)"
+                aria-label="Affichage de la carte"
+            >
+                <span aria-hidden="true" className="codicon codicon-settings-gear" />
+                <span className="geoapp-map-toolbar__label">Affichage</span>
+            </Button>
+
+            <div id={settingsId} popover="auto" ref={settingsRef} className="geoapp-map-settings" role="group" aria-label="Affichage de la carte">
+                <div className="geoapp-map-settings__title">Affichage de la carte</div>
+                <label className="geoapp-map-settings__row">
+                    <span>Trouvées</span>
+                    <select
+                        className="geo-ui-field"
+                        value={props.foundGeocacheDisplayMode}
+                        onChange={e => props.onFoundDisplayModeChange(e.target.value as FoundGeocacheDisplayMode)}
+                    >
+                        <option value="transparent">Transparentes</option>
+                        <option value="hidden">Masquées</option>
+                        <option value="found-icon">Icône Found it</option>
+                    </select>
+                </label>
+                <label className="geoapp-map-settings__row">
+                    <span>Taille des icônes</span>
+                    <select
+                        className="geo-ui-field"
+                        value={props.geocacheIconScale}
+                        onChange={e => props.onIconScaleChange(Number(e.target.value))}
+                    >
+                        {scaleLabels.map(([value, label]) => (
+                            <option key={value} value={value}>{label}</option>
+                        ))}
+                    </select>
+                </label>
+                <label className="geoapp-map-settings__row">
+                    <span>Intitulés</span>
+                    <select
+                        className="geo-ui-field"
+                        value={props.labelMode}
+                        onChange={e => props.onLabelModeChange(e.target.value as MapLabelMode)}
+                    >
+                        <option value="none">Masqués</option>
+                        <option value="geocaches">Caches</option>
+                        <option value="waypoints">Waypoints</option>
+                        <option value="all">Caches + WP</option>
+                    </select>
+                </label>
+                <label className="geoapp-map-settings__row">
+                    <span>Regroupement</span>
+                    <select
+                        className="geo-ui-field"
+                        value={props.clusteringMode}
+                        onChange={e => props.onClusteringModeChange(e.target.value as ClusteringMode)}
+                    >
+                        <option value="auto">Automatique</option>
+                        <option value="always">Toujours</option>
+                        <option value="never">Jamais</option>
+                    </select>
+                </label>
+            </div>
+
+            {/* Déplacement / agrandissement, alignés à droite */}
+            {presentation && (
+                <div className="geoapp-map-toolbar__presentation">
+                    <IconButton
+                        icon={presentation.area === 'main' ? 'codicon-layout-panel' : 'codicon-layout-centered'}
+                        label={presentation.area === 'main' ? 'Déplacer vers le panneau inférieur' : 'Déplacer vers la zone principale'}
+                        onClick={presentation.onMove}
+                    />
+                    <IconButton
+                        icon={presentation.maximized ? 'codicon-screen-normal' : 'codicon-screen-full'}
+                        label={presentation.maximized ? 'Restaurer la disposition' : 'Agrandir la carte'}
+                        aria-pressed={presentation.maximized}
+                        onClick={presentation.onMaximize}
+                    />
+                </div>
             )}
         </div>
     );

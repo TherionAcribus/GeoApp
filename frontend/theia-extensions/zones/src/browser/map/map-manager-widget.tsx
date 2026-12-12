@@ -90,8 +90,7 @@ export class MapManagerWidget extends ReactWidget {
     }
 
     private refreshMapList(): void {
-        const bottomWidgets = this.shell.getWidgets('bottom');
-        const mapWidgets = bottomWidgets.filter(widget => widget.id.startsWith('geoapp-map'));
+        const mapWidgets = this.mapWidgetFactory.getOpenMaps();
 
         const newMaps = mapWidgets.map(widget => {
             const mapWidget = widget as MapWidget;
@@ -262,7 +261,7 @@ export class MapManagerWidget extends ReactWidget {
     }
 
     private closeMap(mapId: string): void {
-        const widget = this.shell.getWidgets('bottom').find(candidate => candidate.id === mapId);
+        const widget = this.mapWidgetFactory.findMap(mapId);
         if (widget) {
             widget.close();
         }
@@ -270,7 +269,7 @@ export class MapManagerWidget extends ReactWidget {
     }
 
     private closeAllMaps(): void {
-        const mapWidgets = this.shell.getWidgets('bottom').filter(widget => widget.id.startsWith('geoapp-map'));
+        const mapWidgets = this.mapWidgetFactory.getOpenMaps();
         mapWidgets.forEach(widget => widget.close());
         this.refreshMapList();
     }
