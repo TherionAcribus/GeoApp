@@ -17,6 +17,7 @@ import { MiniBrowserOpenHandler } from '@theia/mini-browser/lib/browser/mini-bro
 import { GeoAppChatImageContext } from './geoapp-chat-shared';
 import { GeocacheImageChatSelection } from './geocache-images-panel';
 import { BackendApiClient, getErrorMessage } from './backend-api-client';
+import { recordVisit, updateVisitDetails } from './dashboard-history';
 import {
     GeocacheArchiveStatus,
     GeocacheDetailsArchiveController
@@ -739,6 +740,22 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
     }
 
     /**
+     * Enregistre la fiche courante dans l'historique du tableau de bord, à
+     * partir de la référence connue (nom/code GC possiblement provisoires).
+     */
+    private recordDashboardVisit(): void {
+        const ref = this.getGeocacheRef();
+        if (ref) {
+            recordVisit(this.apiClient.getBaseUrl(), {
+                kind: 'cache',
+                id: ref.geocacheId,
+                name: ref.name ?? `Géocache ${ref.geocacheId}`,
+                gcCode: ref.gcCode
+            });
+        }
+    }
+
+    /**
      * Signale le changement de géocache de cet onglet.
      *
      * Le shell ne dit rien quand un onglet change de contenu sans changer de
@@ -757,6 +774,11 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
     setGeocache(context: { geocacheId: number; name?: string }): void {
         this.geocacheId = context.geocacheId;
         this.pendingName = context.name;
+        // Remplacement « intelligent » d'un onglet déjà visible : la visite est
+        // enregistrée d'emblée. Le nom/code GC suivront au chargement (voir load()).
+        if (this.isVisible) {
+            this.recordDashboardVisit();
+        }
         // Un onglet déjà affiché est considéré comme consulté d'emblée ; un
         // onglet pas encore attaché le devient via `onActivateRequest`.
         this.consultedSinceSetGeocache = this.isVisible;
@@ -794,6 +816,10 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
                 this.setupMinOpenTimeTimer();
             }
         }
+        // Visite enregistrée quand l'onglet est réellement consulté : les onglets
+        // ouverts en arrière-plan ne comptent pas. Si les données ne sont pas encore
+        // chargées, load() complètera nom/code GC à l'arrivée.
+        this.recordDashboardVisit();
         this.node.focus();
         this.navigationController.reactivateAssociatedMap(this.geocacheId);
     }
@@ -935,6 +961,12 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
             // Le code GC et le nom n'étaient pas connus au `setGeocache` : les
             // panneaux qui suivent cet onglet peuvent enfin les afficher.
             this.notifyTabChanged();
+            // Complète la visite déjà enregistrée (id inchangé) avec le vrai
+            // nom/code GC — en place, sans réordonner ni réintroduire une entrée
+            // effacée. Seulement si l'onglet affiche toujours cette fiche.
+            if (this.isVisible && this.data && this.data.id === this.geocacheId) {
+                updateVisitDetails(this.apiClient.getBaseUrl(), this.data.id, this.data.name ?? '', this.data.gc_code);
+            }
             // Liste ordonnée de la zone pour la navigation ‹ › (fetch léger,
             // mis en cache tant qu'on reste dans la même zone).
             this.ensureZoneNavigation(this.data.zone_id, geocacheId);

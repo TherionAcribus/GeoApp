@@ -75,20 +75,43 @@ export class OutingPlanWidget extends ReactWidget {
         void this.reload();
     }
 
+    /**
+     * Version courante de chargement : une réponse arrivant après un `reload`
+     * plus récent (ex. `geoapp.outing.plan.open` appelé deux fois de suite) est
+     * ignorée, au lieu d'écraser la sélection et les coches du plan plus récent.
+     */
+    private loadVersion = 0;
+
     /** Recharge la liste, et sélectionne `planId` s'il est fourni. */
     async reload(planId?: number): Promise<void> {
+        const version = ++this.loadVersion;
         this.isLoading = true;
         this.loadError = undefined;
         this.update();
         try {
-            this.plans = await this.planService.listPlans({ limit: 30 });
-            const wanted = planId ?? this.selected?.id ?? this.plans[0]?.id;
-            this.selected = wanted !== undefined ? await this.loadDetail(wanted) : undefined;
+            const plans = await this.planService.listPlans({ limit: 30 });
+            if (version !== this.loadVersion) {
+                return;
+            }
+            this.plans = plans;
+            const wanted = planId ?? this.selected?.id ?? plans[0]?.id;
+            const detail = wanted !== undefined ? await this.loadDetail(wanted) : undefined;
+            if (version !== this.loadVersion) {
+                return;
+            }
+            this.selected = detail;
+            if (detail) {
+                this.pendingChecked = new Set(detail.checked || []);
+            }
         } catch (error) {
-            this.loadError = (error as Error)?.message ?? `${error}`;
+            if (version === this.loadVersion) {
+                this.loadError = (error as Error)?.message ?? `${error}`;
+            }
         } finally {
-            this.isLoading = false;
-            this.update();
+            if (version === this.loadVersion) {
+                this.isLoading = false;
+                this.update();
+            }
         }
     }
 
@@ -100,9 +123,7 @@ export class OutingPlanWidget extends ReactWidget {
      */
     protected async loadDetail(planId: number): Promise<OutingPlanRecord | undefined> {
         try {
-            const plan = await this.planService.getPlan(planId);
-            this.pendingChecked = new Set(plan.checked || []);
-            return plan;
+            return await this.planService.getPlan(planId);
         } catch (error) {
             console.error('[OutingPlanWidget] Plan introuvable', error);
             return undefined;
@@ -110,8 +131,7 @@ export class OutingPlanWidget extends ReactWidget {
     }
 
     protected async selectPlan(planId: number): Promise<void> {
-        this.selected = await this.loadDetail(planId);
-        this.update();
+        await this.reload(planId);
     }
 
     /**
@@ -136,9 +156,17 @@ export class OutingPlanWidget extends ReactWidget {
 
         try {
             const updated = await this.planService.setChecked(plan.id, Array.from(this.pendingChecked));
+            // La réponse ne s'applique que si ce plan est encore celui affiché :
+            // une coche d'un ancien plan ne doit pas écraser le nouveau.
+            if (this.selected?.id !== plan.id) {
+                return;
+            }
             this.selected = { ...plan, checked: updated.checked };
             this.pendingChecked = new Set(updated.checked || []);
         } catch (error) {
+            if (this.selected?.id !== plan.id) {
+                return;
+            }
             this.pendingChecked = new Set(plan.checked || []);
             this.messages.error(`Coche non enregistrée : ${(error as Error)?.message ?? error}`);
         } finally {

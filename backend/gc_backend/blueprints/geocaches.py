@@ -14,6 +14,7 @@ from sqlalchemy.orm import selectinload
 
 from ..database import db
 from ..services import zone_scope
+from ..models import Zone
 from ..geocaches.models import Geocache, GeocacheLog, GeocacheNote
 from ..geocaches.importer import GeocacheImporter
 from ..geocaches.archive_service import ArchiveService
@@ -1144,6 +1145,20 @@ def import_around():
     except Exception as e:
         logger.error(f"Erreur lors de l'import-around: {e}", exc_info=True)
         return jsonify({'error': 'Internal server error'}), 500
+
+
+@bp.get('/api/geocaches/in-progress')
+def list_in_progress_geocaches():
+    """Reprises de résolution : uniquement les fiches des zones visibles."""
+    rows = (
+        db.session.query(Geocache.id, Geocache.gc_code, Geocache.name, Zone.name.label('zone_name'))
+        .join(Zone, Zone.id == Geocache.zone_id)
+        .filter(Geocache.solved == 'in_progress', Zone.is_hidden.isnot(True))
+        .order_by(Geocache.updated_at.desc(), Geocache.id.desc())
+        .limit(6)
+        .all()
+    )
+    return jsonify({'geocaches': [dict(row._mapping) for row in rows]})
 
 
 @bp.get('/api/geocaches/batch')

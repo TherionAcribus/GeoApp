@@ -31,6 +31,7 @@ import { GeocachesService } from './geocaches-service';
 import { ZonesService, ZoneDto } from './zones-service';
 import { GeoAppWidgetEventsService, OpenImportDialogRequest } from './geoapp-widget-events-service';
 import { BackendApiClient, getErrorMessage } from './backend-api-client';
+import { recordVisit } from './dashboard-history';
 import { ZoneGeocachesView } from './zone-geocaches-view';
 import { ImportAroundCenter, ImportAroundRequest } from './import-around-dialog';
 import { ImportAroundService } from './import-around-service';
@@ -1276,6 +1277,15 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
         this.zoneId = context.zoneId;
         this.zoneName = context.zoneName;
         this.lastAccessTimestamp = Date.now();
+        // Remplacement « intelligent » d'un onglet déjà visible : la visite est
+        // enregistrée d'emblée (l'onglet n'aura plus d'onActivateRequest).
+        if (this.isVisible) {
+            recordVisit(this.apiClient.getBaseUrl(), {
+                kind: 'zone',
+                id: context.zoneId,
+                name: context.zoneName ?? `Zone ${context.zoneId}`
+            });
+        }
         this.title.label = `Géocaches - ${this.zoneName ?? this.zoneId}`;
         // La sortie appartient à la zone : celle de la zone précédente ne survit pas
         // à l'affichage d'une autre — elle reste seulement dans le stockage.
@@ -1304,6 +1314,13 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
      */
     protected onActivateRequest(msg: any): void {
         super.onActivateRequest(msg);
+        if (this.zoneId !== undefined) {
+            recordVisit(this.apiClient.getBaseUrl(), {
+                kind: 'zone',
+                id: this.zoneId,
+                name: this.zoneName ?? `Zone ${this.zoneId}`
+            });
+        }
         this.reactivateMap();
     }
 

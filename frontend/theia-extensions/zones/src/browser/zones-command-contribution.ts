@@ -203,12 +203,15 @@ export class ZonesCommandContribution implements CommandContribution {
         });
 
         commands.registerCommand(ZonesCommands.OPEN_OUTING_PLAN, {
-            execute: async () => {
-                const widget = await this.widgetManager.getOrCreateWidget(OutingPlanWidget.ID);
+            execute: async (planId?: number) => {
+                const widget = await this.widgetManager.getOrCreateWidget<OutingPlanWidget>(OutingPlanWidget.ID);
                 if (!widget.isAttached) {
-                    this.shell.addWidget(widget, { area: 'main' });
+                    await this.shell.addWidget(widget, { area: 'main' });
                 }
-                this.shell.activateWidget(widget.id);
+                await this.shell.activateWidget(widget.id);
+                if (typeof planId === 'number' && Number.isSafeInteger(planId) && planId > 0) {
+                    await widget.reload(planId);
+                }
             }
         });
 

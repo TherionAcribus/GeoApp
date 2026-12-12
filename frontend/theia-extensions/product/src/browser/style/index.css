@@ -175,8 +175,8 @@ ul.theia-aboutExtensions {
 .geoapp-welcome {
     display: flex;
     flex-direction: column;
-    padding: 40px clamp(20px, 6vw, 56px);
-    max-width: 860px;
+    padding: 24px clamp(20px, 4vw, 40px);
+    max-width: 1100px;
     margin: 0 auto;
     min-height: 100%;
     overflow-y: auto;
@@ -191,22 +191,33 @@ ul.theia-aboutExtensions {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 24px;
-    margin-bottom: 36px;
-    padding-bottom: 28px;
+    gap: 16px;
+    margin-bottom: 24px;
+    padding-bottom: 20px;
     border-bottom: 1px solid var(--theia-widget-border);
-    /* Motif de courbes de niveau, discret, derrière le logo. */
-    background-image:
-        radial-gradient(circle at 78% 120%, transparent 34%, rgba(45, 212, 191, 0.06) 34.5%, rgba(45, 212, 191, 0.06) 36%, transparent 36.5%),
-        radial-gradient(circle at 78% 120%, transparent 46%, rgba(45, 212, 191, 0.05) 46.5%, rgba(45, 212, 191, 0.05) 48%, transparent 48.5%),
-        radial-gradient(circle at 78% 120%, transparent 58%, rgba(45, 212, 191, 0.04) 58.5%, rgba(45, 212, 191, 0.04) 60%, transparent 60.5%),
-        radial-gradient(circle at 78% 120%, transparent 70%, rgba(45, 212, 191, 0.03) 70.5%, rgba(45, 212, 191, 0.03) 72%, transparent 72.5%);
-    background-repeat: no-repeat;
+    overflow: hidden;
+}
+
+/* Accent topographique : fines boucles de niveau à droite du titre. */
+.geoapp-welcome-topo {
+    position: absolute;
+    right: 0;
+    top: 0;
+    height: 100%;
+    width: min(45%, 320px);
+    pointer-events: none;
+    opacity: 0.15;
+}
+
+.geoapp-welcome-topo path {
+    fill: none;
+    stroke: var(--theia-textLink-foreground);
+    stroke-width: 1;
 }
 
 .geoapp-welcome-logo {
-    width: 72px;
-    height: 72px;
+    width: 56px;
+    height: 56px;
     flex-shrink: 0;
     background-image: var(--theia-branding-logo);
     background-position: center;
@@ -280,7 +291,7 @@ ul.theia-aboutExtensions {
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    margin: -16px 0 24px;
+    margin: 0 0 24px;
     font-size: 0.8rem;
     color: var(--theia-descriptionForeground);
 }
@@ -290,7 +301,7 @@ ul.theia-aboutExtensions {
     align-items: center;
     align-self: flex-start;
     gap: 6px;
-    margin: -16px 0 24px;
+    margin: 0 0 24px;
     font-size: 0.8rem;
     color: var(--theia-textLink-foreground);
     background: none;
@@ -308,112 +319,235 @@ ul.theia-aboutExtensions {
     color: var(--theia-testing-iconPassed, var(--theia-descriptionForeground));
 }
 
-.geoapp-welcome-section-label {
-    font-size: 0.72rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 1.2px;
-    color: var(--theia-descriptionForeground);
-    margin: 0 0 14px 0;
-}
+/* ---- Tableau de bord ---- */
 
-/* Cards grid : 3 colonnes en large, 2 puis 1 en étroit. */
-.geoapp-welcome-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-    gap: 10px;
-    margin-bottom: 28px;
-}
-
-.geoapp-welcome-card {
+/* Recherche globale : bouton principal en évidence. */
+.geoapp-welcome-primary {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 14px;
-    padding: 14px 16px;
-    font: inherit;
-    text-align: left;
-    min-width: 0;
-    border-radius: 8px;
-    background: var(--theia-sideBar-background);
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.geoapp-welcome-primary .geoapp-welcome-search {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 14px;
+}
+
+.geoapp-welcome-search .geoapp-kbd {
+    margin-left: 6px;
+}
+
+/* Sélecteur de zone pour l'import GPX */
+.geoapp-welcome-gpx-picker {
+    margin: -8px 0 20px;
+    padding: 10px 12px;
     border: 1px solid var(--theia-widget-border);
-    cursor: pointer;
-    outline: none;
-    transition: background 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
-    user-select: none;
+    border-radius: 6px;
+    background: var(--theia-sideBar-background);
+    max-height: 220px;
+    overflow-y: auto;
 }
 
-.geoapp-welcome-card:hover {
-    background: var(--theia-list-hoverBackground);
-    border-color: var(--theia-focusBorder);
-    transform: translateY(-1px);
+/* Deux colonnes inégales en large, une colonne sous ~720px de contenu. */
+.geoapp-welcome-columns {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 28px;
+    align-items: start;
+    margin-bottom: 24px;
 }
 
-.geoapp-welcome-card:active {
-    transform: translateY(0);
+@container (max-width: 720px) {
+    .geoapp-welcome-columns { grid-template-columns: 1fr; }
 }
 
-.geoapp-welcome-card:focus-visible {
-    border-color: var(--theia-focusBorder);
-    box-shadow: 0 0 0 2px var(--theia-focusBorder);
+.geoapp-welcome-col {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
 }
 
-.geoapp-welcome-card-icon {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
+.geoapp-welcome-section {
+    min-width: 0;
+}
+
+.geoapp-welcome-section-head {
     display: flex;
     align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    background: rgba(45, 212, 191, 0.14);
-    border: 1px solid rgba(45, 212, 191, 0.28);
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 28px;
+    border-bottom: 1px solid var(--theia-widget-border);
+    margin-bottom: 8px;
+    padding-bottom: 6px;
 }
 
-.geoapp-welcome-card-icon .codicon {
-    font-size: 19px;
+.geoapp-welcome-section-title {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0;
+    color: var(--theia-foreground);
+}
+
+.geoapp-welcome-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+
+/* Listes plates : lignes compactes avec symboles teintés. */
+.geoapp-welcome-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.geoapp-welcome-list > li + li {
+    border-top: 1px solid color-mix(in srgb, var(--theia-widget-border) 55%, transparent);
+}
+
+.geoapp-welcome-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 7px 4px;
+    font: inherit;
+    font-size: 0.85rem;
+    text-align: left;
+    background: none;
+    border: none;
+    border-radius: 4px;
+    color: var(--theia-foreground);
+    cursor: pointer;
+    min-width: 0;
+}
+
+.geoapp-welcome-row:hover {
+    background: var(--theia-list-hoverBackground);
+}
+
+.geoapp-welcome-row:focus-visible {
+    outline: 2px solid var(--theia-focusBorder);
+    outline-offset: -2px;
+}
+
+.geoapp-welcome-row-icon {
+    flex-shrink: 0;
+    width: 18px;
+    text-align: center;
     color: var(--theia-textLink-foreground);
 }
 
-.geoapp-welcome-card-body {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
+.geoapp-welcome-row-name {
+    flex: 1;
     min-width: 0;
-}
-
-.geoapp-welcome-card-title {
-    font-size: 0.88rem;
-    font-weight: 600;
-    color: var(--theia-foreground);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.geoapp-welcome-card-desc {
-    font-size: 0.76rem;
+.geoapp-welcome-row-meta {
+    flex-shrink: 0;
+    font-size: 0.75rem;
     color: var(--theia-descriptionForeground);
-    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 40%;
 }
 
-/* Tip bar */
-.geoapp-welcome-tip {
+.geoapp-welcome-muted {
+    font-size: 0.82rem;
+    color: var(--theia-descriptionForeground);
+    margin: 8px 0;
+    line-height: 1.45;
+}
+
+.geoapp-welcome-inline-error {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     font-size: 0.82rem;
-    color: var(--theia-descriptionForeground);
-    background: var(--theia-sideBar-background);
-    border: 1px solid var(--theia-widget-border);
-    border-radius: 6px;
-    padding: 10px 14px;
-    margin-bottom: 24px;
+    color: var(--theia-errorForeground, var(--theia-descriptionForeground));
+    margin: 8px 0;
 }
 
-.geoapp-welcome-tip .codicon {
-    flex-shrink: 0;
-    font-size: 14px;
-    color: var(--theia-notificationsInfoIcon-foreground);
+.geoapp-welcome-linklike {
+    font: inherit;
+    color: var(--theia-textLink-foreground);
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+.geoapp-welcome-linklike:hover {
+    color: var(--theia-textLink-activeForeground);
+}
+
+.geoapp-welcome-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 12px;
+}
+
+.geoapp-welcome-tools > li + li {
+    border-top: none;
+}
+
+.geoapp-welcome-row:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+/* Personnalisation des outils : liste à hauteur bornée, scroll interne. */
+.geoapp-welcome-customize {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--theia-widget-border);
+    border-radius: 6px;
+    background: var(--theia-sideBar-background);
+}
+
+.geoapp-welcome-customize-filter {
+    width: 100%;
+    margin-bottom: 8px;
+    box-sizing: border-box;
+}
+
+.geoapp-welcome-customize-list {
+    max-height: 200px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 8px;
+}
+
+.geoapp-welcome-customize-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.84rem;
+    padding: 4px 2px;
+    cursor: pointer;
+    min-width: 0;
+}
+
+.geoapp-welcome-customize-row span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .geoapp-kbd {
@@ -432,12 +566,10 @@ ul.theia-aboutExtensions {
     .geoapp-welcome-hero { gap: 8px; flex-wrap: wrap; margin-bottom: 24px; padding-bottom: 16px; }
     .geoapp-welcome-logo { width: 40px; height: 40px; }
     .geoapp-welcome-app-name { font-size: 1.5rem; }
-    .geoapp-welcome-card { padding: 10px; gap: 8px; flex-wrap: wrap; }
-    .geoapp-welcome-card-title { white-space: normal; }
     .geoapp-welcome-ai-banner { padding: 10px; gap: 8px; }
-    .geoapp-welcome-tip, .geoapp-welcome .gs-preference { white-space: normal; flex-wrap: wrap; }
+    .geoapp-welcome-tools { grid-template-columns: 1fr; }
+    .geoapp-welcome-search .geoapp-kbd { display: none; }
+    .geoapp-welcome-section-head { flex-wrap: wrap; }
+    .geoapp-welcome .gs-preference { white-space: normal; flex-wrap: wrap; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .geoapp-welcome-card, .geoapp-welcome-card:hover { transition: none; transform: none; }
-}

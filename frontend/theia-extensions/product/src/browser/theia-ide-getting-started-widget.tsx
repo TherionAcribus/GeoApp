@@ -14,25 +14,16 @@ import { CommandService, PreferenceService } from '@theia/core/lib/common';
 import { inject, injectable, optional } from '@theia/core/shared/inversify';
 import { GettingStartedWidget } from '@theia/getting-started/lib/browser/getting-started-widget';
 import { Button } from 'geoapp-ui';
+import { BackendApiClient } from 'theia-ide-zones-ext/lib/browser/backend-api-client';
+import { ZonesService } from 'theia-ide-zones-ext/lib/browser/zones-service';
+import { GeoAppWidgetEventsService } from 'theia-ide-zones-ext/lib/browser/geoapp-widget-events-service';
+import { ZoneTabsManager } from 'theia-ide-zones-ext/lib/browser/zone-tabs-manager';
+import { GeocacheTabsManager } from 'theia-ide-zones-ext/lib/browser/geocache-tabs-manager';
+import { OutingPlanService } from 'theia-ide-zones-ext/lib/browser/outing-plan-service';
 import { GeoAppAiSetupService, GeoAppAiSetupStatus } from 'theia-ide-zones-ext/lib/browser/geoapp-ai-setup-service';
-
-interface WelcomeCard {
-    commandId: string;
-    icon: string;
-    title: string;
-    description: string;
-}
+import { WelcomeDashboard } from './welcome-dashboard';
 
 const AI_SETUP_COMMAND_ID = 'geoapp.ai.setup.open';
-
-const WELCOME_CARDS: WelcomeCard[] = [
-    { commandId: 'zones:open',                  icon: 'codicon-layers',          title: 'Zones',         description: 'Gérer et organiser vos zones de géocaching' },
-    { commandId: 'geoapp.map.toggle',            icon: 'codicon-map',             title: 'Carte',         description: 'Visualiser les géocaches sur la carte' },
-    { commandId: 'plugins.openBrowser',          icon: 'codicon-tools',           title: 'Plugins',       description: 'Outils de décodage, encodage et analyse' },
-    { commandId: 'alphabets.openList',           icon: 'codicon-symbol-text',     title: 'Alphabets',     description: 'Alphabets et codes secrets (66 disponibles)' },
-    { commandId: 'geoapp.documentation.open',    icon: 'codicon-book',            title: 'Documentation', description: 'Aide, tutoriels et référence complète' },
-    { commandId: 'geoapp.calculator.open',       icon: 'codicon-symbol-operator', title: 'Calculatrice',  description: 'Calculs mathématiques pour coordonnées' },
-];
 
 @injectable()
 export class TheiaIDEGettingStartedWidget extends GettingStartedWidget {
@@ -43,6 +34,24 @@ export class TheiaIDEGettingStartedWidget extends GettingStartedWidget {
     @inject(PreferenceService)
     protected readonly preferenceService: PreferenceService;
 
+    @inject(BackendApiClient)
+    protected readonly apiClient: BackendApiClient;
+
+    @inject(ZonesService)
+    protected readonly zonesService: ZonesService;
+
+    @inject(GeoAppWidgetEventsService)
+    protected readonly widgetEventsService: GeoAppWidgetEventsService;
+
+    @inject(ZoneTabsManager)
+    protected readonly zoneTabsManager: ZoneTabsManager;
+
+    @inject(GeocacheTabsManager)
+    protected readonly geocacheTabsManager: GeocacheTabsManager;
+
+    @inject(OutingPlanService)
+    protected readonly outingPlanService: OutingPlanService;
+
     @inject(GeoAppAiSetupService) @optional()
     protected readonly aiSetupService: GeoAppAiSetupService | undefined;
 
@@ -51,9 +60,19 @@ export class TheiaIDEGettingStartedWidget extends GettingStartedWidget {
     /** « Plus tard » : masque le bandeau jusqu'au prochain démarrage. */
     protected aiSetupPostponed = false;
 
+    /** Incrémenté à chaque affichage : le tableau de bord recharge ses données. */
+    protected dashboardRevision = 0;
+
     protected async doInit(): Promise<void> {
         await super.doInit();
         await this.preferenceService.ready;
+        // Backend changé : le tableau de bord est remonté (key sur la base URL)
+        // pour recharger listes et historiques du nouveau serveur.
+        this.toDispose.push(this.preferenceService.onPreferenceChanged(change => {
+            if (change.preferenceName === 'geoApp.backend.apiBaseUrl') {
+                this.update();
+            }
+        }));
         this.update();
         this.watchAiSetup();
     }
@@ -76,10 +95,18 @@ export class TheiaIDEGettingStartedWidget extends GettingStartedWidget {
 
     protected onActivateRequest(msg: Message): void {
         super.onActivateRequest(msg);
-        const htmlElement = document.getElementById('alwaysShowWelcomePage');
-        if (htmlElement) {
-            htmlElement.focus();
+        // Focus sur la première action principale (recherche globale).
+        const primary = this.node.querySelector<HTMLElement>('.geoapp-welcome-search');
+        if (primary) {
+            primary.focus();
         }
+    }
+
+    protected onAfterShow(msg: Message): void {
+        super.onAfterShow(msg);
+        // Recharger les listes quand on revient sur l'accueil.
+        this.dashboardRevision++;
+        this.update();
     }
 
     protected render(): React.ReactNode {
@@ -89,22 +116,29 @@ export class TheiaIDEGettingStartedWidget extends GettingStartedWidget {
                     <div className='geoapp-welcome-logo' />
                     <div className='geoapp-welcome-hero-text'>
                         <h1 className='geoapp-welcome-app-name'>GeoApp</h1>
-                        <p className='geoapp-welcome-subtitle'>Géocaching assisté par IA</p>
+                        <p className='geoapp-welcome-subtitle'>Tableau de bord</p>
                     </div>
+                    <svg className='geoapp-welcome-topo' viewBox='0 0 320 90' aria-hidden='true' focusable='false'>
+                        <path d='M10 70 C 70 20, 120 95, 190 45 S 300 10, 315 60' />
+                        <path d='M25 80 C 85 35, 135 100, 200 55 S 305 25, 320 72' />
+                        <path d='M5 58 C 60 12, 115 82, 180 38 S 295 5, 308 50' />
+                        <path d='M40 88 C 95 48, 150 105, 215 65 S 310 40, 322 82' />
+                    </svg>
                 </div>
+
+                <WelcomeDashboard
+                    key={this.apiClient.getBaseUrl()}
+                    api={this.apiClient}
+                    zones={this.zonesService}
+                    events={this.widgetEventsService}
+                    zoneTabs={this.zoneTabsManager}
+                    cacheTabs={this.geocacheTabsManager}
+                    plans={this.outingPlanService}
+                    commands={this.commandService}
+                    revision={this.dashboardRevision}
+                />
 
                 {this.renderAiSetup() ?? this.renderAiSetupLink()}
-
-                <p className='geoapp-welcome-section-label'>Accès rapide</p>
-
-                <div className='geoapp-welcome-grid'>
-                    {WELCOME_CARDS.map(card => this.renderCard(card))}
-                </div>
-
-                <div className='geoapp-welcome-tip'>
-                    <span className='codicon codicon-lightbulb' />
-                    <span>Utilisez <kbd className='geoapp-kbd'>Ctrl+Shift+P</kbd> pour accéder à toutes les commandes GeoApp</span>
-                </div>
 
                 <div className='gs-preference-container'>
                     {this.renderPreferences()}
@@ -161,27 +195,6 @@ export class TheiaIDEGettingStartedWidget extends GettingStartedWidget {
             >
                 <span className='codicon codicon-sparkle' />
                 <span>Configurer l'IA</span>
-            </button>
-        );
-    }
-
-    protected renderCard(card: WelcomeCard): React.ReactNode {
-        const handleClick = (): void => { this.commandService.executeCommand(card.commandId); };
-        return (
-            <button
-                type='button'
-                key={card.commandId}
-                className='geoapp-welcome-card'
-                onClick={handleClick}
-                title={card.title}
-            >
-                <span className='geoapp-welcome-card-icon'>
-                    <span className={`codicon ${card.icon}`} />
-                </span>
-                <span className='geoapp-welcome-card-body'>
-                    <span className='geoapp-welcome-card-title'>{card.title}</span>
-                    <span className='geoapp-welcome-card-desc'>{card.description}</span>
-                </span>
             </button>
         );
     }
