@@ -64,16 +64,6 @@ export function handleMenuArrowKeys(event: React.KeyboardEvent, menu: HTMLElemen
     return true;
 }
 
-const MENU_PANEL_STYLE: React.CSSProperties = {
-    background: 'var(--theia-menu-background)',
-    border: '1px solid var(--theia-menu-border)',
-    borderRadius: 4,
-    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
-    zIndex: 10000,
-    minWidth: 180,
-    padding: '4px 0',
-};
-
 const MenuList: React.FC<{ items: ContextMenuItem[]; onClose: () => void }> = ({ items, onClose }) => {
     const [openSubmenuIndex, setOpenSubmenuIndex] = React.useState<number | null>(null);
 
@@ -160,10 +150,10 @@ const MenuList: React.FC<{ items: ContextMenuItem[]; onClose: () => void }> = ({
 
                         {hasSubmenu && isSubmenuOpen && (
                             <div
+                                className='geo-ui-menu'
                                 role='menu'
                                 onKeyDown={(e) => handleMenuArrowKeys(e, e.currentTarget)}
                                 style={{
-                                    ...MENU_PANEL_STYLE,
                                     position: 'absolute',
                                     left: '100%',
                                     top: -5,
@@ -207,10 +197,10 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ items, x, y, onClose }
     return (
         <div
             ref={menuRef}
+            className='geo-ui-menu'
             role='menu'
             onKeyDown={(e) => handleMenuArrowKeys(e, e.currentTarget)}
             style={{
-                ...MENU_PANEL_STYLE,
                 position: 'fixed',
                 left: x,
                 top: y,

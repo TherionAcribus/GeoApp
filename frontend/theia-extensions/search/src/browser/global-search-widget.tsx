@@ -23,6 +23,7 @@ import {
     MIN_QUERY_LENGTH
 } from './global-search-service';
 import { SearchOptions } from '../common/search-protocol';
+import { Button, IconButton, SearchInput, Badge, Toolbar, EmptyState, LoadingState, ErrorState } from 'geoapp-ui';
 
 /** Titre de section : indique le total réel et la troncature éventuelle. */
 const sectionTitle = (name: string, shown: number, total: number): string =>
@@ -191,10 +192,10 @@ const GlobalSearchComponent: React.FC<{
             {/* Barre de recherche */}
             <div className='geoapp-gs-header'>
                 <div className='geoapp-gs-input-row'>
-                    <input
+                    <SearchInput
                         ref={inputRef}
+                        label={`Rechercher ${activeScope.target}`}
                         className='geoapp-gs-input'
-                        type='text'
                         placeholder={`Rechercher ${activeScope.target}…`}
                         value={localQuery}
                         onChange={handleQueryChange}
@@ -202,44 +203,47 @@ const GlobalSearchComponent: React.FC<{
                         autoFocus
                     />
                     {hasQuery && (
-                        <button
-                            className='geoapp-gs-clear-btn'
-                            onClick={() => { setLocalQuery(''); onClear(); }}
-                            title='Effacer'
-                            aria-label='Effacer'
-                        >✕</button>
+                        <IconButton
+                            icon='codicon-close'
+                            label='Effacer'
+                            onClick={() => { setLocalQuery(''); onClear(); inputRef.current?.focus(); }}
+                        />
                     )}
                 </div>
 
                 {/* Options */}
-                <div className='geoapp-gs-options-row'>
-                    <button
-                        className={`geoapp-gs-toggle ${state.options.caseSensitive ? 'active' : ''}`}
+                <Toolbar label='Options de recherche'>
+                    <Button
+                        variant='ghost'
+                        className='geoapp-gs-toggle'
                         onClick={() => onUpdateOptions({ caseSensitive: !state.options.caseSensitive })}
                         title='Sensible à la casse (Alt+C)'
                         aria-label='Sensible à la casse'
                         aria-pressed={state.options.caseSensitive}
-                    >Aa</button>
-                    <button
-                        className={`geoapp-gs-toggle ${state.options.useWildcard ? 'active' : ''}`}
+                    >Aa</Button>
+                    <Button
+                        variant='ghost'
+                        className='geoapp-gs-toggle'
                         onClick={() => onUpdateOptions({ useWildcard: !state.options.useWildcard, useRegex: false })}
                         title='Jokers * et ? (Alt+W)'
                         aria-label='Jokers * et ?'
                         aria-pressed={state.options.useWildcard}
-                    >*?</button>
-                    <button
-                        className={`geoapp-gs-toggle ${state.options.useRegex ? 'active' : ''}`}
+                    >*?</Button>
+                    <Button
+                        variant='ghost'
+                        className='geoapp-gs-toggle'
                         onClick={() => onUpdateOptions({ useRegex: !state.options.useRegex, useWildcard: false })}
                         title='Expression régulière (Alt+R)'
                         aria-label='Expression régulière'
                         aria-pressed={state.options.useRegex}
-                    >.*</button>
+                    >.*</Button>
 
                     <span className='geoapp-gs-separator' />
 
                     {/* Scope selector */}
                     <select
-                        className='geoapp-gs-scope'
+                        className='geo-ui-field geoapp-gs-scope'
+                        aria-label='Périmètre de recherche'
                         value={state.scope}
                         onChange={(e) => onUpdateScope(e.target.value as SearchScope)}
                     >
@@ -247,18 +251,16 @@ const GlobalSearchComponent: React.FC<{
                             <option key={s.value} value={s.value}>{s.label}</option>
                         ))}
                     </select>
-                </div>
+                </Toolbar>
             </div>
 
             {/* Status */}
             {state.isSearching && (
-                <div className='geoapp-gs-status'>
-                    <span className='geoapp-gs-spinner' /> Recherche en cours…
-                </div>
+                <LoadingState compact message='Recherche en cours…' />
             )}
 
             {state.error && (
-                <div className='geoapp-gs-error'>{state.error}</div>
+                <ErrorState compact title={state.error} />
             )}
 
             {state.partial && !state.isSearching && (
@@ -283,7 +285,7 @@ const GlobalSearchComponent: React.FC<{
                 )}
 
                 {hasQuery && !isShortQuery && !state.isSearching && !hasResults && !state.error && (
-                    <div className='geoapp-gs-no-results'>Aucun résultat pour « {localQuery} »</div>
+                    <EmptyState icon='codicon-search' title={`Aucun résultat pour « ${localQuery} »`} />
                 )}
 
                 {/* Widgets ouverts */}
@@ -396,7 +398,7 @@ const WidgetResultItem: React.FC<{
         <div className='geoapp-gs-result-header'>
             <span className={`geoapp-gs-result-icon ${result.widgetIconClass}`} />
             <span className='geoapp-gs-result-title'>{result.widgetTitle}</span>
-            <span className='geoapp-gs-result-badge'>{result.matchCount}</span>
+            <Badge>{result.matchCount}</Badge>
         </div>
         {result.snippets.slice(0, 2).map((s, i) => (
             <div key={i} className='geoapp-gs-result-snippet'>
@@ -435,7 +437,7 @@ const GeocacheResultItem: React.FC<{
                 <span className='geoapp-gs-result-title'>
                     {result.gc_code} — {result.name}
                 </span>
-                <span className='geoapp-gs-result-badge'>{result.total_matches}</span>
+                <Badge>{result.total_matches}</Badge>
             </div>
             <div className='geoapp-gs-result-fields'>
                 {matchedFields.slice(0, 3).map(field => {
@@ -469,7 +471,7 @@ const LogResultItem: React.FC<{
             <span className='geoapp-gs-result-title'>
                 {result.geocache_gc_code} — {result.author} ({result.log_type})
             </span>
-            <span className='geoapp-gs-result-badge'>{result.total_matches}</span>
+            <Badge>{result.total_matches}</Badge>
         </div>
         {result.snippets.slice(0, 1).map((s, i) => (
             <div key={i} className='geoapp-gs-result-snippet'>
@@ -506,7 +508,7 @@ const NoteResultItem: React.FC<{
                         <span className='geoapp-gs-note-link'> — {result.linked_geocaches.map(g => g.gc_code).join(', ')}</span>
                     )}
                 </span>
-                <span className='geoapp-gs-result-badge'>{result.total_matches}</span>
+                <Badge>{result.total_matches}</Badge>
             </div>
             {result.snippets.slice(0, 1).map((s, i) => (
                 <div key={i} className='geoapp-gs-result-snippet'>
@@ -534,7 +536,7 @@ const PluginResultItem: React.FC<{
                     {result.name} v{result.version}
                     {!result.enabled && <span style={{ opacity: 0.5 }}> (désactivé)</span>}
                 </span>
-                <span className='geoapp-gs-result-badge'>{result.total_matches}</span>
+                <Badge>{result.total_matches}</Badge>
             </div>
             {result.description && (
                 <div style={{ paddingLeft: 20, fontSize: 11, opacity: 0.7, marginBottom: 2 }}>
@@ -574,7 +576,7 @@ const AlphabetResultItem: React.FC<{
                 <span className='geoapp-gs-result-title'>
                     {result.name}
                 </span>
-                <span className='geoapp-gs-result-badge'>{result.total_matches}</span>
+                <Badge>{result.total_matches}</Badge>
             </div>
             {result.description && (
                 <div style={{ paddingLeft: 20, fontSize: 11, opacity: 0.7, marginBottom: 2 }}>

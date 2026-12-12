@@ -13,12 +13,13 @@
   "main": "lib/browser/alphabets-frontend-module.js",
   "typings": "lib/browser/alphabets-frontend-module.d.ts",
   "dependencies": {
-    "axios": "^1.6.0"
+    "axios": "^1.6.0",
+    "geoapp-ui": "1.76.200"
   },
   "scripts": {
     "prepare": "yarn run clean && yarn run build",
     "clean": "rimraf lib",
-    "build": "tsc && yarn run copy:assets",
+    "build": "tsc -b && yarn run copy:assets",
     "copy:assets": "node -e \"require('fs-extra').copySync('src/browser/style', 'lib/browser/style')\"",
     "test:alphabets": "node ../../node_modules/ts-node/dist/bin.js src/browser/tests/alphabet-search.test.ts",
     "watch": "tsc -w",

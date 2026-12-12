@@ -15,6 +15,7 @@ import { ReactDialog } from '@theia/core/lib/browser/dialogs/react-dialog';
 import { nls } from '@theia/core/lib/common/nls';
 import { GeoAppSidebarController, GeoAppSidebarViewPlacement } from './geoapp-sidebar-controller';
 import { GeoAppSidebarViewDescriptor } from './geoapp-sidebar-views';
+import { Badge } from 'geoapp-ui';
 
 export class GeoAppSidebarCustomizationDialogProps extends DialogProps {
 }
@@ -50,6 +51,7 @@ export class GeoAppSidebarCustomizationDialog extends ReactDialog<undefined> {
         super(props);
         this.title.iconClass = 'codicon codicon-layout-sidebar-left';
         this.addClass('geoapp-sidebar-customization-dialog');
+        this.addClass('geo-ui-dialog');
 
         this.resetButton = this.createButton('Restaurer les valeurs par défaut');
         this.resetButton.classList.add('secondary');
@@ -86,7 +88,7 @@ export class GeoAppSidebarCustomizationDialog extends ReactDialog<undefined> {
                     return undefined;
                 }
                 return <fieldset key={group.placement} className="geoapp-sidebar-customize-group">
-                    <legend>{group.title}</legend>
+                    <legend>{group.title} <Badge>{entries.length}</Badge></legend>
                     <ul className="geoapp-sidebar-customize-list">
                         {entries.map(state => this.renderViewItem(state.descriptor, state.visible))}
                     </ul>

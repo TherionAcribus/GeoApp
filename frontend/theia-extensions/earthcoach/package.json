@@ -20,7 +20,8 @@
     "@theia/core": "1.76.0",
     "@theia/ai-chat": "1.76.0",
     "@theia/ai-core": "1.76.0",
-    "theia-ide-zones-ext": "1.76.200"
+    "theia-ide-zones-ext": "1.76.200",
+    "geoapp-ui": "1.76.200"
   },
   "peerDependencies": {
     "react": "^19.0.0"

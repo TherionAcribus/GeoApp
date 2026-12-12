@@ -1,0 +1,22 @@
+{
+    "private": true,
+    "name": "geoapp-ui",
+    "version": "1.76.200",
+    "license": "MIT",
+    "main": "lib/browser/index.js",
+    "types": "lib/browser/index.d.ts",
+    "files": [
+        "lib",
+        "src"
+    ],
+    "scripts": {
+        "build": "tsc -b",
+        "prepare": "yarn run build"
+    },
+    "peerDependencies": {
+        "react": "^19.0.0"
+    },
+    "devDependencies": {
+        "typescript": "~5.9.3"
+    }
+}

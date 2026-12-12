@@ -1,9 +1,5 @@
 /* Dialogue « Personnaliser les barres latérales » (spec §5.7). */
 
-.geoapp-sidebar-customization-dialog .dialogBlock {
-    max-width: 520px;
-    min-width: 420px;
-}
 
 .geoapp-sidebar-customize-help {
     margin: 0 0 12px;

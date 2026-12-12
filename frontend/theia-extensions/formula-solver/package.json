@@ -13,12 +13,13 @@
   "main": "lib/browser/formula-solver-frontend-module.js",
   "typings": "lib/browser/formula-solver-frontend-module.d.ts",
   "dependencies": {
-    "axios": "^1.6.0"
+    "axios": "^1.6.0",
+    "geoapp-ui": "1.76.200"
   },
   "scripts": {
     "prepare": "yarn run clean && yarn run build",
     "clean": "rimraf lib",
-    "build": "tsc && yarn run copy:assets",
+    "build": "tsc -b && yarn run copy:assets",
     "copy:assets": "node -e \"require('fs-extra').copySync('src/browser/style', 'lib/browser/style')\"",
     "watch": "tsc -w",
     "test": "node ../../node_modules/ts-node/dist/bin.js src/browser/tests/ai-per-question-answering.test.ts && node ../../node_modules/ts-node/dist/bin.js src/browser/tests/formula-solver-local-model.test.ts && node ../../node_modules/ts-node/dist/bin.js src/browser/tests/formula-solver-service.test.ts && node ../../node_modules/ts-node/dist/bin.js src/browser/tests/coordinate-preview-engine.test.ts && node ../../node_modules/ts-node/dist/bin.js src/browser/tests/deduction.test.ts && node ../../node_modules/ts-node/dist/bin.js src/browser/tests/session-manager.test.ts && node ../../node_modules/ts-node/dist/bin.js src/browser/tests/answer-status.test.ts && node ../../node_modules/ts-node/dist/bin.js src/browser/tests/formula-normalizer.test.ts && node ../../node_modules/ts-node/dist/bin.js src/browser/tests/value-pattern.test.ts && node ../../node_modules/ts-node/dist/bin.js src/browser/tests/widget-utils.test.ts",

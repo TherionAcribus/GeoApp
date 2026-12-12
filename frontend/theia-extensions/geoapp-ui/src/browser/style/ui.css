@@ -1,0 +1,261 @@
+/********************************************************************************
+ * Design tokens et composants partagés GeoApp.
+ * Les variables Theia étant posées sur body, les tokens --geoapp-* y sont
+ * définis aussi pour hériter des surcharges de thème.
+ ********************************************************************************/
+
+body {
+    --geoapp-space-xs: 4px;
+    --geoapp-space-sm: 8px;
+    --geoapp-space-md: 12px;
+    --geoapp-space-lg: 16px;
+    --geoapp-space-xl: 24px;
+    --geoapp-radius-sm: 4px;
+    --geoapp-radius-md: 6px;
+    --geoapp-motion: 120ms;
+
+    --geoapp-surface: var(--theia-editor-background);
+    --geoapp-panel: var(--theia-sideBar-background);
+    --geoapp-text: var(--theia-foreground);
+    --geoapp-muted: var(--theia-descriptionForeground);
+    --geoapp-border: var(--theia-panel-border);
+    --geoapp-focus: var(--theia-focusBorder);
+    --geoapp-hover: var(--theia-list-hoverBackground);
+    --geoapp-selected: var(--theia-list-activeSelectionBackground);
+}
+
+/* ── Boutons ──────────────────────────────────────────────── */
+.geo-ui-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--geoapp-space-xs);
+    min-height: 28px;
+    padding: 0 var(--geoapp-space-md);
+    font: inherit;
+    border: 1px solid transparent;
+    border-radius: var(--geoapp-radius-sm);
+    cursor: pointer;
+    transition: background var(--geoapp-motion) ease, border-color var(--geoapp-motion) ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .geo-ui-button {
+        transition: none;
+    }
+}
+
+.geo-ui-button--primary {
+    background: var(--theia-button-background);
+    color: var(--theia-button-foreground);
+}
+
+.geo-ui-button--primary:hover {
+    background: var(--theia-button-hoverBackground);
+}
+
+.geo-ui-button--secondary {
+    background: var(--theia-button-secondaryBackground);
+    color: var(--theia-button-secondaryForeground);
+    border-color: var(--geoapp-border, currentColor);
+}
+
+.geo-ui-button--secondary:hover {
+    background: var(--theia-button-secondaryHoverBackground);
+}
+
+.geo-ui-button--ghost {
+    background: transparent;
+    color: var(--geoapp-text);
+    padding: 0 var(--geoapp-space-xs);
+}
+
+.geo-ui-button--ghost:hover {
+    background: var(--geoapp-hover);
+}
+
+.geo-ui-button--ghost[aria-pressed='true'] {
+    background: var(--geoapp-selected);
+    color: var(--theia-list-activeSelectionForeground);
+    border-color: var(--geoapp-focus);
+}
+
+.geo-ui-button:focus-visible {
+    outline: 2px solid var(--geoapp-focus);
+    outline-offset: -1px;
+}
+
+.geo-ui-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* ── Champ de saisie ──────────────────────────────────────── */
+.geo-ui-field {
+    min-width: 0;
+    min-height: 28px;
+    padding: 0 var(--geoapp-space-sm);
+    font: inherit;
+    color: var(--theia-input-foreground);
+    background: var(--theia-input-background);
+    border: 1px solid var(--theia-input-border, transparent);
+    border-radius: var(--geoapp-radius-sm);
+    outline: none;
+}
+
+.geo-ui-field:focus {
+    border-color: var(--geoapp-focus);
+}
+
+.geo-ui-field:focus-visible {
+    outline: 2px solid var(--geoapp-focus);
+    outline-offset: -2px;
+}
+
+.geo-ui-field::placeholder {
+    color: var(--theia-input-placeholderForeground);
+}
+
+/* ── Badge ────────────────────────────────────────────────── */
+.geo-ui-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: var(--theia-badge-background);
+    color: var(--theia-badge-foreground);
+    font-size: 10px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    min-width: 18px;
+    text-align: center;
+}
+
+/* ── Barre d'outils ───────────────────────────────────────── */
+.geo-ui-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--geoapp-space-xs);
+}
+
+/* ── Vues d'état ──────────────────────────────────────────── */
+.geo-ui-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: var(--geoapp-space-sm);
+    padding: var(--geoapp-space-xl);
+    box-sizing: border-box;
+}
+
+.geo-ui-state--full {
+    height: 100%;
+}
+
+.geo-ui-state--compact {
+    flex-direction: row;
+    padding: var(--geoapp-space-sm) var(--geoapp-space-md);
+    gap: var(--geoapp-space-sm);
+    text-align: left;
+    justify-content: flex-start;
+}
+
+.geo-ui-state--error .geo-ui-state__icon,
+.geo-ui-state--error .geo-ui-state__title {
+    color: var(--theia-errorForeground);
+}
+
+.geo-ui-state__icon {
+    font-size: 40px;
+    opacity: 0.5;
+    margin-bottom: 4px;
+    color: var(--geoapp-muted);
+}
+
+.geo-ui-state--error .geo-ui-state__icon {
+    color: var(--theia-errorForeground);
+    opacity: 1;
+}
+
+.geo-ui-state--compact .geo-ui-state__icon {
+    font-size: 16px;
+    margin-bottom: 0;
+    opacity: 1;
+}
+
+.geo-ui-state__title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--geoapp-text);
+    overflow-wrap: anywhere;
+}
+
+.geo-ui-state--compact .geo-ui-state__title {
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.geo-ui-state__desc {
+    margin: 0;
+    font-size: 12px;
+    max-width: 320px;
+    line-height: 1.5;
+    color: var(--geoapp-muted);
+    overflow-wrap: anywhere;
+}
+
+.geo-ui-state__action {
+    margin-top: var(--geoapp-space-sm);
+}
+
+/* Spinner compact (recherche en cours) */
+.geo-ui-spinner {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    border: 2px solid var(--geoapp-text);
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: geo-ui-spin 0.8s linear infinite;
+}
+
+@keyframes geo-ui-spin {
+    to { transform: rotate(360deg); }
+}
+
+.geo-ui-state--compact.geo-ui-state--error {
+    flex-wrap: wrap;
+}
+
+.geo-ui-state--compact .geo-ui-state__action {
+    margin-top: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .geo-ui-spinner,
+    .geo-ui-state .fa-spin {
+        animation: none;
+    }
+}
+
+/* ── Menu contextuel (remplace l'ancien MENU_PANEL_STYLE) ─── */
+.geo-ui-menu {
+    background: var(--theia-menu-background);
+    border: 1px solid var(--theia-menu-border);
+    border-radius: var(--geoapp-radius-sm);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    z-index: 10000;
+    min-width: 180px;
+    padding: 4px 0;
+}
+
+/* ── Boîte de dialogue ────────────────────────────────────── */
+.geo-ui-dialog .dialogBlock {
+    max-width: min(520px, calc(100vw - 32px));
+    min-width: min(420px, calc(100vw - 32px));
+    box-sizing: border-box;
+}

@@ -6,6 +6,7 @@
         "baseUrl": ".",
         "esModuleInterop": true
     },
+    "references": [{ "path": "../geoapp-ui" }],
     "include": [
         "src",
     ]

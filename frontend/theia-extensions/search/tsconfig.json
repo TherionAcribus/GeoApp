@@ -16,6 +16,7 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true
   },
+  "references": [{ "path": "../geoapp-ui" }],
   "include": [
     "src"
   ]

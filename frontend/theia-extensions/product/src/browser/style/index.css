@@ -274,9 +274,6 @@ ul.theia-aboutExtensions {
     min-width: 0;
 }
 
-.geoapp-welcome-ai-banner-actions .theia-button {
-    margin-left: 0;
-}
 
 .geoapp-welcome-ai-ready {
     display: flex;
@@ -429,14 +426,6 @@ ul.theia-aboutExtensions {
     border-radius: 4px;
     color: inherit;
     margin: 0 2px;
-}
-/* Bouton principal lisible (fond teal foncé, texte clair) */
-html.geoapp-expedition .geoapp-welcome-ai-banner-actions .theia-button:not(.secondary) {
-    background-color: var(--theia-button-background);
-}
-
-html.geoapp-expedition .geoapp-welcome-ai-banner-actions .theia-button:not(.secondary):hover {
-    background-color: var(--theia-button-hoverBackground);
 }
 
 @container (max-width: 340px) {

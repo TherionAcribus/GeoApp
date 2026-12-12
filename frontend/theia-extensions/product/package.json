@@ -9,7 +9,8 @@
     "@theia/vsx-registry": "1.76.0",
     "@theia/workspace": "1.76.0",
     "theia-ide-zones-ext": "1.76.200",
-    "inversify": "^6.0.1"
+    "inversify": "^6.0.1",
+    "geoapp-ui": "1.76.200"
   },
   "devDependencies": {
     "rimraf": "^2.7.1",

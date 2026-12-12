@@ -13,6 +13,7 @@ import { Message } from '@theia/core/lib/browser';
 import { CommandService, PreferenceService } from '@theia/core/lib/common';
 import { inject, injectable, optional } from '@theia/core/shared/inversify';
 import { GettingStartedWidget } from '@theia/getting-started/lib/browser/getting-started-widget';
+import { Button } from 'geoapp-ui';
 import { GeoAppAiSetupService, GeoAppAiSetupStatus } from 'theia-ide-zones-ext/lib/browser/geoapp-ai-setup-service';
 
 interface WelcomeCard {
@@ -138,14 +139,14 @@ export class TheiaIDEGettingStartedWidget extends GettingStartedWidget {
                     <span>Deux minutes suffisent pour activer l'assistant @Aide et les analyses.</span>
                 </div>
                 <div className='geoapp-welcome-ai-banner-actions'>
-                    <button className='theia-button' onClick={openSetup}>Configurer l'IA</button>
-                    <button className='theia-button secondary' onClick={() => { this.aiSetupPostponed = true; this.update(); }}>Plus tard</button>
-                    <button
-                        className='theia-button secondary'
+                    <Button variant='primary' onClick={openSetup}>Configurer l'IA</Button>
+                    <Button variant='secondary' onClick={() => { this.aiSetupPostponed = true; this.update(); }}>Plus tard</Button>
+                    <Button
+                        variant='secondary'
                         onClick={() => { void this.aiSetupService?.setDismissed(true); this.aiSetupPostponed = true; this.update(); }}
                     >
                         Ne plus proposer
-                    </button>
+                    </Button>
                 </div>
             </div>
         );

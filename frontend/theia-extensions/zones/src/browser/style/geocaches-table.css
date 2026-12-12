@@ -8,8 +8,8 @@
 .geoapp-gc-table__scroll {
     flex: 1;
     overflow: auto;
-    border: 1px solid var(--theia-panel-border);
-    border-radius: 3px;
+    border: 1px solid var(--geoapp-border);
+    border-radius: var(--geoapp-radius-sm);
 }
 
 .geoapp-gc-table {
@@ -29,14 +29,14 @@
 .geoapp-gc-table thead {
     position: sticky;
     top: 0;
-    background: var(--theia-editor-background);
+    background: var(--geoapp-panel);
     z-index: 1;
 }
 
 .geoapp-gc-table__th {
     padding: 8px 6px;
     text-align: left;
-    border-bottom: 1px solid var(--theia-panel-border);
+    border-bottom: 1px solid var(--geoapp-border);
     user-select: none;
     font-weight: 600;
     cursor: default;
@@ -71,7 +71,7 @@
 }
 
 .geoapp-gc-table__row:hover {
-    background: var(--theia-list-hoverBackground);
+    background: var(--geoapp-hover);
 }
 
 /*
@@ -84,12 +84,12 @@
 }
 
 .geoapp-gc-table__row:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--theia-focusBorder);
+    box-shadow: inset 0 0 0 2px var(--geoapp-focus);
 }
 
 /* En-tête triable focalisé au clavier. */
 .geoapp-gc-table__th--sortable:focus-visible {
-    outline: 2px solid var(--theia-focusBorder);
+    outline: 2px solid var(--geoapp-focus);
     outline-offset: -2px;
 }
 
@@ -130,7 +130,7 @@
 }
 
 .geoapp-gc-table__row--friends-unknown:hover {
-    background: var(--theia-list-hoverBackground);
+    background: var(--geoapp-hover);
 }
 
 /*
@@ -140,7 +140,7 @@
  */
 .geoapp-gc-table__row--selected,
 .geoapp-gc-table__row--selected:hover {
-    background: var(--theia-list-activeSelectionBackground);
+    background: var(--geoapp-selected);
     opacity: 1;
 }
 
@@ -157,7 +157,7 @@
 
 .geoapp-gc-table__cell {
     padding: 6px;
-    border-bottom: 1px solid var(--theia-panel-border);
+    border-bottom: 1px solid var(--geoapp-border);
     overflow: hidden;
 }
 
@@ -436,7 +436,7 @@
 
 .geoapp-import-menu-item:hover:not(:disabled),
 .geoapp-import-menu-item:focus-visible {
-    background: var(--theia-list-hoverBackground);
+    background: var(--geoapp-hover);
     outline: none;
 }
 
@@ -452,12 +452,12 @@
 }
 
 .geoapp-gc-stat-chip:hover {
-    background: var(--theia-list-hoverBackground);
+    background: var(--geoapp-hover);
 }
 
 .geoapp-gc-stat-chip--active {
     background: var(--theia-button-secondaryBackground, var(--theia-list-activeSelectionBackground));
-    border-color: var(--theia-focusBorder);
+    border-color: var(--geoapp-focus);
 }
 
 /* Ligne en attente de suppression (fenêtre d'undo avant le DELETE réel). */

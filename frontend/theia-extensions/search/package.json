@@ -14,7 +14,8 @@
   "main": "lib/browser/search-frontend-module.js",
   "typings": "lib/browser/search-frontend-module.d.ts",
   "dependencies": {
-    "@theia/core": "1.76.0"
+    "@theia/core": "1.76.0",
+    "geoapp-ui": "1.76.200"
   },
   "peerDependencies": {
     "react": "^19.0.0"

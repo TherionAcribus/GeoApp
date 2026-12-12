@@ -20,6 +20,7 @@
     "skipLibCheck": true,
     "declaration": true
   },
+  "references": [{ "path": "../geoapp-ui" }],
   "include": [
     "src"
   ],

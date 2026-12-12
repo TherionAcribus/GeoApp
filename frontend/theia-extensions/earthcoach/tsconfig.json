@@ -6,6 +6,7 @@
     "baseUrl": ".",
     "noEmitOnError": false
   },
+  "references": [{ "path": "../geoapp-ui" }],
   "include": ["src"],
   "exclude": ["lib", "node_modules", "src/browser/tests"]
 }

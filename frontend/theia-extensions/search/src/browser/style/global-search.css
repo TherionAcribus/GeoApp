@@ -32,84 +32,8 @@
     margin-bottom: 6px;
 }
 
-.geoapp-gs-input {
-    flex: 1;
-    padding: 4px 8px;
-    border: 1px solid var(--theia-input-border, #3c3c3c);
-    border-radius: 2px;
-    background: var(--theia-input-background, #3c3c3c);
-    color: var(--theia-input-foreground, #cccccc);
-    font-size: 13px;
-    font-family: inherit;
-    outline: none;
-}
 
-.geoapp-gs-input:focus {
-    border-color: var(--theia-focusBorder, #007fd4);
-}
 
-.geoapp-gs-input::placeholder {
-    color: var(--theia-input-placeholderForeground, #a0a0a0);
-}
-
-.geoapp-gs-clear-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    border: none;
-    border-radius: 3px;
-    background: transparent;
-    color: var(--theia-foreground, #cccccc);
-    cursor: pointer;
-    opacity: 0.6;
-    font-size: 12px;
-}
-
-.geoapp-gs-clear-btn:hover {
-    opacity: 1;
-    background: var(--theia-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
-}
-
-/* Options row */
-.geoapp-gs-options-row {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-}
-
-.geoapp-gs-toggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 22px;
-    padding: 0;
-    border: 1px solid transparent;
-    border-radius: 3px;
-    background: transparent;
-    color: var(--theia-foreground, #cccccc);
-    font-size: 11px;
-    font-weight: bold;
-    font-family: monospace;
-    cursor: pointer;
-    opacity: 0.6;
-    transition: opacity 0.15s, background 0.15s;
-}
-
-.geoapp-gs-toggle:hover {
-    opacity: 1;
-    background: var(--theia-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
-}
-
-.geoapp-gs-toggle.active {
-    opacity: 1;
-    background: var(--theia-button-background, #0e639c);
-    color: var(--theia-button-foreground, #ffffff);
-    border-color: var(--theia-button-background, #0e639c);
-}
 
 .geoapp-gs-separator {
     width: 1px;
@@ -118,52 +42,7 @@
     margin: 0 4px;
 }
 
-.geoapp-gs-scope {
-    flex: 1;
-    padding: 2px 4px;
-    border: 1px solid var(--theia-input-border, #3c3c3c);
-    border-radius: 2px;
-    background: var(--theia-input-background, #3c3c3c);
-    color: var(--theia-input-foreground, #cccccc);
-    font-size: 12px;
-    outline: none;
-    cursor: pointer;
-}
 
-.geoapp-gs-scope:focus {
-    border-color: var(--theia-focusBorder, #007fd4);
-}
-
-/* Status et messages */
-.geoapp-gs-status {
-    padding: 8px 12px;
-    font-size: 12px;
-    color: var(--theia-foreground, #cccccc);
-    opacity: 0.8;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.geoapp-gs-spinner {
-    display: inline-block;
-    width: 14px;
-    height: 14px;
-    border: 2px solid var(--theia-foreground, #cccccc);
-    border-top-color: transparent;
-    border-radius: 50%;
-    animation: geoapp-gs-spin 0.8s linear infinite;
-}
-
-@keyframes geoapp-gs-spin {
-    to { transform: rotate(360deg); }
-}
-
-.geoapp-gs-error {
-    padding: 8px 12px;
-    font-size: 12px;
-    color: var(--theia-errorForeground, #f48771);
-}
 
 .geoapp-gs-partial {
     display: flex;
@@ -183,13 +62,6 @@
     line-height: 1.5;
 }
 
-.geoapp-gs-no-results {
-    padding: 16px 12px;
-    font-size: 12px;
-    color: var(--theia-foreground, #cccccc);
-    opacity: 0.7;
-    text-align: center;
-}
 
 /* Zone de résultats scrollable */
 .geoapp-gs-results {
@@ -225,6 +97,21 @@
 
 .geoapp-gs-section-body {
     padding: 0;
+}
+
+/* Sizing conservé pour les contrôles partagés geoapp-ui. */
+.geoapp-gs-input {
+    flex: 1;
+}
+
+.geoapp-gs-scope {
+    flex: 1 1 84px;
+}
+
+.geo-ui-button.geoapp-gs-toggle {
+    font-family: var(--theia-code-font-family, monospace);
+    padding: 0 5px;
+    min-width: 28px;
 }
 
 /* Items de résultat */
@@ -274,17 +161,6 @@
     white-space: nowrap;
 }
 
-.geoapp-gs-result-badge {
-    flex-shrink: 0;
-    padding: 1px 6px;
-    border-radius: 8px;
-    background: var(--theia-badge-background, #4d4d4d);
-    color: var(--theia-badge-foreground, #ffffff);
-    font-size: 10px;
-    font-weight: 600;
-    min-width: 18px;
-    text-align: center;
-}
 
 /* Snippets */
 .geoapp-gs-result-snippet {

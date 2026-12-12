@@ -7,6 +7,7 @@
  * SPDX-License-Identifier: MIT
  ********************************************************************************/
 
+import 'geoapp-ui/src/browser/style/ui.css';
 import '../../src/browser/style/index.css';
 
 import { FrontendApplicationContribution, WidgetFactory } from '@theia/core/lib/browser';
