@@ -1,0 +1,188 @@
+/* Palette universelle GeoApp (Ctrl+Alt+K) — dialog natif, hors arbre Theia. */
+
+.geoapp-universal-search-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    margin-top: 12vh;
+    width: min(660px, calc(100vw - 24px));
+    max-height: 76dvh;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--theia-foreground) 18%, transparent);
+    border-radius: 8px;
+    background: var(--theia-quickInput-background, var(--theia-editor-background));
+    color: var(--theia-foreground);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+}
+
+.geoapp-universal-search-dialog::backdrop {
+    background: color-mix(in srgb, var(--theia-editor-background) 45%, rgba(0, 0, 0, 0.35));
+}
+
+.geoapp-us {
+    display: flex;
+    flex-direction: column;
+    max-height: 76dvh;
+    font-family: var(--theia-ui-font-family);
+    font-size: var(--theia-ui-font-size1);
+}
+
+.geoapp-us-input {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 10px 8px;
+    border-bottom: 1px solid color-mix(in srgb, var(--theia-foreground) 12%, transparent);
+}
+
+.geoapp-us-input .geo-ui-field {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 32px;
+    padding: 0 10px;
+    font-size: 14px;
+    background: var(--theia-input-background);
+    color: var(--theia-input-foreground);
+    border: 1px solid var(--theia-input-border, transparent);
+    border-radius: 4px;
+}
+
+.geoapp-us-input .geo-ui-field:focus {
+    outline: 1px solid var(--theia-focusBorder);
+    outline-offset: -1px;
+}
+
+.geoapp-us-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0;
+    padding: 4px 0;
+    list-style: none;
+}
+
+.geoapp-us-list:empty {
+    min-height: 48px;
+}
+
+.geoapp-us-group {
+    padding: 8px 14px 2px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--theia-descriptionForeground);
+}
+
+.geoapp-us-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 14px;
+    cursor: pointer;
+    min-width: 0;
+}
+
+.geoapp-us-row[data-active="true"] {
+    background: var(--theia-list-activeSelectionBackground, var(--theia-list-hoverBackground));
+    color: var(--theia-list-activeSelectionForeground, inherit);
+}
+
+.geoapp-us-row[data-active="true"] .geoapp-us-icon,
+.geoapp-us-row[data-active="true"] .geoapp-us-sub {
+    color: inherit;
+    opacity: 0.9;
+}
+
+.geoapp-us-leading {
+    flex: none;
+    color: var(--theia-descriptionForeground);
+}
+
+.geoapp-us-row:hover {
+    background: var(--theia-list-hoverBackground);
+}
+
+.geoapp-us-icon {
+    flex: none;
+    color: var(--theia-textLink-foreground);
+    opacity: 0.85;
+}
+
+.geoapp-us-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.geoapp-us-sub {
+    flex: none;
+    max-width: 38%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--theia-descriptionForeground);
+}
+
+.geoapp-us-inline {
+    padding: 6px 14px;
+    font-size: 12px;
+    color: var(--theia-errorForeground, var(--theia-foreground));
+    border-top: 1px solid color-mix(in srgb, var(--theia-foreground) 10%, transparent);
+}
+
+.geoapp-us-retry {
+    margin-left: 8px;
+    padding: 1px 8px;
+    border: 1px solid var(--theia-button-border, transparent);
+    border-radius: 3px;
+    background: var(--theia-button-secondaryBackground, transparent);
+    color: var(--theia-button-secondaryForeground, var(--theia-foreground));
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.geoapp-us-status:empty {
+    display: none;
+}
+
+.geoapp-us-status {
+    padding: 4px 14px;
+    font-size: 12px;
+    color: var(--theia-descriptionForeground);
+}
+
+.geoapp-us-footer {
+    padding: 6px 14px;
+    font-size: 11px;
+    color: var(--theia-descriptionForeground);
+    border-top: 1px solid color-mix(in srgb, var(--theia-foreground) 10%, transparent);
+}
+
+.geoapp-us-footer-hint {
+    color: var(--theia-descriptionForeground);
+}
+
+.geoapp-us-footer kbd {
+    padding: 0 4px;
+    border: 1px solid color-mix(in srgb, var(--theia-foreground) 25%, transparent);
+    border-radius: 3px;
+    font-family: inherit;
+    font-size: 10px;
+}
+
+@media (max-width: 480px) {
+    .geoapp-universal-search-dialog {
+        margin-top: 6vh;
+    }
+    .geoapp-us-row {
+        padding: 6px 10px;
+    }
+    .geoapp-us-footer {
+        display: none;
+    }
+}

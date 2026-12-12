@@ -77,7 +77,10 @@ export class BackendApiClient {
             return response;
         } catch (error) {
             // TypeError « Failed to fetch » : le backend ne répond pas.
-            this.setBackendReachable(false);
+            // Un abort volontaire (palette, debounce) ne signifie pas hors-ligne.
+            if (!init.signal?.aborted) {
+                this.setBackendReachable(false);
+            }
             throw error;
         }
     }

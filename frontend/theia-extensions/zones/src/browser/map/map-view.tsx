@@ -31,7 +31,8 @@ import type { ImportAroundCenter } from '../import-around-dialog';
 import {
     GeocodingConfig,
     GeocodingProviderId,
-    GeocodingResult
+    GeocodingResult,
+    MapSearchTarget
 } from './map-geocoding';
 
 export interface MapViewPreferences {
@@ -88,6 +89,8 @@ export interface MapViewProps {
     trackLines?: Array<Array<[number, number]>>;
     /** Présentation du conteneur (zone, agrandissement, déplacement) pour la barre d'outils. */
     presentation?: MapPresentation;
+    /** Cible de recherche externe (palette) : marqueur + zoom, sans recréer la carte. */
+    searchTarget?: MapSearchTarget;
 }
 
 /**
@@ -113,7 +116,8 @@ export const MapView: React.FC<MapViewProps> = ({
     onPreferenceChange,
     onNotify,
     trackLines,
-    presentation
+    presentation,
+    searchTarget
 }) => {
     const mapRef = React.useRef<HTMLDivElement>(null);
     const popupRef = React.useRef<HTMLDivElement>(null);
@@ -195,7 +199,7 @@ export const MapView: React.FC<MapViewProps> = ({
         lang: typeof navigator !== 'undefined' ? navigator.language : 'fr'
     }), [preferences?.geocodingProvider, preferences?.geoapifyApiKey, preferences?.geocodingAutoFallback]);
 
-    const goToSearchResult = React.useCallback((result: GeocodingResult): void => {
+    const goToSearchResult = React.useCallback((result: MapSearchTarget): void => {
         const view = mapInstanceRef.current?.getView();
         if (!view) {
             return;
@@ -731,6 +735,14 @@ export const MapView: React.FC<MapViewProps> = ({
         };
     }, []);
 
+    // Cible de recherche externe (palette universelle) : après la création de la
+    // carte pour que le premier montage soit pris en compte, sans recréer la carte.
+    React.useEffect(() => {
+        if (searchTarget) {
+            goToSearchResult(searchTarget);
+        }
+    }, [searchTarget, goToSearchResult]);
+
     // Gestion du resize
     React.useEffect(() => {
         if (!mapInstanceRef.current) {
@@ -1164,6 +1176,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 onNotify={notify}
                 onGoToSearchResult={goToSearchResult}
                 onClearSearchResult={clearSearchResultMarker}
+                searchTarget={searchTarget}
                 currentProvider={currentProvider}
                 hasThunderforestKey={Boolean(preferences?.thunderforestApiKey?.trim())}
                 onProviderChange={handleProviderChange}

@@ -13,11 +13,13 @@ import '../../src/browser/style/index.css';
 import { FrontendApplicationContribution, WidgetFactory } from '@theia/core/lib/browser';
 import { AboutDialog } from '@theia/core/lib/browser/about-dialog';
 import { CommandContribution } from '@theia/core/lib/common/command';
+import { KeybindingContribution } from '@theia/core/lib/browser/keybinding';
 import { ContainerModule } from '@theia/core/shared/inversify';
 import { GettingStartedWidget } from '@theia/getting-started/lib/browser/getting-started-widget';
 import { MenuContribution } from '@theia/core/lib/common/menu';
 import { TheiaIDEAboutDialog } from './theia-ide-about-dialog';
 import { GeoAppMenuCleanupContribution, TheiaIDEContribution } from './theia-ide-contribution';
+import { UniversalSearchContribution } from './universal-search-contribution';
 import { TheiaIDEGettingStartedWidget } from './theia-ide-getting-started-widget';
 
 export default new ContainerModule((bind, _unbind, isBound, rebind) => {
@@ -35,6 +37,11 @@ export default new ContainerModule((bind, _unbind, isBound, rebind) => {
     bind(TheiaIDEContribution).toSelf().inSingletonScope();
     [CommandContribution, MenuContribution].forEach(serviceIdentifier =>
         bind(serviceIdentifier).toService(TheiaIDEContribution)
+    );
+
+    bind(UniversalSearchContribution).toSelf().inSingletonScope();
+    [CommandContribution, KeybindingContribution].forEach(serviceIdentifier =>
+        bind(serviceIdentifier).toService(UniversalSearchContribution)
     );
 
     bind(GeoAppMenuCleanupContribution).toSelf().inSingletonScope();

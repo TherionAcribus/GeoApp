@@ -6,6 +6,7 @@ import { MAXIMIZED_CLASS } from '@theia/core/lib/browser/shell/application-shell
 import * as React from 'react';
 import { fromLonLat, toLonLat } from 'ol/proj';
 import { MapView, MapViewPreferences } from './map-view';
+import type { MapSearchTarget } from './map-geocoding';
 import { MapArea, rememberMapArea } from './map-placement';
 import { MapService, MapViewState } from './map-service';
 import { MapGeocache } from './map-layer-manager';
@@ -455,6 +456,14 @@ export class MapWidget extends ReactWidget {
         }
     };
 
+    /** Cible de recherche poussée par la palette universelle (marqueur + zoom). */
+    private searchTarget?: MapSearchTarget;
+
+    showSearchTarget(target: MapSearchTarget): void {
+        this.searchTarget = { ...target };
+        this.update();
+    }
+
     protected render(): React.ReactNode {
         const isGeocacheMap = this.context.type === 'geocache' && this.context.id;
         const onAddWaypoint = isGeocacheMap ? this.handleAddWaypoint : undefined;
@@ -498,6 +507,7 @@ export class MapWidget extends ReactWidget {
                     onPreferenceChange={this.handlePreferenceUpdate}
                     onNotify={this.handleNotify}
                     trackLines={this.trackLines}
+                    searchTarget={this.searchTarget}
                 />
                 {this.importAround && (
                     <ImportAroundDialog

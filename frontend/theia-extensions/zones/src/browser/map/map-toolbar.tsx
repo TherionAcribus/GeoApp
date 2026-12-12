@@ -7,7 +7,8 @@ import {
     geocodeAddress,
     GeocodingConfig,
     GeocodingResult,
-    GEOCODING_PROVIDER_LABELS
+    GEOCODING_PROVIDER_LABELS,
+    MapSearchTarget
 } from './map-geocoding';
 import { MapNotifyKind } from './map-view';
 import type { MapPresentation } from './map-placement';
@@ -23,6 +24,8 @@ export interface MapToolbarProps {
     onGoToSearchResult: (result: GeocodingResult) => void;
     /** Effacement du marqueur de recherche sur la carte. */
     onClearSearchResult: () => void;
+    /** Cible poussée par la palette : pré-remplit le champ sans déclencher de géocodage. */
+    searchTarget?: MapSearchTarget;
 
     currentProvider: string;
     /** Une clé Thunderforest est configurée (le fond « cycle » est alors proposé). */
@@ -123,6 +126,19 @@ export const MapToolbar: React.FC<MapToolbarProps> = props => {
             }
         }
     }, [searchQuery, geocodingConfig, onNotify, onGoToSearchResult]);
+
+    // Une cible externe (palette universelle) pré-remplit le champ et réinitialise
+    // l'état de recherche pour que le bouton d'effacement retire le marqueur.
+    React.useEffect(() => {
+        if (!props.searchTarget) {
+            return;
+        }
+        ++searchRequestIdRef.current;
+        setSearchLoading(false);
+        setSearchResults([]);
+        setShowSearchResults(false);
+        setSearchQuery(props.searchTarget.label);
+    }, [props.searchTarget]);
 
     const handleSelectSearchResult = React.useCallback((result: GeocodingResult): void => {
         setShowSearchResults(false);

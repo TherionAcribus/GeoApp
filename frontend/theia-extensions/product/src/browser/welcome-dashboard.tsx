@@ -145,10 +145,10 @@ export const WelcomeDashboard: React.FC<DashboardProps> = props => {
         <div className='geoapp-dashboard'>
             {/* Actions principales */}
             <div className='geoapp-welcome-primary'>
-                <Button variant='primary' className='geoapp-welcome-search' onClick={() => commands.executeCommand('geoapp.globalSearch.open')}>
+                <Button variant='primary' className='geoapp-welcome-search' onClick={() => commands.executeCommand('geoapp.universalSearch.open')}>
                     <span aria-hidden='true' className='codicon codicon-search' />
                     Rechercher dans GeoApp
-                    <kbd className='geoapp-kbd'>Ctrl+Maj+F</kbd>
+                    <kbd className='geoapp-kbd'>Ctrl+Alt+K</kbd>
                 </Button>
                 <Button variant='secondary' onClick={() => commands.executeCommand('geoapp.map.toggle')}>
                     <span aria-hidden='true' className='codicon codicon-map' />

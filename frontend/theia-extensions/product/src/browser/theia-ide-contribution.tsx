@@ -34,6 +34,7 @@ const GEOAPP_MENU_GROUPS: [string, string, [string, string][]][] = [
         ['geoapp.mapManager.open', 'Mes cartes'],
     ]],
     ['3_zones_tools', 'Outils', [
+        ['geoapp.universalSearch.open', 'Recherche universelle'],
         ['plugins.openBrowser', 'Plugins'],
         ['alphabets.openList', 'Alphabets'],
         ['geoapp.calculator.open', 'Calculatrice'],
@@ -92,8 +93,8 @@ export class GeoAppMenuCleanupContribution implements FrontendApplicationContrib
             alignment: StatusBarAlignment.LEFT,
             priority: 100,
             text: '$(search) Rechercher',
-            tooltip: 'Recherche globale (Ctrl+Maj+F)',
-            command: 'geoapp.globalSearch.open',
+            tooltip: 'Recherche universelle (Ctrl+Alt+K)',
+            command: 'geoapp.universalSearch.open',
         });
     }
 

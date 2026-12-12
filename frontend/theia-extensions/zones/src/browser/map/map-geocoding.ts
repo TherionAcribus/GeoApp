@@ -23,6 +23,9 @@ export interface GeocodingResult {
     bbox?: [number, number, number, number];
 }
 
+/** Cible de recherche externe (palette universelle) : subset affichable d'un GeocodingResult. */
+export type MapSearchTarget = Pick<GeocodingResult, 'latitude' | 'longitude' | 'label' | 'bbox'>;
+
 /** Configuration de géocodage, dérivée des préférences GeoApp. */
 export interface GeocodingConfig {
     provider: GeocodingProviderId;

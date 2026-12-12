@@ -5,6 +5,7 @@ les logs et les notes utilisateur.
 """
 
 from flask import Blueprint, jsonify, request, current_app
+from sqlalchemy import case, func
 import logging
 import re
 import time
@@ -14,6 +15,7 @@ import json
 from ..database import db
 from ..services import zone_scope
 from ..geocaches.models import Geocache, GeocacheLog, Note, GeocacheNote
+from ..models import Zone
 from ..plugins.models import Plugin
 from ..search_index import (
     KIND_GEOCACHE,
@@ -182,6 +184,41 @@ def _load_alphabets(alphabets_dir: str) -> list[dict]:
     cache['mtime'] = mtime
     cache['items'] = items
     return items
+
+
+def _alphabets_dir() -> str:
+    return current_app.config.get('ALPHABETS_DIR') or os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))),
+        'alphabets')
+
+
+def _name_rank(column, term):
+    value = func.lower(column)
+    return case((value == term, 0), (value.startswith(term, autoescape=True), 1), else_=2)
+
+
+@bp.get('/api/search/quick')
+def quick_search():
+    """Navigation par titre ou code, sans charger les fiches ni les journaux."""
+    query = request.args.get('q', '').strip()
+    if not 2 <= len(query) <= 120:
+        return jsonify({'error': 'Requête attendue : 2 à 120 caractères.'}), 400
+    term = query.lower()
+    code = func.lower(Geocache.gc_code)
+    visible = Zone.is_hidden.isnot(True)
+    caches = (db.session.query(Geocache.id, Geocache.gc_code, Geocache.name, Zone.name.label('zone_name'))
+              .join(Zone, Zone.id == Geocache.zone_id)
+              .filter(visible, code.contains(term, autoescape=True) | func.lower(Geocache.name).contains(term, autoescape=True))
+              .order_by(case((code == term, 0), (code.startswith(term, autoescape=True), 1), else_=2),
+                        _name_rank(Geocache.name, term), Geocache.name, Geocache.id).limit(7))
+    zones = (db.session.query(Zone.id, Zone.name).filter(visible, func.lower(Zone.name).contains(term, autoescape=True))
+             .order_by(_name_rank(Zone.name, term), Zone.name, Zone.id).limit(4))
+    plugins = (db.session.query(Plugin.name).filter(Plugin.enabled.is_(True), func.lower(Plugin.name).contains(term, autoescape=True))
+               .order_by(_name_rank(Plugin.name, term), Plugin.name).limit(4))
+    alphabets = [{'id': a['id'], 'name': a['name']} for a in _load_alphabets(_alphabets_dir())
+                 if any(term in str(label).lower() for label in [a['name'], *(a.get('aliases') or [])])]
+    return jsonify(geocaches=[dict(r._mapping) for r in caches], zones=[dict(r._mapping) for r in zones],
+                   plugins=[r.name for r in plugins], alphabets=sorted(alphabets, key=lambda a: a['name'])[:4])
 
 
 @bp.get('/api/search')
@@ -480,7 +517,7 @@ def global_search():
 
         # --- Recherche dans les alphabets ---
         if scope in ('all', 'alphabets'):
-            alphabets_dir = current_app.config.get('ALPHABETS_DIR') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), 'alphabets')
+            alphabets_dir = _alphabets_dir()
             alphabet_results = []
 
             for meta in _load_alphabets(alphabets_dir):
