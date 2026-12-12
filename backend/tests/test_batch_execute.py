@@ -184,6 +184,56 @@ def test_batch_execute_completes(client, geocache_ids, fake_plugin):
     assert final_status['progress']['percentage'] == 100
 
 
+def test_batch_status_light_strips_heavy_fields(client, geocache_ids, fake_plugin):
+    fake_plugin['result'] = {
+        'status': 'ok',
+        'summary': 'résumé complet',
+        'metadata': {'confidence': 0.9},
+        'warnings': ['avertissement'],
+        'results': [{
+            'text_output': 'abc',
+            'coordinates': {'formatted': 'N 48° 51.000 E 002° 21.000'},
+            'decimal_latitude': 48.85,
+            'decimal_longitude': 2.35,
+            'image': 'BASE64DATA',
+            'extra': 1,
+        }],
+        'plugin_info': {
+            'name': 'fake_plugin',
+            'version': '1.0',
+        },
+    }
+
+    task_id = start_batch(client, geocache_ids[:1])
+    final_status = wait_for_batch(client, task_id)
+    assert final_status['status'] == 'completed'
+
+    response = client.get(f'/api/plugins/batch-status/{task_id}?light=1')
+    assert response.status_code == 200
+    light_status = response.get_json()
+    light_result = light_status['results'][0]['result']
+
+    assert light_result['summary'] == 'résumé complet'
+    assert light_result['metadata'] == {'confidence': 0.9}
+    assert light_result['warnings'] == ['avertissement']
+    assert light_result['plugin_info'] == {'name': 'fake_plugin', 'version': '1.0'}
+    assert light_result['results'] == [{
+        'text_output': 'abc',
+        'coordinates': {'formatted': 'N 48° 51.000 E 002° 21.000'},
+        'decimal_latitude': 48.85,
+        'decimal_longitude': 2.35,
+    }]
+    assert 'image' not in light_result['results'][0]
+    assert 'extra' not in light_result['results'][0]
+
+    # Sans le paramètre light, les données stockées restent complètes.
+    response = client.get(f'/api/plugins/batch-status/{task_id}')
+    assert response.status_code == 200
+    full_result = response.get_json()['results'][0]['result']
+    assert full_result['results'][0]['image'] == 'BASE64DATA'
+    assert full_result['results'][0]['extra'] == 1
+
+
 def test_batch_scoring_enabled_passed_to_executor(client, geocache_ids, fake_plugin):
     task_id = start_batch(client, geocache_ids[:2], inputs={'enable_scoring': True})
     final_status = wait_for_batch(client, task_id)
@@ -366,6 +416,32 @@ def test_batch_execute_validation(client, geocache_ids, fake_plugin):
     assert response.status_code == 404
 
 
+def test_batch_max_concurrency_validation(client, geocache_ids, fake_plugin):
+    def post_batch(max_concurrency):
+        return client.post(
+            '/api/plugins/batch-execute',
+            json={
+                'plugin_name': 'fake_plugin',
+                'geocache_ids': geocache_ids[:1],
+                'inputs': {},
+                'options': {'max_concurrency': max_concurrency},
+            },
+        )
+
+    for invalid_value in (0, 11, '3', True):
+        response = post_batch(invalid_value)
+        assert response.status_code == 400
+        assert response.get_json() == {
+            'error': 'max_concurrency must be an integer between 1 and 10'
+        }
+
+    response = post_batch(2)
+    assert response.status_code == 200
+    task_id = response.get_json()['task_id']
+    final_status = wait_for_batch(client, task_id)
+    assert final_status['status'] == 'completed'
+
+
 def test_batch_parallel_mode_completes(client, geocache_ids, fake_plugin):
     ids = geocache_ids[:3]
 
@@ -376,3 +452,17 @@ def test_batch_parallel_mode_completes(client, geocache_ids, fake_plugin):
     assert len(final_status['results']) == 3
     assert all(result['status'] == 'completed' for result in final_status['results'])
     assert final_status['progress']['percentage'] == 100
+
+
+def test_batch_list_includes_geocache_ids(client, geocache_ids, fake_plugin):
+    ids = geocache_ids[:3]
+
+    task_id = start_batch(client, ids)
+    final_status = wait_for_batch(client, task_id)
+    assert final_status['status'] == 'completed'
+
+    response = client.get('/api/plugins/batch-list')
+    assert response.status_code == 200
+    tasks = response.get_json()['tasks']
+    entry = next(task for task in tasks if task['task_id'] == task_id)
+    assert entry['geocache_ids'] == ids

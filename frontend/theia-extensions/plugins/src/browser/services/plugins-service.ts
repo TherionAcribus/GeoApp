@@ -38,6 +38,16 @@ import {
 import { GeoAppAiScorerModelResolver } from './ai-scorer-model-resolver';
 import { GeoAppAiExecutionRecord, GeoAppAiOperationRecorder } from '../../common/ai-model-contract';
 
+export interface BatchTaskListEntry {
+    task_id: string;
+    plugin_name: string;
+    status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+    geocache_ids: number[];
+    started_at: string | null;
+    completed_at: string | null;
+    [key: string]: any;
+}
+
 @injectable()
 export class PluginsServiceImpl implements IPluginsService {
     
@@ -275,11 +285,25 @@ export class PluginsServiceImpl implements IPluginsService {
     }
 
     /**
+     * Liste les tâches batch connues du backend.
+     */
+    async listBatchTasks(): Promise<BatchTaskListEntry[]> {
+        try {
+            const response = await this.client.get('/api/plugins/batch-list', { withCredentials: true });
+            return response.data?.tasks || [];
+        } catch (error) {
+            console.error('Erreur lors de la récupération des tâches batch:', error);
+            throw new Error(`Impossible de récupérer les tâches batch: ${this.getBatchErrorMessage(error)}`);
+        }
+    }
+
+    /**
      * Récupère le statut d'une tâche batch.
      */
-    async getBatchStatus(taskId: string): Promise<any> {
+    async getBatchStatus(taskId: string, light?: boolean): Promise<any> {
         try {
-            const response = await this.client.get(`/api/plugins/batch-status/${taskId}`, { withCredentials: true });
+            const lightSuffix = light ? '?light=1' : '';
+            const response = await this.client.get(`/api/plugins/batch-status/${taskId}${lightSuffix}`, { withCredentials: true });
             return response.data;
         } catch (error) {
             console.error('Erreur lors de la récupération du statut batch:', error);

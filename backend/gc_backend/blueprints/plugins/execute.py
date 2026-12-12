@@ -41,6 +41,59 @@ BATCH_TASK_MAX_FINISHED = 20
 batch_tasks: Dict[str, 'BatchPluginTask'] = {}
 _batch_tasks_lock = threading.Lock()
 
+_LIGHT_RESULT_ITEM_KEYS = (
+    'text_output',
+    'coordinates',
+    'decimal_latitude',
+    'decimal_longitude',
+)
+
+
+def _lighten_status_payload(status_dict: Dict) -> Dict:
+    """
+    Construit une copie allegee du statut, sans muter la tache stockee.
+
+    Les cles de niveau superieur de chaque resultat plugin sont conservees,
+    sauf ``results`` qui ne garde que les champs utiles a l'affichage batch.
+    """
+    light_status = dict(status_dict)
+    rows = status_dict.get('results')
+    if not isinstance(rows, list):
+        return light_status
+
+    light_rows = []
+    for row in rows:
+        if not isinstance(row, dict):
+            light_rows.append(row)
+            continue
+
+        light_row = dict(row)
+        result = row.get('result')
+        if isinstance(result, dict):
+            light_result = {
+                key: value for key, value in result.items()
+                if key != 'results'
+            }
+            if 'results' in result:
+                items = result.get('results')
+                if isinstance(items, list):
+                    light_result['results'] = [
+                        {
+                            key: item[key]
+                            for key in _LIGHT_RESULT_ITEM_KEYS
+                            if key in item
+                        } if isinstance(item, dict) else item
+                        for item in items
+                    ]
+                else:
+                    light_result['results'] = []
+            light_row['result'] = light_result
+
+        light_rows.append(light_row)
+
+    light_status['results'] = light_rows
+    return light_status
+
 
 def _purge_batch_tasks(now: Optional[datetime] = None) -> int:
     """
@@ -691,7 +744,15 @@ def batch_execute_plugins():
         max_concurrency = options.get('max_concurrency', 3)
         detect_coordinates = options.get('detect_coordinates', True)
         include_images = options.get('include_images', False)
-        
+
+        # Validation de la concurrence maximale
+        if (
+            isinstance(max_concurrency, bool)
+            or not isinstance(max_concurrency, int)
+            or not 1 <= max_concurrency <= 10
+        ):
+            return jsonify({"error": "max_concurrency must be an integer between 1 and 10"}), 400
+
         # Validation du mode d'exécution
         if execution_mode not in ['sequential', 'parallel']:
             return jsonify({"error": "execution_mode must be 'sequential' or 'parallel'"}), 400
@@ -833,7 +894,11 @@ def get_batch_status(task_id):
     if task is None:
         return jsonify({"error": "Task not found"}), 404
 
-    return jsonify(task.get_status())
+    status = task.get_status()
+    if request.args.get('light', '').lower() in ('1', 'true'):
+        status = _lighten_status_payload(status)
+
+    return jsonify(status)
 
 
 @bp.route('/batch-cancel/<task_id>', methods=['POST'])
@@ -929,6 +994,7 @@ def list_batch_tasks():
             "status": task.status,
             "total_geocaches": len(task.geocaches),
             "completed_geocaches": len([r for r in task.results if r['status'] == 'completed']),
+            "geocache_ids": [r['geocache_id'] for r in task.results],
             "started_at": task.started_at.isoformat() if task.started_at else None,
             "completed_at": task.completed_at.isoformat() if task.completed_at else None
         })

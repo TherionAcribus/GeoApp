@@ -18,11 +18,11 @@ import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
 import { MessageService } from '@theia/core/lib/common/message-service';
 import { ApplicationShell, WidgetManager, ConfirmDialog } from '@theia/core/lib/browser';
 import { Plugin, PluginDetails } from '../common/plugin-protocol';
-import { PluginsServiceImpl } from './services/plugins-service';
+import { BatchTaskListEntry, PluginsServiceImpl } from './services/plugins-service';
 import { StatusIcon } from './status-icon';
 import { renderInputField } from './plugin-executor-form';
 import { BatchGeocacheContext, BatchGeocacheResult } from './batch-types';
-import { formatGeocachingCoordinates, toBatchMapGeocaches } from './batch-utils';
+import { formatGeocachingCoordinates, isBatchResultRateLimited, toBatchMapGeocaches } from './batch-utils';
 import { BatchResultRow } from './batch-result-row';
 
 /**
@@ -197,8 +197,10 @@ const BatchPluginExecutorComponent: React.FC<{
         maxConcurrency: 3
     }));
 
-    // Identifiant de la tâche batch en cours (null = aucune)
-    const [taskId, setTaskId] = React.useState<string | null>(null);
+    // Tâche batch en cours (null = aucune). Les ids permettent de distinguer
+    // une exécution complète d'une relance ciblée sur les erreurs.
+    const [currentRun, setCurrentRun] = React.useState<{ taskId: string; geocacheIds: number[] } | null>(null);
+    const [resultFilter, setResultFilter] = React.useState<'all' | 'coordinates' | 'errors'>('all');
 
     const originalGeocacheById = React.useMemo(() => {
         const map = new Map<number, BatchGeocacheContext>();
@@ -207,6 +209,70 @@ const BatchPluginExecutorComponent: React.FC<{
         });
         return map;
     }, [config.geocaches]);
+
+    // Ref miroir pour les reprises asynchrones : l'effet de reprise ne s'exécute
+    // qu'une fois au montage, mais doit respecter une éventuelle exécution
+    // démarrée entre-temps par l'utilisateur.
+    const currentRunRef = React.useRef<{ taskId: string; geocacheIds: number[] } | null>(null);
+    React.useEffect(() => {
+        currentRunRef.current = currentRun;
+    }, [currentRun]);
+
+    // Reprendre le suivi si un batch serveur porte exactement la même sélection.
+    // Le composant est remonté à chaque nouvelle sélection grâce à sa `key`, cet
+    // effet doit donc rester volontairement limité au montage initial.
+    React.useEffect(() => {
+        let cancelled = false;
+
+        const resumeRunningBatch = async (): Promise<void> => {
+            let tasks: BatchTaskListEntry[];
+            try {
+                tasks = await pluginsService.listBatchTasks();
+            } catch {
+                return; // Reprise best-effort : aucune erreur utilisateur.
+            }
+
+            if (cancelled || currentRunRef.current) {
+                return;
+            }
+
+            const selectionIds = new Set(config.geocaches.map(g => g.id));
+            const startedAtTime = (value: string | null | undefined): number => {
+                const time = value ? Date.parse(value) : 0;
+                return Number.isFinite(time) ? time : 0;
+            };
+
+            const candidates = tasks
+                .filter(entry => (entry.status === 'running' || entry.status === 'pending') && Array.isArray(entry.geocache_ids))
+                .sort((a, b) => startedAtTime(b.started_at) - startedAtTime(a.started_at));
+
+            for (const entry of candidates) {
+                const entryIds = new Set(entry.geocache_ids);
+                const exactMatch = entryIds.size === selectionIds.size
+                    && [...selectionIds].every(id => entryIds.has(id));
+                if (!exactMatch) {
+                    continue;
+                }
+                if (cancelled || currentRunRef.current) {
+                    return;
+                }
+
+                const geocacheIds = [...entry.geocache_ids];
+                const run = { taskId: entry.task_id, geocacheIds };
+                currentRunRef.current = run;
+                setCurrentRun(run);
+                setState(prev => ({ ...prev, plugin: entry.plugin_name }));
+                messageService.info('Reprise du suivi de l\'exécution en cours');
+                break;
+            }
+        };
+
+        void resumeRunningBatch();
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     // Charger les géocaches sur la carte batch dédiée : l'événement window est
     // relayé par l'extension zones, qui ouvre ou recharge la carte batch via sa
@@ -253,15 +319,60 @@ const BatchPluginExecutorComponent: React.FC<{
     // Polling du statut de la tâche batch : setTimeout récursif, annulé au démontage
     // du composant ou lorsqu'une nouvelle tâche remplace la précédente.
     React.useEffect(() => {
-        if (!taskId) {
+        if (!currentRun) {
             return;
         }
+        const taskId = currentRun.taskId;
 
         let cancelled = false;
         let timeoutId: number | undefined;
         let consecutiveErrors = 0;
 
         const isTerminalStatus = (s: string): boolean => s === 'completed' || s === 'failed' || s === 'cancelled';
+
+        const applyBatchStatus = (status: any, terminal: boolean): void => {
+            // Mettre à jour l'état avec les résultats du batch. Les géocaches
+            // absentes de cette tâche (notamment lors d'une relance partielle)
+            // conservent leur résultat précédent au lieu de repasser en pending.
+            setState(prev => {
+                const backendResults = Array.isArray(status.results) ? status.results : [];
+                const updatedResults = config.geocaches.map(geocache => {
+                    const backendResult = backendResults.find((r: any) => r.geocache_id === geocache.id);
+                    if (!backendResult) {
+                        const previousResult = prev.results.find(r => r.geocacheId === geocache.id);
+                        return previousResult || {
+                            geocacheId: geocache.id,
+                            gcCode: geocache.gc_code,
+                            name: geocache.name,
+                            status: 'pending' as const
+                        };
+                    }
+
+                    return {
+                        geocacheId: geocache.id,
+                        gcCode: geocache.gc_code,
+                        name: geocache.name,
+                        status: backendResult.status || 'pending',
+                        result: backendResult.result,
+                        error: backendResult.error,
+                        coordinates: backendResult.coordinates,
+                        executionTime: backendResult.execution_time,
+                        startedAt: backendResult.started_at ? new Date(backendResult.started_at) : undefined,
+                        completedAt: backendResult.completed_at ? new Date(backendResult.completed_at) : undefined
+                    };
+                });
+
+                return {
+                    ...prev,
+                    results: updatedResults,
+                    globalProgress: status.progress?.percentage || 0,
+                    currentGeocacheIndex: status.progress?.completed || 0,
+                    isExecuting: terminal ? false : status.status === 'running' || status.status === 'pending',
+                    isPaused: !!status.paused,
+                    endTime: terminal ? new Date() : undefined
+                };
+            });
+        };
 
         const poll = async (): Promise<void> => {
             if (cancelled) {
@@ -270,47 +381,37 @@ const BatchPluginExecutorComponent: React.FC<{
 
             let terminal = false;
             try {
-                const status = await pluginsService.getBatchStatus(taskId);
+                const lightStatus = await pluginsService.getBatchStatus(taskId, true);
                 consecutiveErrors = 0;
 
                 if (cancelled) {
                     return;
                 }
 
-                terminal = isTerminalStatus(status.status);
+                terminal = isTerminalStatus(lightStatus.status);
+                let statusToApply = lightStatus;
 
-                // Mettre à jour l'état avec les résultats du batch
-                setState(prev => {
-                    const updatedResults = config.geocaches.map(geocache => {
-                        const backendResult = status.results.find((r: any) => r.geocache_id === geocache.id);
-                        return {
-                            geocacheId: geocache.id,
-                            gcCode: geocache.gc_code,
-                            name: geocache.name,
-                            status: backendResult?.status || 'pending',
-                            result: backendResult?.result,
-                            error: backendResult?.error,
-                            coordinates: backendResult?.coordinates,
-                            executionTime: backendResult?.execution_time,
-                            startedAt: backendResult?.started_at ? new Date(backendResult.started_at) : undefined,
-                            completedAt: backendResult?.completed_at ? new Date(backendResult.completed_at) : undefined
-                        };
-                    });
+                // Le payload light suffit au suivi, mais volontairement pas à
+                // l'affichage final (images et résultats complets). Un statut
+                // terminal déclenche donc une unique récupération complète. Si
+                // elle échoue, le payload light est tout de même appliqué pour
+                // ne jamais perdre l'état terminal.
+                if (terminal) {
+                    try {
+                        statusToApply = await pluginsService.getBatchStatus(taskId, false);
+                        if (cancelled) {
+                            return;
+                        }
+                    } catch (finalFetchError) {
+                        console.error('Erreur lors de la récupération finale complète du batch:', finalFetchError);
+                    }
+                }
 
-                    return {
-                        ...prev,
-                        results: updatedResults,
-                        globalProgress: status.progress?.percentage || 0,
-                        currentGeocacheIndex: status.progress?.completed || 0,
-                        isExecuting: status.status === 'running' || status.status === 'pending',
-                        isPaused: !!status.paused,
-                        endTime: terminal ? new Date() : undefined
-                    };
-                });
+                applyBatchStatus(statusToApply, terminal);
 
                 // Arrêter le polling si la tâche est terminée
                 if (terminal) {
-                    messageService.info(`Exécution batch terminée: ${status.status}`);
+                    messageService.info(`Exécution batch terminée: ${statusToApply.status}`);
                     return;
                 }
             } catch (error) {
@@ -339,7 +440,7 @@ const BatchPluginExecutorComponent: React.FC<{
                 window.clearTimeout(timeoutId);
             }
         };
-    }, [taskId, config.geocaches, pluginsService, messageService]);
+    }, [currentRun, config.geocaches, pluginsService, messageService]);
 
     const [plugins, setPlugins] = React.useState<Plugin[]>([]);
     const [isLoadingPlugins, setIsLoadingPlugins] = React.useState(false);
@@ -579,41 +680,63 @@ const BatchPluginExecutorComponent: React.FC<{
         return { normalizedInputs: out, warnings };
     };
 
-    // Démarrer l'exécution batch
-    const handleStartExecution = async () => {
+    // Démarrer une exécution batch, complète ou limitée à un sous-ensemble
+    // (relance des erreurs). Le même chemin de validation/normalisation est
+    // utilisé dans les deux cas.
+    const startBatchExecution = async (geocacheIds: number[]) => {
         if (!state.plugin || !state.pluginDetails) {
             messageService.error('Veuillez sélectionner un plugin');
             return;
         }
+        if (geocacheIds.length === 0) {
+            messageService.info('Aucune géocache à relancer');
+            return;
+        }
 
-        // Réinitialiser le tracking des coordonnées pour cette nouvelle exécution
-        dispatchedCoordinatesRef.current.clear();
+        const geocacheIdSet = new Set(geocacheIds);
+        const resultsBeforeStart = state.results;
 
-        setState(prev => ({ ...prev, isExecuting: true, isPaused: false, startTime: new Date(), endTime: undefined }));
+        // Préparer la requête batch
+        const kinds = state.pluginDetails.metadata?.kinds as string[] | undefined;
+        const includeImages = Array.isArray(kinds) && kinds.includes('image');
+        let inputsToSend = { ...state.formInputs };
 
         try {
-            messageService.info(`Démarrage de l'exécution batch sur ${config.geocaches.length} géocaches`);
-
-            // Préparer la requête batch
-            const kinds = state.pluginDetails.metadata?.kinds as string[] | undefined;
-            const includeImages = Array.isArray(kinds) && kinds.includes('image');
-            let inputsToSend = { ...state.formInputs };
-
-            try {
-                const normalization = normalizeInputsForPlugin(inputsToSend, state.pluginDetails);
-                inputsToSend = normalization.normalizedInputs;
-                for (const warning of normalization.warnings) {
-                    messageService.warn(warning);
-                }
-            } catch (error: any) {
-                const errorMsg = error?.message || String(error);
-                messageService.error(errorMsg);
-                setState(prev => ({ ...prev, isExecuting: false }));
-                return;
+            const normalization = normalizeInputsForPlugin(inputsToSend, state.pluginDetails);
+            inputsToSend = normalization.normalizedInputs;
+            for (const warning of normalization.warnings) {
+                messageService.warn(warning);
             }
+        } catch (error: any) {
+            const errorMsg = error?.message || String(error);
+            messageService.error(errorMsg);
+            return;
+        }
+
+        // Feedback visuel immédiat : seules les lignes incluses dans cette
+        // exécution repassent à pending ; les autres conservent leurs résultats.
+        setState(prev => ({
+            ...prev,
+            isExecuting: true,
+            isPaused: false,
+            startTime: new Date(),
+            endTime: undefined,
+            results: prev.results.map(result => geocacheIdSet.has(result.geocacheId)
+                ? {
+                    geocacheId: result.geocacheId,
+                    gcCode: result.gcCode,
+                    name: result.name,
+                    status: 'pending' as const
+                }
+                : result)
+        }));
+
+        try {
+            messageService.info(`Démarrage de l'exécution batch sur ${geocacheIds.length} géocache(s)`);
+
             const batchRequest = {
                 plugin_name: state.plugin,
-                geocache_ids: config.geocaches.map(g => g.id),
+                geocache_ids: geocacheIds,
                 inputs: inputsToSend,
                 options: {
                     execution_mode: state.executionMode,
@@ -627,39 +750,44 @@ const BatchPluginExecutorComponent: React.FC<{
             const batchResponse = await pluginsService.executeBatch(batchRequest);
             const newTaskId = batchResponse.task_id;
 
+            // Éviter qu'une coordonnée re-détectée sur une ligne relancée soit
+            // ignorée à cause du tracking anti-doublon de la tentative précédente.
+            resultsBeforeStart.forEach(result => {
+                if (geocacheIdSet.has(result.geocacheId) && result.coordinates) {
+                    const coordKey = `${result.gcCode}-${result.coordinates.latitude}-${result.coordinates.longitude}`;
+                    dispatchedCoordinatesRef.current.delete(coordKey);
+                }
+            });
+
             messageService.info(`Tâche batch démarrée: ${newTaskId}`);
 
-            // Réinitialiser les résultats de la précédente exécution
-            setState(prev => ({
-                ...prev,
-                results: config.geocaches.map(g => ({
-                    geocacheId: g.id,
-                    gcCode: g.gc_code,
-                    name: g.name,
-                    status: 'pending' as const
-                }))
-            }));
-
-            // Le polling du statut est déclenché par l'effet sur [taskId]
-            setTaskId(newTaskId);
+            // Le polling du statut est déclenché par l'effet sur currentRun.
+            const run = { taskId: newTaskId, geocacheIds: [...geocacheIds] };
+            currentRunRef.current = run;
+            setCurrentRun(run);
 
         } catch (error) {
             console.error('Erreur lors de l\'exécution batch:', error);
             messageService.error(`Erreur: ${error}`);
-            setState(prev => ({ ...prev, isExecuting: false }));
+            setState(prev => ({ ...prev, isExecuting: false, results: resultsBeforeStart }));
         }
+    };
+
+    // Démarrer l'exécution batch complète
+    const handleStartExecution = async () => {
+        await startBatchExecution(config.geocaches.map(g => g.id));
     };
 
     // Mettre en pause/reprendre
     const handlePauseResume = async () => {
-        if (!taskId) {
+        if (!currentRun) {
             return;
         }
 
         try {
             const data = state.isPaused
-                ? await pluginsService.resumeBatchTask(taskId)
-                : await pluginsService.pauseBatchTask(taskId);
+                ? await pluginsService.resumeBatchTask(currentRun.taskId)
+                : await pluginsService.pauseBatchTask(currentRun.taskId);
             setState(prev => ({ ...prev, isPaused: !!data.paused }));
             messageService.info(state.isPaused ? 'Reprise de l\'exécution' : 'Exécution mise en pause');
         } catch (error) {
@@ -670,12 +798,12 @@ const BatchPluginExecutorComponent: React.FC<{
 
     // Arrêter l'exécution
     const handleStop = async () => {
-        if (!taskId) {
+        if (!currentRun) {
             return;
         }
 
         try {
-            await pluginsService.cancelBatchTask(taskId);
+            await pluginsService.cancelBatchTask(currentRun.taskId);
 
             // Le polling n'est pas arrêté ici : il se terminera de lui-même
             // lorsque le statut backend atteindra 'cancelled'.
@@ -714,10 +842,65 @@ const BatchPluginExecutorComponent: React.FC<{
         const errors = state.results.filter(r => r.status === 'error').length;
         const pending = state.results.filter(r => r.status === 'pending').length;
         const executing = state.results.filter(r => r.status === 'executing').length;
-        const rateLimited = state.results.filter(r => !!(r as any)?.result?.metadata?.site_rate_limited).length;
+        const rateLimited = state.results.filter(isBatchResultRateLimited).length;
         
         return { completed, errors, pending, executing, rateLimited };
     }, [state.results]);
+
+    const retryableResults = React.useMemo(() =>
+        state.results.filter(r => r.status === 'error' || isBatchResultRateLimited(r)),
+    [state.results]);
+
+    const filteredResults = React.useMemo(() => {
+        if (resultFilter === 'coordinates') {
+            return state.results.filter(r => !!r.coordinates);
+        }
+        if (resultFilter === 'errors') {
+            return state.results.filter(r => r.status === 'error' || isBatchResultRateLimited(r));
+        }
+        return state.results;
+    }, [state.results, resultFilter]);
+
+    const handleRetryErrors = () => {
+        void startBatchExecution(retryableResults.map(r => r.geocacheId));
+    };
+
+    const handleExportResults = () => {
+        try {
+            const exportPayload = {
+                exported_at: new Date().toISOString(),
+                plugin: state.plugin,
+                zone: config.zoneName ?? null,
+                results: state.results.map(r => ({
+                    gc_code: r.gcCode,
+                    name: r.name,
+                    status: r.status,
+                    coordinates: r.coordinates ?? null,
+                    error: r.error ?? null,
+                    summary: (r as any).result?.summary ?? null
+                }))
+            };
+
+            const now = new Date();
+            const pad = (value: number): string => String(value).padStart(2, '0');
+            const timestamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+            const fileName = `batch-results-${timestamp}.json`;
+            const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = fileName;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 0);
+
+            messageService.info(`Résultats exportés: ${fileName}`);
+        } catch (error) {
+            console.error('[BatchPluginExecutor] Erreur lors de l\'export des résultats:', error);
+            messageService.error(`Erreur lors de l'export des résultats: ${error}`);
+        }
+    };
 
     const ensureGeocacheDetailsWidget = async (geocacheId: number, name?: string): Promise<void> => {
         try {
@@ -983,6 +1166,26 @@ const BatchPluginExecutorComponent: React.FC<{
                         <option value="parallel">Parallèle (expérimental)</option>
                     </select>
                 </div>
+
+                {state.executionMode === 'parallel' && (
+                    <div style={{ width: '90px' }}>
+                        <label style={{ display: 'block', marginBottom: '4px', fontWeight: 500 }}>Concurrence</label>
+                        <input
+                            type='number'
+                            min={1}
+                            max={10}
+                            value={state.maxConcurrency}
+                            onChange={(e) => {
+                                const parsed = parseInt(e.target.value, 10);
+                                const maxConcurrency = Number.isNaN(parsed) ? 3 : Math.min(10, Math.max(1, parsed));
+                                setState(prev => ({ ...prev, maxConcurrency }));
+                            }}
+                            disabled={state.isExecuting}
+                            className='theia-input'
+                            style={{ width: '90px' }}
+                        />
+                    </div>
+                )}
             </div>
 
             {/* Paramètres du plugin */}
@@ -1150,29 +1353,74 @@ const BatchPluginExecutorComponent: React.FC<{
                 display: 'flex',
                 flexDirection: 'column'
             }}>
-                <div style={{ padding: '12px', borderBottom: '1px solid var(--theia-panel-border)', background: 'var(--theia-editor-background)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                    <h4 style={{ margin: 0 }}>📋 Géocaches ({config.geocaches.length})</h4>
-                    {state.results.some(r => r.coordinates) && (
-                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <div style={{ padding: '12px', borderBottom: '1px solid var(--theia-panel-border)', background: 'var(--theia-editor-background)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <h4 style={{ margin: 0 }}>📋 Géocaches ({config.geocaches.length})</h4>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                            {!state.isExecuting && retryableResults.length > 0 && (
+                                <button
+                                    className='theia-button secondary'
+                                    onClick={handleRetryErrors}
+                                    style={{ fontSize: '0.85em', padding: '4px 8px' }}
+                                >
+                                    🔁 Relancer les erreurs ({retryableResults.length})
+                                </button>
+                            )}
                             <button
                                 className='theia-button secondary'
-                                onClick={handleApplyAllDetectedCoordinates}
+                                onClick={handleExportResults}
+                                disabled={!state.results.some(r => r.status === 'completed' || r.status === 'error')}
                                 style={{ fontSize: '0.85em', padding: '4px 8px' }}
                             >
-                                ✅ Utiliser toutes les coordonnées trouvées
+                                ⬇️ Exporter
                             </button>
-                            <button
-                                className='theia-button secondary'
-                                onClick={handleCreateAllWaypointsFromDetectedCoordinates}
-                                style={{ fontSize: '0.85em', padding: '4px 8px' }}
-                            >
-                                🧭 Créer tous les waypoints
-                            </button>
+                            {state.results.some(r => r.coordinates) && (
+                                <>
+                                    <button
+                                        className='theia-button secondary'
+                                        onClick={handleApplyAllDetectedCoordinates}
+                                        style={{ fontSize: '0.85em', padding: '4px 8px' }}
+                                    >
+                                        ✅ Utiliser toutes les coordonnées trouvées
+                                    </button>
+                                    <button
+                                        className='theia-button secondary'
+                                        onClick={handleCreateAllWaypointsFromDetectedCoordinates}
+                                        style={{ fontSize: '0.85em', padding: '4px 8px' }}
+                                    >
+                                        🧭 Créer tous les waypoints
+                                    </button>
+                                </>
+                            )}
                         </div>
-                    )}
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '12px', opacity: 0.75 }}>Filtrer :</span>
+                        <button
+                            className={resultFilter === 'all' ? 'theia-button primary' : 'theia-button secondary'}
+                            onClick={() => setResultFilter('all')}
+                            style={{ fontSize: '0.8em', padding: '2px 7px' }}
+                        >
+                            Tous
+                        </button>
+                        <button
+                            className={resultFilter === 'coordinates' ? 'theia-button primary' : 'theia-button secondary'}
+                            onClick={() => setResultFilter('coordinates')}
+                            style={{ fontSize: '0.8em', padding: '2px 7px' }}
+                        >
+                            📍 Coordonnées
+                        </button>
+                        <button
+                            className={resultFilter === 'errors' ? 'theia-button primary' : 'theia-button secondary'}
+                            onClick={() => setResultFilter('errors')}
+                            style={{ fontSize: '0.8em', padding: '2px 7px' }}
+                        >
+                            ⚠️ Erreurs
+                        </button>
+                    </div>
                 </div>
                 <div style={{ flex: 1, overflow: 'auto' }}>
-                    {state.results.map((result) => {
+                    {filteredResults.map((result) => {
                         const originalGeocache = originalGeocacheById.get(result.geocacheId);
                         const originalCoordsRaw = originalGeocache?.original_coordinates_raw
                             || originalGeocache?.coordinates?.coordinates_raw;

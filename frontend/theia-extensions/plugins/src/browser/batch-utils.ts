@@ -5,7 +5,7 @@
  * alléger celui-ci et faciliter leur réutilisation.
  */
 
-import { BatchGeocacheContext } from './batch-types';
+import { BatchGeocacheContext, BatchGeocacheResult } from './batch-types';
 
 /**
  * Forme minimale d'une géocache cartographique relayée à l'extension zones.
@@ -44,6 +44,13 @@ export function formatGeocachingCoordinates(lat: number, lon: number): string {
     const lonMin = (absLon - lonDeg) * 60;
 
     return `${latDir} ${latDeg}° ${latMin.toFixed(3)} ${lonDir} ${String(lonDeg).padStart(3, '0')}° ${lonMin.toFixed(3)}`;
+}
+
+/**
+ * Indique si le résultat signale une limitation de débit côté site distant.
+ */
+export function isBatchResultRateLimited(result: BatchGeocacheResult): boolean {
+    return !!result.result?.metadata?.site_rate_limited;
 }
 
 /**
