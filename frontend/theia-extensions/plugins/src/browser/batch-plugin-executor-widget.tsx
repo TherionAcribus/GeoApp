@@ -20,6 +20,7 @@ import { ApplicationShell, WidgetManager, ConfirmDialog } from '@theia/core/lib/
 import { Plugin, PluginDetails, PluginResult } from '../common/plugin-protocol';
 import { PluginsServiceImpl } from './services/plugins-service';
 import { StatusIcon } from './status-icon';
+import { renderInputField } from './plugin-executor-form';
 
 /**
  * Fonctions utilitaires pour la gestion des cartes batch
@@ -190,6 +191,13 @@ export class BatchPluginExecutorWidget extends ReactWidget {
 
     private config: BatchPluginExecutorConfig | null = null;
 
+    private readonly initializeEventHandler = (event: any): void => {
+        const detail = event.detail;
+        if (detail && detail.geocaches) {
+            this.initialize(detail);
+        }
+    };
+
     @postConstruct()
     protected init(): void {
         this.id = BatchPluginExecutorWidget.ID;
@@ -207,12 +215,12 @@ export class BatchPluginExecutorWidget extends ReactWidget {
      * Configure les écouteurs d'événements pour l'initialisation
      */
     private setupEventListeners(): void {
-        window.addEventListener('batch-executor-initialize', (event: any) => {
-            const detail = event.detail;
-            if (detail && detail.geocaches) {
-                this.initialize(detail);
-            }
-        });
+        window.addEventListener('batch-executor-initialize', this.initializeEventHandler);
+    }
+
+    dispose(): void {
+        window.removeEventListener('batch-executor-initialize', this.initializeEventHandler);
+        super.dispose();
     }
 
     /**
@@ -237,6 +245,7 @@ export class BatchPluginExecutorWidget extends ReactWidget {
         }
 
         return <BatchPluginExecutorComponent
+            key={this.config.geocaches.map(g => g.id).join('-')}
             config={this.config}
             pluginsService={this.pluginsService}
             messageService={this.messageService}
@@ -275,6 +284,9 @@ const BatchPluginExecutorComponent: React.FC<{
         executionMode: 'sequential',
         maxConcurrency: 3
     }));
+
+    // Identifiant de la tâche batch en cours (null = aucune)
+    const [taskId, setTaskId] = React.useState<string | null>(null);
 
     const originalGeocacheById = React.useMemo(() => {
         const map = new Map<number, BatchGeocacheContext>();
@@ -320,6 +332,105 @@ const BatchPluginExecutorComponent: React.FC<{
             }
         });
     }, [state.results, state.plugin]);
+
+    // Polling du statut de la tâche batch : setTimeout récursif, annulé au démontage
+    // du composant ou lorsqu'une nouvelle tâche remplace la précédente.
+    React.useEffect(() => {
+        if (!taskId) {
+            return;
+        }
+
+        let cancelled = false;
+        let timeoutId: number | undefined;
+        let consecutiveErrors = 0;
+
+        const isTerminalStatus = (s: string): boolean => s === 'completed' || s === 'failed' || s === 'cancelled';
+
+        const poll = async (): Promise<void> => {
+            if (cancelled) {
+                return;
+            }
+
+            let terminal = false;
+            try {
+                const response = await fetch(`http://127.0.0.1:8000/api/plugins/batch-status/${taskId}`, {
+                    credentials: 'include'
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const status = await response.json();
+                consecutiveErrors = 0;
+
+                if (cancelled) {
+                    return;
+                }
+
+                terminal = isTerminalStatus(status.status);
+
+                // Mettre à jour l'état avec les résultats du batch
+                setState(prev => {
+                    const updatedResults = config.geocaches.map(geocache => {
+                        const backendResult = status.results.find((r: any) => r.geocache_id === geocache.id);
+                        return {
+                            geocacheId: geocache.id,
+                            gcCode: geocache.gc_code,
+                            name: geocache.name,
+                            status: backendResult?.status || 'pending',
+                            result: backendResult?.result,
+                            error: backendResult?.error,
+                            coordinates: backendResult?.coordinates,
+                            executionTime: backendResult?.execution_time,
+                            startedAt: backendResult?.started_at ? new Date(backendResult.started_at) : undefined,
+                            completedAt: backendResult?.completed_at ? new Date(backendResult.completed_at) : undefined
+                        };
+                    });
+
+                    return {
+                        ...prev,
+                        results: updatedResults,
+                        globalProgress: status.progress?.percentage || 0,
+                        currentGeocacheIndex: status.progress?.completed || 0,
+                        isExecuting: status.status === 'running' || status.status === 'pending',
+                        isPaused: !!status.paused,
+                        endTime: terminal ? new Date() : undefined
+                    };
+                });
+
+                // Arrêter le polling si la tâche est terminée
+                if (terminal) {
+                    messageService.info(`Exécution batch terminée: ${status.status}`);
+                    return;
+                }
+            } catch (error) {
+                if (cancelled) {
+                    return;
+                }
+                consecutiveErrors++;
+                console.error('Erreur lors du polling du statut:', error);
+                if (consecutiveErrors >= 5) {
+                    setState(prev => ({ ...prev, isExecuting: false }));
+                    messageService.error('Erreur lors du suivi de l\'exécution batch');
+                    return;
+                }
+            }
+
+            if (!cancelled) {
+                timeoutId = window.setTimeout(poll, 1000);
+            }
+        };
+
+        void poll();
+
+        return () => {
+            cancelled = true;
+            if (timeoutId !== undefined) {
+                window.clearTimeout(timeoutId);
+            }
+        };
+    }, [taskId, config.geocaches, messageService]);
 
     const [plugins, setPlugins] = React.useState<Plugin[]>([]);
     const [isLoadingPlugins, setIsLoadingPlugins] = React.useState(false);
@@ -394,13 +505,16 @@ const BatchPluginExecutorComponent: React.FC<{
                 inputs[key] = geocaches[0].description || '';
             } else if (prop.default !== undefined) {
                 inputs[key] = prop.default;
+            } else if (prop.enum && prop.enum.length > 0) {
+                // Enum sans défaut : sélectionner la première valeur
+                inputs[key] = prop.enum[0];
             } else if (prop.type === 'string') {
                 inputs[key] = '';
-            } else if (prop.type === 'number' || prop.type === 'integer') {
-                inputs[key] = 0;
             } else if (prop.type === 'boolean') {
                 inputs[key] = false;
             }
+            // number/integer sans défaut : undefined — la valeur n'est pas
+            // sérialisée dans le POST et le plugin applique son propre défaut.
         }
 
         return inputs;
@@ -565,8 +679,8 @@ const BatchPluginExecutorComponent: React.FC<{
 
         // Réinitialiser le tracking des coordonnées pour cette nouvelle exécution
         dispatchedCoordinatesRef.current.clear();
-        
-        setState(prev => ({ ...prev, isExecuting: true, startTime: new Date() }));
+
+        setState(prev => ({ ...prev, isExecuting: true, isPaused: false, startTime: new Date(), endTime: undefined }));
 
         try {
             messageService.info(`Démarrage de l'exécution batch sur ${config.geocaches.length} géocaches`);
@@ -616,12 +730,23 @@ const BatchPluginExecutorComponent: React.FC<{
             }
 
             const batchResponse = await response.json();
-            const taskId = batchResponse.task_id;
+            const newTaskId = batchResponse.task_id;
 
-            messageService.info(`Tâche batch démarrée: ${taskId}`);
+            messageService.info(`Tâche batch démarrée: ${newTaskId}`);
 
-            // Démarrer le polling du statut
-            await pollBatchStatus(taskId);
+            // Réinitialiser les résultats de la précédente exécution
+            setState(prev => ({
+                ...prev,
+                results: config.geocaches.map(g => ({
+                    geocacheId: g.id,
+                    gcCode: g.gc_code,
+                    name: g.name,
+                    status: 'pending' as const
+                }))
+            }));
+
+            // Le polling du statut est déclenché par l'effet sur [taskId]
+            setTaskId(newTaskId);
 
         } catch (error) {
             console.error('Erreur lors de l\'exécution batch:', error);
@@ -630,82 +755,55 @@ const BatchPluginExecutorComponent: React.FC<{
         }
     };
 
-    // Polling du statut de la tâche batch
-    const pollBatchStatus = async (taskId: string) => {
-        const pollInterval = setInterval(async () => {
-            try {
-                const response = await fetch(`http://127.0.0.1:8000/api/plugins/batch-status/${taskId}`, {
-                    credentials: 'include'
-                });
-
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}`);
-                }
-
-                const status = await response.json();
-
-                // Mettre à jour l'état avec les résultats du batch
-                setState(prev => {
-                    const updatedResults = config.geocaches.map(geocache => {
-                        const backendResult = status.results.find((r: any) => r.geocache_id === geocache.id);
-                        return {
-                            geocacheId: geocache.id,
-                            gcCode: geocache.gc_code,
-                            name: geocache.name,
-                            status: backendResult?.status || 'pending',
-                            result: backendResult?.result,
-                            error: backendResult?.error,
-                            coordinates: backendResult?.coordinates,
-                            executionTime: backendResult?.execution_time,
-                            startedAt: backendResult?.started_at ? new Date(backendResult.started_at) : undefined,
-                            completedAt: backendResult?.completed_at ? new Date(backendResult.completed_at) : undefined
-                        };
-                    });
-
-                    return {
-                        ...prev,
-                        results: updatedResults,
-                        globalProgress: status.progress?.percentage || 0,
-                        currentGeocacheIndex: status.progress?.completed || 0,
-                        isExecuting: status.status === 'running',
-                        isPaused: status.status === 'cancelled',
-                        endTime: status.status === 'completed' ? new Date() : undefined
-                    };
-                });
-
-                // Arrêter le polling si la tâche est terminée
-                if (status.status === 'completed' || status.status === 'failed' || status.status === 'cancelled') {
-                    clearInterval(pollInterval);
-                    messageService.info(`Exécution batch terminée: ${status.status}`);
-                }
-
-            } catch (error) {
-                console.error('Erreur lors du polling du statut:', error);
-                clearInterval(pollInterval);
-                setState(prev => ({ ...prev, isExecuting: false }));
-                messageService.error('Erreur lors du suivi de l\'exécution batch');
-            }
-        }, 1000); // Polling toutes les secondes
-
-        // Nettoyer le polling si le composant est démonté
-        return () => clearInterval(pollInterval);
-    };
-
     // Mettre en pause/reprendre
-    const handlePauseResume = () => {
-        setState(prev => ({ ...prev, isPaused: !prev.isPaused }));
-        messageService.info(state.isPaused ? 'Reprise de l\'exécution' : 'Exécution mise en pause');
+    const handlePauseResume = async () => {
+        if (!taskId) {
+            return;
+        }
+
+        const endpoint = state.isPaused ? 'batch-resume' : 'batch-pause';
+        try {
+            const response = await fetch(`http://127.0.0.1:8000/api/plugins/${endpoint}/${taskId}`, {
+                method: 'POST',
+                credentials: 'include'
+            });
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            const data = await response.json().catch(() => ({}));
+            setState(prev => ({ ...prev, isPaused: !!data.paused }));
+            messageService.info(state.isPaused ? 'Reprise de l\'exécution' : 'Exécution mise en pause');
+        } catch (error) {
+            console.error('Erreur lors de la pause/reprise du batch:', error);
+            messageService.error(`Erreur lors de la pause/reprise de l'exécution: ${error}`);
+        }
     };
 
     // Arrêter l'exécution
-    const handleStop = () => {
-        setState(prev => ({
-            ...prev,
-            isExecuting: false,
-            isPaused: false,
-            endTime: new Date()
-        }));
-        messageService.info('Exécution arrêtée');
+    const handleStop = async () => {
+        if (!taskId) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`http://127.0.0.1:8000/api/plugins/batch-cancel/${taskId}`, {
+                method: 'POST',
+                credentials: 'include'
+            });
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            // Le polling n'est pas arrêté ici : il se terminera de lui-même
+            // lorsque le statut backend atteindra 'cancelled'.
+            messageService.info('Annulation de l\'exécution demandée');
+        } catch (error) {
+            console.error('Erreur lors de l\'annulation du batch:', error);
+            messageService.error(`Erreur lors de l'annulation de l'exécution: ${error}`);
+        }
     };
 
     // Réinitialiser
@@ -1033,7 +1131,7 @@ const BatchPluginExecutorComponent: React.FC<{
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                         {state.pluginDetails.input_schema && Object.entries(state.pluginDetails.input_schema.properties || {}).map(([key, schema]) => {
                             const prop = schema as any;
-                            const value = state.formInputs[key] || '';
+                            const metaField = (state.pluginDetails!.metadata as any)?.input_types?.[key];
 
                             // Champs techniques (hidden) et fichiers : pas de saisie manuelle
                             // pertinente en mode batch, on ne les affiche pas.
@@ -1044,23 +1142,10 @@ const BatchPluginExecutorComponent: React.FC<{
                             return (
                                 <div key={key} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                     <label style={{ fontSize: '13px', fontWeight: 500 }}>{prop.title || key}</label>
-                                    {prop.type === 'boolean' ? (
-                                        <input
-                                            type="checkbox"
-                                            checked={value}
-                                            onChange={(e) => handleInputChange(key, e.target.checked)}
-                                            disabled={state.isExecuting}
-                                        />
-                                    ) : (
-                                        <input
-                                            type={prop.type === 'number' ? 'number' : 'text'}
-                                            value={value}
-                                            onChange={(e) => handleInputChange(key, prop.type === 'number' ? Number(e.target.value) : e.target.value)}
-                                            disabled={state.isExecuting}
-                                            placeholder={prop.description || ''}
-                                            style={{ padding: '4px 8px', border: '1px solid var(--theia-input-border)', borderRadius: '3px' }}
-                                        />
+                                    {prop.description && (
+                                        <div style={{ fontSize: '11px', opacity: 0.7 }}>{prop.description}</div>
                                     )}
+                                    {renderInputField(key, prop, state.formInputs[key], handleInputChange, state.isExecuting, metaField, state.formInputs)}
                                 </div>
                             );
                         })}

@@ -1,0 +1,289 @@
+"""
+Tests de régression pour l'exécution batch des plugins.
+
+Ces tests pilotent le vrai thread d'arrière-plan : ils polluent donc le moins
+possible le PluginManager (un seul faux plugin) et attendent toujours l'état
+terminal avant de démonter les fixtures.
+"""
+
+import copy
+import sys
+import time
+import types
+
+import pytest
+
+try:
+    import pyproj  # type: ignore  # noqa: F401
+except ModuleNotFoundError:  # pragma: no cover - dépendance optionnelle en test
+    class _FakeGeod:
+        def __init__(self, **_kwargs):
+            pass
+
+        def inv(self, *_args, **_kwargs):
+            return 0.0, 0.0, 0.0
+
+    sys.modules['pyproj'] = types.SimpleNamespace(Geod=_FakeGeod)
+
+from gc_backend import create_app
+from gc_backend.database import db
+from gc_backend.models import Zone
+from gc_backend.geocaches.models import Geocache
+
+
+DEFAULT_PLUGIN_RESULT = {
+    'status': 'ok',
+    'summary': 'ok',
+    'results': [{'text_output': 'N 48° 51.000 E 002° 21.000'}],
+    'plugin_info': {
+        'name': 'fake_plugin',
+        'version': '1.0',
+        'execution_time_ms': 1,
+    },
+}
+
+
+@pytest.fixture
+def app():
+    app = create_app()
+    app.config['TESTING'] = True
+    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///:memory:'
+
+    with app.app_context():
+        db.create_all()
+        yield app
+        db.session.remove()
+        db.drop_all()
+
+
+@pytest.fixture
+def client(app):
+    return app.test_client()
+
+
+@pytest.fixture(autouse=True)
+def clean_batch_tasks():
+    """Isole les tests de la rétention en mémoire des tâches batch."""
+    from gc_backend.blueprints.plugins import execute
+
+    execute.batch_tasks.clear()
+    yield
+    execute.batch_tasks.clear()
+
+
+@pytest.fixture
+def geocache_ids(app):
+    """Cinq géocaches de test, renvoyées dans leur ordre de création."""
+    with app.app_context():
+        zone = Zone(name='Batch Plugin Test Zone')
+        db.session.add(zone)
+        db.session.flush()
+
+        created = []
+        for index in range(5):
+            geocache = Geocache(
+                gc_code=f'GCBATCH{index + 1}',
+                name=f'Cache {index + 1}',
+                owner='TherionAcribus',
+                type='Mystery Cache',
+                favorites_count=10 + index,
+                logs_count=100 + index,
+                found=(index == 1),
+                zone_id=zone.id,
+            )
+            db.session.add(geocache)
+            created.append(geocache)
+        db.session.commit()
+        return [gc.id for gc in created]
+
+
+@pytest.fixture
+def fake_plugin(app, monkeypatch):
+    """Remplace les deux entrées du PluginManager utilisées par le batch."""
+    from gc_backend.blueprints.plugins import _common
+
+    manager = app.plugin_manager
+    # La validation HTTP et l'exécution passent par deux chemins historiques :
+    # ils doivent bien aboutir sur la même instance monkeypatchée.
+    assert manager is _common._plugin_manager
+
+    state = {
+        'sleep': 0.0,
+        'result': copy.deepcopy(DEFAULT_PLUGIN_RESULT),
+        'calls': [],
+    }
+
+    def fake_get_plugin_info(plugin_name):
+        if plugin_name == 'fake_plugin':
+            return {'name': 'fake_plugin', 'metadata': {}}
+        return None
+
+    def fake_execute_plugin(plugin_name, inputs, **kwargs):
+        state['calls'].append((plugin_name, dict(inputs or {})))
+        if state['sleep']:
+            time.sleep(state['sleep'])
+        result = state['result']
+        if callable(result):
+            return result(plugin_name, inputs)
+        return copy.deepcopy(result)
+
+    monkeypatch.setattr(manager, 'get_plugin_info', fake_get_plugin_info)
+    monkeypatch.setattr(manager, 'execute_plugin', fake_execute_plugin)
+    return state
+
+
+def wait_for_batch(client, task_id, timeout=10.0):
+    """Attend l'état terminal d'une tâche batch réellement asynchrone."""
+    deadline = time.monotonic() + timeout
+    last_status = None
+
+    while time.monotonic() < deadline:
+        response = client.get(f'/api/plugins/batch-status/{task_id}')
+        assert response.status_code == 200
+        last_status = response.get_json()
+        if (
+            last_status.get('status') in {'completed', 'failed', 'cancelled'}
+            and last_status.get('completed_at') is not None
+        ):
+            return last_status
+        time.sleep(0.05)
+
+    pytest.fail(f"La tâche batch {task_id} n'est pas terminée: {last_status}")
+
+
+def start_batch(client, geocache_ids, execution_mode='sequential'):
+    response = client.post(
+        '/api/plugins/batch-execute',
+        json={
+            'plugin_name': 'fake_plugin',
+            'geocache_ids': geocache_ids,
+            'inputs': {},
+            'options': {'execution_mode': execution_mode},
+        },
+    )
+    assert response.status_code == 200
+    return response.get_json()['task_id']
+
+
+def test_batch_execute_completes(client, geocache_ids, fake_plugin):
+    ids = geocache_ids[:2]
+
+    task_id = start_batch(client, ids)
+    final_status = wait_for_batch(client, task_id)
+
+    assert final_status['status'] == 'completed'
+    assert len(final_status['results']) == 2
+    assert all(result['status'] == 'completed' for result in final_status['results'])
+    assert final_status['progress']['completed'] == 2
+    assert final_status['progress']['errors'] == 0
+    assert final_status['progress']['percentage'] == 100
+
+
+def test_batch_marks_error_results(client, geocache_ids, fake_plugin):
+    ids = geocache_ids[:3]
+    fake_plugin['result'] = {
+        'status': 'error',
+        'error': {'message': 'boom'},
+        'results': [],
+    }
+
+    task_id = start_batch(client, ids)
+    final_status = wait_for_batch(client, task_id)
+
+    assert final_status['status'] == 'completed'
+    assert all(result['status'] == 'error' for result in final_status['results'])
+    assert all('boom' in result['error'] for result in final_status['results'])
+    assert final_status['progress']['errors'] == len(ids)
+    assert final_status['progress']['percentage'] == 100
+
+
+def test_batch_cancel(client, geocache_ids, fake_plugin):
+    fake_plugin['sleep'] = 0.5
+    ids = geocache_ids[:4]
+
+    task_id = start_batch(client, ids)
+    response = client.post(f'/api/plugins/batch-cancel/{task_id}')
+
+    assert response.status_code == 200
+    final_status = wait_for_batch(client, task_id)
+    assert final_status['status'] == 'cancelled'
+
+
+def test_batch_pause_resume(client, geocache_ids, fake_plugin):
+    fake_plugin['sleep'] = 0.2
+    ids = geocache_ids[:5]
+
+    task_id = start_batch(client, ids)
+    response = client.post(f'/api/plugins/batch-pause/{task_id}')
+
+    assert response.status_code == 200
+    assert response.get_json()['paused'] is True
+
+    deadline = time.monotonic() + 2.0
+    paused_seen = False
+    while time.monotonic() < deadline:
+        status = client.get(f'/api/plugins/batch-status/{task_id}').get_json()
+        if status.get('paused') is True:
+            paused_seen = True
+            break
+        time.sleep(0.05)
+    assert paused_seen
+
+    response = client.post(f'/api/plugins/batch-resume/{task_id}')
+    assert response.status_code == 200
+    assert response.get_json()['paused'] is False
+
+    final_status = wait_for_batch(client, task_id)
+    assert final_status['status'] == 'completed'
+    assert final_status['paused'] is False
+    assert all(result['status'] == 'completed' for result in final_status['results'])
+
+
+def test_batch_pause_finished_task_returns_409(client, geocache_ids, fake_plugin):
+    task_id = start_batch(client, geocache_ids[:1])
+    final_status = wait_for_batch(client, task_id)
+    assert final_status['status'] == 'completed'
+
+    response = client.post(f'/api/plugins/batch-pause/{task_id}')
+
+    assert response.status_code == 409
+    assert response.get_json()['error'] == 'Task already finished'
+
+
+def test_batch_execute_validation(client, geocache_ids, fake_plugin):
+    response = client.post(
+        '/api/plugins/batch-execute',
+        json={'geocache_ids': [geocache_ids[0]]},
+    )
+    assert response.status_code == 400
+
+    response = client.post(
+        '/api/plugins/batch-execute',
+        json={'plugin_name': 'fake_plugin', 'geocache_ids': []},
+    )
+    assert response.status_code == 400
+
+    response = client.post(
+        '/api/plugins/batch-execute',
+        json={'plugin_name': 'unknown_plugin', 'geocache_ids': [geocache_ids[0]]},
+    )
+    assert response.status_code == 404
+
+    missing_id = max(geocache_ids) + 1000
+    response = client.post(
+        '/api/plugins/batch-execute',
+        json={'plugin_name': 'fake_plugin', 'geocache_ids': [missing_id]},
+    )
+    assert response.status_code == 404
+
+
+def test_batch_parallel_mode_completes(client, geocache_ids, fake_plugin):
+    ids = geocache_ids[:3]
+
+    task_id = start_batch(client, ids, execution_mode='parallel')
+    final_status = wait_for_batch(client, task_id)
+
+    assert final_status['status'] == 'completed'
+    assert len(final_status['results']) == 3
+    assert all(result['status'] == 'completed' for result in final_status['results'])
+    assert final_status['progress']['percentage'] == 100

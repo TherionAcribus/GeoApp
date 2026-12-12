@@ -113,6 +113,8 @@ class BatchPluginTask:
         self.started_at: Optional[datetime] = None
         self.completed_at: Optional[datetime] = None
         self.cancelled = False
+        self.paused = False
+        self.error_message: Optional[str] = None
 
         # Ponts vers le TaskManager (injectés par work_fn dans /batch-execute)
         self.cancel_check = None    # callable -> bool : annulation demandée côté pool
@@ -139,6 +141,13 @@ class BatchPluginTask:
         if self.cancelled:
             return True
         return bool(self.cancel_check and self.cancel_check())
+
+    def _wait_if_paused(self):
+        """Bloque pendant la pause, en restant sensible à l'annulation."""
+        while self.paused:
+            if self._is_cancelled():
+                raise InterruptedError("Tâche annulée pendant la pause")
+            time.sleep(0.2)
 
     def _report_progress(self):
         """Remonte la progression au TaskManager (peut lever InterruptedError)."""
@@ -184,40 +193,63 @@ class BatchPluginTask:
             raise
         except Exception as e:
             self.status = 'failed'
+            self.error_message = str(e)
             logger.error(f"Batch task {self.task_id} failed: {str(e)}")
         finally:
             self.completed_at = datetime.utcnow()
     
-    def _execute_sequential(self):
-        """
-        Exécution séquentielle des géocaches.
-        """
-        for i, geocache in enumerate(self.geocaches):
-            if self._is_cancelled():
-                break
-            
-            result = self.results[i]
-            result['status'] = 'executing'
-            result['started_at'] = datetime.utcnow()
-            
-            try:
-                start_time = time.time()
-                
-                # Préparer les inputs pour cette géocache
-                geocache_inputs = self._prepare_inputs_for_geocache(geocache)
-                
-                # Exécuter le plugin
-                plugin_manager = get_plugin_manager()
-                plugin_result = plugin_manager.execute_plugin(
-                    self.plugin_name, 
-                    geocache_inputs
-                )
-                
-                execution_time = (time.time() - start_time) * 1000  # en ms
-                
-                # Traiter les résultats
-                processed_result = self._process_plugin_result(plugin_result, geocache)
-                
+    def _execute_one(self, index):
+        """Exécute le plugin sur une géocache et met à jour son résultat."""
+        geocache = self.geocaches[index]
+        result = self.results[index]
+
+        if self._is_cancelled():
+            return
+
+        self._wait_if_paused()  # peut lever InterruptedError
+
+        result['status'] = 'executing'
+        result['started_at'] = datetime.utcnow()
+
+        try:
+            start_time = time.time()
+
+            # Préparer les inputs pour cette géocache
+            geocache_inputs = self._prepare_inputs_for_geocache(geocache)
+
+            # Exécuter le plugin
+            plugin_manager = get_plugin_manager()
+            plugin_result = plugin_manager.execute_plugin(
+                self.plugin_name,
+                geocache_inputs
+            )
+
+            execution_time = (time.time() - start_time) * 1000  # en ms
+
+            # Traiter les résultats
+            processed_result = self._process_plugin_result(plugin_result, geocache)
+
+            # Le PluginManager normalise les erreurs plugin en dict sans lever
+            # d'exception : elles doivent marquer la géocache en erreur.
+            result_error = None
+            if isinstance(plugin_result, dict):
+                err = plugin_result.get('error')
+                if isinstance(err, dict):
+                    result_error = err.get('message') or err.get('code')
+                elif err:
+                    result_error = str(err)
+                if not result_error and plugin_result.get('status') == 'error':
+                    result_error = plugin_result.get('summary') or 'Erreur inconnue du plugin'
+
+            if result_error:
+                result.update({
+                    'status': 'error',
+                    'error': result_error,
+                    'result': plugin_result,
+                    'execution_time': execution_time,
+                    'completed_at': datetime.utcnow()
+                })
+            else:
                 result.update({
                     'status': 'completed',
                     'result': plugin_result,
@@ -225,96 +257,71 @@ class BatchPluginTask:
                     'execution_time': execution_time,
                     'completed_at': datetime.utcnow()
                 })
-                
-            except Exception as e:
-                result.update({
-                    'status': 'error',
-                    'error': str(e),
-                    'completed_at': datetime.utcnow()
-                })
-                logger.error(f"Error executing plugin on {geocache['gc_code']}: {str(e)}")
-            finally:
-                try:
-                    db.session.remove()
-                except Exception:
-                    pass
-            
+
+        except InterruptedError:
+            raise
+        except Exception as e:
+            result.update({
+                'status': 'error',
+                'error': str(e),
+                'completed_at': datetime.utcnow()
+            })
+            logger.error(f"Error executing plugin on {geocache['gc_code']}: {str(e)}")
+        finally:
+            try:
+                db.session.remove()
+            except Exception:
+                pass
+
+    def _execute_sequential(self):
+        """
+        Exécution séquentielle des géocaches.
+        """
+        for i, _geocache in enumerate(self.geocaches):
+            if self._is_cancelled():
+                break
+
+            self._execute_one(i)
             self._report_progress()
-    
+
     def _execute_parallel(self):
         """
         Exécution parallèle des géocaches avec ThreadPoolExecutor.
         """
         def execute_single_geocache(geocache_data):
-            geocache, result_index = geocache_data
+            _geocache, result_index = geocache_data
             result = self.results[result_index]
-            
-            if self._is_cancelled():
-                return result
-            
-            result['status'] = 'executing'
-            result['started_at'] = datetime.utcnow()
-            
+            ctx = None
+
             try:
                 if self.app is not None:
                     ctx = self.app.app_context()
                     ctx.push()
-                else:
-                    ctx = None
 
-                start_time = time.time()
-                
-                # Préparer les inputs pour cette géocache
-                geocache_inputs = self._prepare_inputs_for_geocache(geocache)
-                
-                # Exécuter le plugin
-                plugin_manager = get_plugin_manager()
-                plugin_result = plugin_manager.execute_plugin(
-                    self.plugin_name, 
-                    geocache_inputs
-                )
-                
-                execution_time = (time.time() - start_time) * 1000  # en ms
-                
-                # Traiter les résultats
-                processed_result = self._process_plugin_result(plugin_result, geocache)
-                
-                result.update({
-                    'status': 'completed',
-                    'result': plugin_result,
-                    'coordinates': processed_result.get('coordinates'),
-                    'execution_time': execution_time,
-                    'completed_at': datetime.utcnow()
-                })
-                
-            except Exception as e:
-                result.update({
-                    'status': 'error',
-                    'error': str(e),
-                    'completed_at': datetime.utcnow()
-                })
-                logger.error(f"Error executing plugin on {geocache['gc_code']}: {str(e)}")
-            finally:
                 try:
-                    db.session.remove()
-                except Exception:
-                    pass
+                    self._execute_one(result_index)
+                except InterruptedError:
+                    # En parallèle, l'annulation pendant la pause laisse la
+                    # géocache en attente : c'est le statut global qui devient
+                    # « cancelled ».
+                    return result
+            finally:
                 if ctx is not None:
                     try:
                         ctx.pop()
                     except Exception:
                         pass
-            
+
             return result
-        
+
         # Exécuter en parallèle avec ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=self.max_concurrency) as executor:
             # Soumettre toutes les tâches
             future_to_index = {
-                executor.submit(execute_single_geocache, (geocache, i)): i 
+                executor.submit(execute_single_geocache, (geocache, i)): i
                 for i, geocache in enumerate(self.geocaches)
             }
-            
+
             # Traiter les résultats au fur et à mesure
             for future in as_completed(future_to_index):
                 if self._is_cancelled():
@@ -448,7 +455,18 @@ class BatchPluginTask:
         if self.status == 'running':
             self.status = 'cancelled'
         logger.info(f"Batch task {self.task_id} cancellation requested")
-    
+
+    def pause(self):
+        """Met la tâche en pause si elle n'est pas terminée."""
+        if self.completed_at is None:
+            self.paused = True
+            logger.info(f"Batch task {self.task_id} pause requested")
+
+    def resume(self):
+        """Reprend la tâche après une pause."""
+        self.paused = False
+        logger.info(f"Batch task {self.task_id} resume requested")
+
     def get_status(self) -> Dict:
         """
         Retourne le statut actuel de la tâche.
@@ -457,7 +475,7 @@ class BatchPluginTask:
         error_count = len([r for r in self.results if r['status'] == 'error'])
         total_count = len(self.results)
         
-        progress_percentage = (completed_count / total_count * 100) if total_count > 0 else 0
+        progress_percentage = ((completed_count + error_count) / total_count * 100) if total_count > 0 else 0
         
         return {
             'task_id': self.task_id,
@@ -473,7 +491,9 @@ class BatchPluginTask:
             'started_at': self.started_at.isoformat() if self.started_at else None,
             'completed_at': self.completed_at.isoformat() if self.completed_at else None,
             'execution_mode': self.execution_mode,
-            'cancelled': self.cancelled
+            'cancelled': self.cancelled,
+            'paused': bool(self.paused),
+            'error': self.error_message
         }
 
 
@@ -819,6 +839,35 @@ def cancel_batch_task(task_id):
                 task.completed_at = datetime.utcnow()
     
     return jsonify({"message": "Task cancellation requested"})
+
+
+@bp.route('/batch-pause/<task_id>', methods=['POST'])
+def pause_batch_task(task_id):
+    """
+    Met en pause une tâche batch en cours.
+    """
+    task = batch_tasks.get(task_id)
+    if task is None:
+        return jsonify({"error": "Task not found"}), 404
+
+    if task.completed_at is not None:
+        return jsonify({"error": "Task already finished"}), 409
+
+    task.pause()
+    return jsonify({"message": "Task paused", "paused": True})
+
+
+@bp.route('/batch-resume/<task_id>', methods=['POST'])
+def resume_batch_task(task_id):
+    """
+    Reprend une tâche batch après une pause.
+    """
+    task = batch_tasks.get(task_id)
+    if task is None:
+        return jsonify({"error": "Task not found"}), 404
+
+    task.resume()
+    return jsonify({"message": "Task resumed", "paused": False})
 
 
 @bp.route('/batch-list', methods=['GET'])
