@@ -3,6 +3,8 @@
  * universelle : uniquement des identifiants GeoApp connus, jamais de chaîne
  * arbitraire stockée ou saisie.
  */
+import { PRESETS, OPEN, RESTORE, presetCommand } from './workspace-presets';
+
 export const UNIVERSAL_SEARCH_COMMAND_ID = 'geoapp.universalSearch.open';
 
 export const UNIVERSAL_SEARCH_COMMANDS: { id: string; label: string; icon: string }[] = [
@@ -21,4 +23,7 @@ export const UNIVERSAL_SEARCH_COMMANDS: { id: string; label: string; icon: strin
     { id: 'geoapp.friends.open', label: 'Amis', icon: 'codicon-organization' },
     { id: 'formula-solver:open', label: 'Formules', icon: 'codicon-symbol-numeric' },
     { id: 'geoapp.documentation.open', label: 'Documentation', icon: 'codicon-book' },
+    { id: OPEN, label: 'Espaces de travail', icon: 'codicon-layout' },
+    ...PRESETS.map(p => ({ id: presetCommand(p.id), label: `Espace : ${p.label}`, icon: `codicon-${p.icon}` })),
+    { id: RESTORE, label: 'Restaurer ma disposition', icon: 'codicon-discard' },
 ];

@@ -1,0 +1,217 @@
+/* Espaces de travail GeoApp : sélecteur <dialog> natif. */
+
+dialog.geoapp-ws-dialog {
+    border: 1px solid var(--theia-panel-border);
+    border-radius: 8px;
+    background: var(--theia-editorWidget-background);
+    color: var(--theia-foreground);
+    padding: 0;
+    width: min(560px, calc(100vw - 32px));
+    max-width: 560px;
+    max-height: min(480px, calc(100vh - 64px));
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+}
+
+dialog.geoapp-ws-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.35);
+}
+
+.geoapp-ws {
+    display: flex;
+    flex-direction: column;
+    max-height: inherit;
+    overflow: hidden;
+}
+
+.geoapp-ws__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px 6px;
+    flex: none;
+}
+
+.geoapp-ws__title {
+    font-weight: 600;
+    font-size: 1.05em;
+}
+
+.geoapp-ws__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 4px 12px;
+    overflow-y: auto;
+    min-height: 0;
+}
+
+@media (max-width: 420px) {
+    .geoapp-ws__grid {
+        grid-template-columns: 1fr;
+    }
+
+    .geoapp-ws__restore {
+        flex-wrap: wrap;
+        white-space: normal;
+        max-width: 100%;
+    }
+}
+
+.geoapp-ws__card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 8px;
+    border: 1px solid var(--theia-panel-border);
+    border-radius: 6px;
+    background: var(--theia-editor-background);
+    color: var(--theia-foreground);
+    cursor: pointer;
+    text-align: left;
+    font: inherit;
+    min-width: 0;
+}
+
+.geoapp-ws__card:hover {
+    border-color: var(--theia-focusBorder);
+}
+
+.geoapp-ws__card:focus-visible {
+    outline: 2px solid var(--theia-focusBorder);
+    outline-offset: 1px;
+}
+
+.geoapp-ws__card--active {
+    border-color: var(--theia-charts-teal, #2aa198);
+    background: color-mix(in srgb, var(--theia-charts-teal, #2aa198) 8%, var(--theia-editor-background));
+}
+
+.geoapp-ws__card-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    max-width: 100%;
+}
+
+.geoapp-ws__card-check {
+    color: var(--theia-charts-teal, #2aa198);
+}
+
+.geoapp-ws__card-desc {
+    font-size: 0.82em;
+    color: var(--theia-descriptionForeground);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* Schémas de disposition : 3 colonnes, accent teal. */
+.geoapp-ws-schema {
+    display: inline-flex;
+    gap: 2px;
+    height: 34px;
+    width: 100%;
+    min-width: 0;
+}
+
+.geoapp-ws-schema__side,
+.geoapp-ws-schema__main,
+.geoapp-ws-schema__bottom,
+.geoapp-ws-schema__col {
+    border: 1px solid var(--theia-panel-border);
+    border-radius: 2px;
+    background: var(--theia-sideBar-background);
+    min-width: 0;
+}
+
+.geoapp-ws-schema__side {
+    flex: 0 0 18%;
+}
+
+.geoapp-ws-schema__side--split {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.geoapp-ws-schema__side--split::before,
+.geoapp-ws-schema__side--split::after {
+    content: '';
+    flex: 1;
+    border-bottom: 1px solid var(--theia-panel-border);
+}
+
+.geoapp-ws-schema__main {
+    flex: 1;
+}
+
+.geoapp-ws-schema__col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border: 0;
+    background: transparent;
+}
+
+.geoapp-ws-schema__col .geoapp-ws-schema__main {
+    flex: 2;
+}
+
+.geoapp-ws-schema__bottom {
+    flex: 1;
+    width: 100%;
+}
+
+.geoapp-ws-schema__main--accent,
+.geoapp-ws-schema__side--accent,
+.geoapp-ws-schema__bottom--accent {
+    background: color-mix(in srgb, var(--theia-charts-teal, #2aa198) 22%, var(--theia-sideBar-background));
+    border-color: var(--theia-charts-teal, #2aa198);
+}
+
+.geoapp-ws-schema__main--full {
+    flex: 1;
+}
+
+.geoapp-ws__footer {
+    padding: 8px 12px 12px;
+    border-top: 1px solid var(--theia-panel-border);
+    flex: none;
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+}
+
+.geoapp-ws__restore {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.geoapp-ws__shortcut {
+    font-size: 0.78em;
+    opacity: 0.7;
+}
+
+.geoapp-ws__footer-hint {
+    font-size: 0.82em;
+    color: var(--theia-descriptionForeground);
+}
+
+/* Rangées « tableau » du schéma Gestion des données. */
+.geoapp-ws-schema__main--rows {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-evenly;
+}
+
+.geoapp-ws-schema__main--rows::before,
+.geoapp-ws-schema__main--rows::after {
+    content: '';
+    height: 1px;
+    margin: 0 3px;
+    background: var(--theia-charts-teal, #2aa198);
+    opacity: 0.6;
+}

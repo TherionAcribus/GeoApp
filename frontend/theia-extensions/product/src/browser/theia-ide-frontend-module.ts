@@ -20,6 +20,8 @@ import { MenuContribution } from '@theia/core/lib/common/menu';
 import { TheiaIDEAboutDialog } from './theia-ide-about-dialog';
 import { GeoAppMenuCleanupContribution, TheiaIDEContribution } from './theia-ide-contribution';
 import { UniversalSearchContribution } from './universal-search-contribution';
+import { WorkspaceContribution } from './workspace-contribution';
+import { WorkspaceLayout } from './workspace-layout';
 import { TheiaIDEGettingStartedWidget } from './theia-ide-getting-started-widget';
 
 export default new ContainerModule((bind, _unbind, isBound, rebind) => {
@@ -46,4 +48,10 @@ export default new ContainerModule((bind, _unbind, isBound, rebind) => {
 
     bind(GeoAppMenuCleanupContribution).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(GeoAppMenuCleanupContribution);
+
+    bind(WorkspaceLayout).toSelf().inSingletonScope();
+    bind(WorkspaceContribution).toSelf().inSingletonScope();
+    [CommandContribution, MenuContribution, KeybindingContribution, FrontendApplicationContribution].forEach(serviceIdentifier =>
+        bind(serviceIdentifier).toService(WorkspaceContribution)
+    );
 });

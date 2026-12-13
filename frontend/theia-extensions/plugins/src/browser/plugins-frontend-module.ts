@@ -40,7 +40,7 @@ export default new ContainerModule(bind => {
     bind(PluginsBrowserWidget).toSelf();
     bind(WidgetFactory).toDynamicValue(ctx => ({
         id: PluginsBrowserWidget.ID,
-        createWidget: () => ctx.container.get<PluginsBrowserWidget>(PluginsBrowserWidget)
+        createWidget: () => ctx.container.getAsync<PluginsBrowserWidget>(PluginsBrowserWidget)
     })).inSingletonScope();
     
     // Widget Plugin Executor

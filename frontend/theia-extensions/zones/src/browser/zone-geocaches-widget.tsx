@@ -1299,6 +1299,28 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
         window.dispatchEvent(new Event('geoapp-zone-status-changed'));
     }
 
+    /**
+     * Ouvre la carte de la zone (preset « Préparation de sortie » des espaces de
+     * travail). Réutilise les lignes chargées ; renvoie la carte existante si
+     * elle est déjà ouverte.
+     */
+    async openWorkspaceMap(): Promise<MapWidget | undefined> {
+        if (!this.zoneId || !this.zoneName) {
+            return undefined;
+        }
+        const existing = this.mapWidgetFactory.findMap(`geoapp-map-zone-${this.zoneId}`);
+        if (existing) {
+            return existing;
+        }
+        // Les lignes ne sont exploitables que pour la zone couramment chargée.
+        if (this.loadedZoneId !== this.zoneId) {
+            return undefined;
+        }
+        const geocaches = this.rows.filter(gc => gc.latitude != null && gc.longitude != null)
+            .map(gc => this.toMapGeocache(gc));
+        return this.mapWidgetFactory.openMapForZone(this.zoneId, this.zoneName, geocaches);
+    }
+
     setZone(context: { zoneId: number; zoneName?: string }): void {
         // Une suppression en attente appartient à la zone qu'on quitte : elle
         // est confirmée, on l'exécute tout de suite plutôt que de la perdre.
