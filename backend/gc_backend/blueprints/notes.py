@@ -16,9 +16,20 @@ logger = logging.getLogger(__name__)
 
 # Valeurs legitimes pour source et note_type.
 # source : 'user' (saisie manuelle via UI/agent doc) ou 'earthcoach' (synthese EarthCoach).
-# note_type : 'user' (note personnelle) ou 'system' (note technique/generee).
+# note_type : 'user' (note personnelle), 'system' (note technique/generee, incl.
+# EarthCoach), 'clue', 'calculation', 'result' (carnet de resolution) et les
+# statuts d'hypothese 'hypothesis*'.
 _ALLOWED_NOTE_SOURCES = {"user", "earthcoach"}
-_ALLOWED_NOTE_TYPES = {"user", "system"}
+_ALLOWED_NOTE_TYPES = {
+    "user",
+    "system",
+    "clue",
+    "calculation",
+    "result",
+    "hypothesis",
+    "hypothesis_validated",
+    "hypothesis_rejected",
+}
 
 
 @bp.get("/api/geocaches/<int:geocache_id>/notes")
@@ -69,7 +80,10 @@ def create_geocache_note(geocache_id: int):
         if not content:
             return jsonify({"error": "content is required"}), 400
 
-        note_type = (data.get("note_type") or "user").strip() or "user"
+        note_type = data.get("note_type")
+        if note_type is not None and not isinstance(note_type, str):
+            return jsonify({"error": "note_type must be a string"}), 400
+        note_type = (note_type or "user").strip() or "user"
         source = (data.get("source") or "user").strip() or "user"
         source_plugin = data.get("source_plugin")
 
@@ -107,18 +121,27 @@ def update_note(note_id: int):
 
         data = request.get_json(silent=True) or {}
 
+        # Validation de note_type avant toute mutation (content inclus) : un
+        # type invalide ne doit pas modifier partiellement la note.
+        if "note_type" in data:
+            note_type = data.get("note_type")
+            if not isinstance(note_type, str):
+                return jsonify({"error": "note_type must be a string"}), 400
+            note_type = note_type.strip()
+            if note_type:
+                if note_type not in _ALLOWED_NOTE_TYPES:
+                    return jsonify({"error": f"note_type must be one of {sorted(_ALLOWED_NOTE_TYPES)}"}), 400
+            else:
+                note_type = None
+
         if "content" in data:
             content = (data.get("content") or "").strip()
             if not content:
                 return jsonify({"error": "content cannot be empty"}), 400
             note.content = content
 
-        if "note_type" in data:
-            note_type = (data.get("note_type") or "").strip()
-            if note_type:
-                if note_type not in _ALLOWED_NOTE_TYPES:
-                    return jsonify({"error": f"note_type must be one of {sorted(_ALLOWED_NOTE_TYPES)}"}), 400
-                note.note_type = note_type
+        if "note_type" in data and note_type:
+            note.note_type = note_type
 
         db.session.commit()
 

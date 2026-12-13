@@ -1,4 +1,5 @@
-export type GeocacheNoteType = 'user' | 'system';
+export type HypothesisType = 'hypothesis' | 'hypothesis_validated' | 'hypothesis_rejected';
+export type GeocacheNoteType = 'user' | 'system' | 'clue' | 'calculation' | 'result' | HypothesisType;
 
 export interface GeocacheNoteDto {
     id: number;
@@ -41,7 +42,6 @@ export interface CreateGeocacheNoteInput {
     source_plugin?: string | null;
 }
 
-export interface UpdateGeocacheNoteInput {
-    content: string;
-    note_type?: GeocacheNoteType;
-}
+export type UpdateGeocacheNoteInput =
+    | { content: string; note_type?: GeocacheNoteType }
+    | { content?: never; note_type: GeocacheNoteType };

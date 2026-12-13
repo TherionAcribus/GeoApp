@@ -2303,11 +2303,12 @@ export class DocActionToolsManager implements FrontendApplicationContribution {
                 }),
                 handler: async (argString: string) => {
                     const args = parseArgs(argString);
-                    const noteType = args.note_type === 'system' ? 'system' : 'user';
                     try {
                         await this.notesService.updateNote(args.note_id, {
                             content: args.content,
-                            note_type: noteType,
+                            // note_type omis => le backend conserve le type existant
+                            // (une édition de contenu ne doit pas réécrire les métadonnées).
+                            note_type: args.note_type === 'system' ? 'system' : args.note_type === 'user' ? 'user' : undefined,
                         }, Number(args.geocache_id) || undefined);
                         const geocacheId = Number(args.geocache_id);
                         if (Number.isFinite(geocacheId) && geocacheId > 0) {

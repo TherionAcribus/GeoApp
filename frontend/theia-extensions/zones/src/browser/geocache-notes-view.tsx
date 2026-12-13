@@ -1,8 +1,19 @@
 import * as React from 'react';
-import { GeocacheNoteDto, GeocacheNoteType } from './geocache-notes-types';
+import { GeocacheNoteDto, GeocacheNoteType, HypothesisType } from './geocache-notes-types';
+import {
+    CATEGORIES,
+    Category,
+    USER_CREATABLE_TYPES,
+    isHypothesisType,
+    categoryOf,
+    noteKind,
+    statusLabel,
+    noteMatchesQuery
+} from './resolution-notes';
 import { NotesMarkdownEditor } from './geocache-notes-markdown-editor';
 import { renderLogMarkdown } from './log-markdown-renderer';
 import { EmptyState, LoadingState } from './state-views';
+import '../../src/browser/style/resolution-notes.css';
 
 export interface GeocacheNotesViewProps {
     geocacheId?: number;
@@ -16,6 +27,8 @@ export interface GeocacheNotesViewProps {
     isCreating: boolean;
     isSyncingFromGc: boolean;
     syncingNoteId?: number;
+    isSavingEdit: boolean;
+    hypothesisPendingNoteId?: number;
     newNoteContent: string;
     newNoteType: GeocacheNoteType;
     editingNoteId?: number;
@@ -39,185 +52,8 @@ export interface GeocacheNotesViewProps {
     onCancelEditGcNote: () => void;
     onEditingGcNoteContentChange: (value: string) => void;
     onSaveGcNote: () => void;
+    onHypothesisStatus: (note: GeocacheNoteDto, next: HypothesisType) => void;
 }
-
-// Static style objects are hoisted to module scope so they are allocated once instead of
-// being recreated on every render (the parent view re-renders on each keystroke).
-const containerStyle: React.CSSProperties = {
-    padding: 16,
-    height: '100%',
-    overflow: 'auto',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 16
-};
-
-
-const rowBetweenStyle: React.CSSProperties = {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center'
-};
-
-const headingStyle: React.CSSProperties = { margin: 0, fontSize: 16 };
-
-const subtitleStyle: React.CSSProperties = { fontSize: 12, opacity: 0.7, marginTop: 4 };
-
-const sectionTitleStyle: React.CSSProperties = { fontWeight: 'bold' };
-
-const metaTextStyle: React.CSSProperties = { fontSize: 11, opacity: 0.7 };
-
-const gcSectionStyle: React.CSSProperties = {
-    background: 'var(--theia-editor-background)',
-    border: '1px solid var(--theia-panel-border)',
-    borderRadius: 6,
-    padding: 12,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8
-};
-
-const appSectionStyle: React.CSSProperties = {
-    background: 'var(--theia-editor-background)',
-    border: '1px solid var(--theia-panel-border)',
-    borderRadius: 6,
-    padding: 12,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 12,
-    flex: 1,
-    minHeight: 0
-};
-
-const gcNoteBoxStyle: React.CSSProperties = {
-    padding: 8,
-    minHeight: 60,
-    background: 'var(--theia-sideBar-background)',
-    borderRadius: 4,
-    fontSize: 13
-};
-
-const newNoteSectionStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8 };
-
-const newNoteControlsRowStyle: React.CSSProperties = {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8
-};
-
-const textareaStyle: React.CSSProperties = {
-    width: '100%',
-    resize: 'vertical',
-    padding: 8,
-    borderRadius: 4,
-    border: '1px solid var(--theia-panel-border)',
-    fontFamily: 'inherit',
-    fontSize: 13
-};
-
-const selectStyle: React.CSSProperties = {
-    padding: '4px 8px',
-    borderRadius: 4,
-    border: '1px solid var(--theia-panel-border)',
-    fontSize: 13
-};
-
-const primaryButtonBaseStyle: React.CSSProperties = {
-    background: 'var(--theia-button-background)',
-    color: 'var(--theia-button-foreground)',
-    border: 'none',
-    borderRadius: 4,
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8
-};
-
-const listScrollStyle: React.CSSProperties = { marginTop: 8, flex: 1, overflow: 'auto' };
-
-const listStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8 };
-
-const noteCardStyle: React.CSSProperties = {
-    border: '1px solid var(--theia-panel-border)',
-    borderRadius: 6,
-    padding: 10,
-    background: 'var(--theia-editor-background)',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 6
-};
-
-const badgeRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8 };
-
-const typeBadgeBaseStyle: React.CSSProperties = {
-    padding: '2px 8px',
-    borderRadius: 999,
-    background: 'transparent',
-    border: '1px solid',
-    fontSize: 11,
-    fontWeight: 600
-};
-
-const actionsRowStyle: React.CSSProperties = { display: 'flex', gap: 6 };
-
-const actionButtonStyle: React.CSSProperties = {
-    padding: '4px 8px',
-    borderRadius: 4,
-    border: '1px solid var(--theia-panel-border)',
-    background: 'var(--theia-sideBar-background)',
-    fontSize: 11
-};
-
-const actionButtonPointerStyle: React.CSSProperties = { ...actionButtonStyle, cursor: 'pointer' };
-
-const editButtonsRowStyle: React.CSSProperties = { display: 'flex', gap: 8 };
-
-const cancelButtonStyle: React.CSSProperties = { ...actionButtonStyle, padding: '4px 10px', cursor: 'pointer' };
-
-const saveButtonStyle: React.CSSProperties = {
-    padding: '4px 10px',
-    borderRadius: 4,
-    border: 'none',
-    background: 'var(--theia-button-background)',
-    color: 'var(--theia-button-foreground)',
-    cursor: 'pointer',
-    fontSize: 11
-};
-
-const saveButtonDisabledStyle: React.CSSProperties = { ...saveButtonStyle, cursor: 'not-allowed', opacity: 0.6 };
-
-const addButtonBaseStyle: React.CSSProperties = { ...primaryButtonBaseStyle, padding: '6px 14px' };
-const addButtonDisabledStyle: React.CSSProperties = { ...addButtonBaseStyle, cursor: 'not-allowed', opacity: 0.6 };
-const addButtonActiveStyle: React.CSSProperties = { ...addButtonBaseStyle, cursor: 'pointer' };
-const addButtonWaitingStyle: React.CSSProperties = { ...addButtonBaseStyle, cursor: 'wait' };
-
-const syncFromGcButtonBaseStyle: React.CSSProperties = { ...primaryButtonBaseStyle, padding: '8px 16px' };
-const syncFromGcButtonActiveStyle: React.CSSProperties = { ...syncFromGcButtonBaseStyle, cursor: 'pointer' };
-const syncFromGcButtonWaitingStyle: React.CSSProperties = { ...syncFromGcButtonBaseStyle, cursor: 'wait' };
-
-const editGcButtonActiveStyle: React.CSSProperties = { ...actionButtonStyle, cursor: 'pointer' };
-const editGcButtonWaitingStyle: React.CSSProperties = { ...actionButtonStyle, cursor: 'wait' };
-
-const syncNoteButtonActiveStyle: React.CSSProperties = { ...actionButtonStyle, cursor: 'pointer' };
-const syncNoteButtonWaitingStyle: React.CSSProperties = { ...actionButtonStyle, cursor: 'wait' };
-
-const earthcoachBadgeStyle: React.CSSProperties = {
-    ...typeBadgeBaseStyle,
-    color: 'var(--theia-charts-green, #047857)',
-    borderColor: 'var(--theia-charts-green, #047857)'
-};
-const systemBadgeStyle: React.CSSProperties = {
-    ...typeBadgeBaseStyle,
-    color: 'var(--theia-charts-lines, #6b7280)',
-    borderColor: 'var(--theia-charts-lines, #6b7280)'
-};
-const userBadgeStyle: React.CSSProperties = {
-    ...typeBadgeBaseStyle,
-    color: 'var(--theia-charts-blue, #3b82f6)',
-    borderColor: 'var(--theia-charts-blue, #3b82f6)'
-};
-
-const noteContentStyle: React.CSSProperties = { marginTop: 4, fontSize: 13 };
 
 // Formatting via Intl (toLocaleString) is relatively costly and timestamps are stable
 // strings that recur across renders/notes, so we memoize on the raw value.
@@ -287,10 +123,46 @@ function renderEmptyState(): React.JSX.Element {
     return <EmptyState fullHeight icon='fa-sticky-note' title='Sélectionnez une géocache pour voir ses notes' />;
 }
 
+/** Selecteur de type/categorie pour la saisie et l'edition. */
+function TypeSelect(props: {
+    id: string;
+    label: string;
+    value: GeocacheNoteType;
+    onChange: (value: GeocacheNoteType) => void;
+    disabled?: boolean;
+}): React.JSX.Element {
+    // Une hypothese quel que soit son statut s'affiche 'Hypothèse' : le statut
+    // est preserve au save par le widget, jamais reinitialise par ce selecteur.
+    const selectValue = isHypothesisType(props.value) ? 'hypothesis' : props.value;
+    return (
+        <label className='geo-carnet__field' htmlFor={props.id}>
+            <span className='geo-carnet__field-label'>{props.label}</span>
+            <select
+                id={props.id}
+                className='geo-carnet__select'
+                value={selectValue}
+                disabled={props.disabled}
+                onChange={e => props.onChange(e.target.value as GeocacheNoteType)}
+            >
+                {USER_CREATABLE_TYPES.map(t => (
+                    <option key={t} value={t}>{noteKind({ note_type: t }).label}</option>
+                ))}
+                {props.value === 'system' ? <option value='system'>Système</option> : undefined}
+            </select>
+        </label>
+    );
+}
+
 interface NoteItemProps {
     note: GeocacheNoteDto;
     isEditing: boolean;
     isSyncing: boolean;
+    isHypothesisPending: boolean;
+    /** Un statut d'hypothèse est en vol (sur n'importe quelle note). */
+    statusBusy: boolean;
+    /** Une édition est déjà ouverte : pas de seconde édition parallèle. */
+    editLocked: boolean;
+    isSavingEdit: boolean;
     editingContent: string;
     editingType: GeocacheNoteType;
     onStartEdit: (note: GeocacheNoteDto) => void;
@@ -300,15 +172,15 @@ interface NoteItemProps {
     onEditingTypeChange: (value: GeocacheNoteType) => void;
     onCancelEdit: () => void;
     onSaveEdit: () => void;
+    onHypothesisStatus: (note: GeocacheNoteDto, next: HypothesisType) => void;
 }
 
 const NoteItem = React.memo(function NoteItem(props: NoteItemProps): React.JSX.Element {
-    const { note, isEditing, isSyncing } = props;
+    const { note, isEditing, isSyncing, isHypothesisPending, statusBusy, editLocked } = props;
     const isUserNote = note.source === 'user';
-    const isEarthcoach = note.source === 'earthcoach';
-    const isSystem = note.note_type === 'system';
-    const typeLabel = isEarthcoach ? 'EarthCoach' : isSystem ? 'Systeme' : 'Utilisateur';
-    const badgeStyle = isEarthcoach ? earthcoachBadgeStyle : isSystem ? systemBadgeStyle : userBadgeStyle;
+    const isHypothesis = isHypothesisType(note.note_type);
+    const pending = isSyncing || isHypothesisPending;
+    const kind = noteKind(note);
     const createdRelative = formatRelativeDateTime(note.created_at);
     const createdAbsolute = formatDateTime(note.created_at);
     const updatedRelative = formatRelativeDateTime(note.updated_at);
@@ -321,56 +193,63 @@ const NoteItem = React.memo(function NoteItem(props: NoteItemProps): React.JSX.E
     };
 
     return (
-        <div style={noteCardStyle} data-note-id={note.id}>
-            <div style={rowBetweenStyle}>
-                <div style={badgeRowStyle}>
-                    <span style={badgeStyle}>
-                        {typeLabel}
+        <div className='geo-carnet__item' data-note-id={note.id} data-busy={pending || undefined}>
+            <div className='geo-carnet__item-head'>
+                <span className={`geo-carnet__badge geo-carnet__badge--${categoryOf(note)}`}>
+                    <span className={`codicon ${kind.icon}`} aria-hidden='true' />
+                    {kind.label}
+                </span>
+                {isHypothesis ? (
+                    <span className={`geo-carnet__status geo-carnet__status--${note.note_type}`}>
+                        <span className={`codicon ${note.note_type === 'hypothesis_validated' ? 'codicon-pass' : note.note_type === 'hypothesis_rejected' ? 'codicon-error' : 'codicon-question'}`} aria-hidden='true' />
+                        {statusLabel(note.note_type)}
                     </span>
-                    {createdRelative && (
-                        <span style={metaTextStyle} title={createdAbsolute}>
-                            {createdRelative}
-                            {isModified && updatedRelative ? ` - modifiée ${updatedRelative}` : ''}
-                        </span>
-                    )}
-                </div>
-                <div style={actionsRowStyle}>
+                ) : undefined}
+                {createdRelative ? (
+                    <span className='geo-carnet__meta' title={createdAbsolute}>
+                        {createdRelative}
+                        {isModified && updatedRelative ? ` · modifiée ${updatedRelative}` : ''}
+                    </span>
+                ) : undefined}
+                <span className='geo-carnet__spacer' />
+                <div className='geo-carnet__actions'>
                     <button
                         onClick={handleCopy}
-                        style={actionButtonPointerStyle}
+                        className='geo-carnet__action'
                         title='Copier le contenu de la note'
                         aria-label='Copier le contenu de la note'
                     >
-                        <i className='fa fa-copy' aria-hidden='true' />
+                        <span className='codicon codicon-copy' aria-hidden='true' />
                     </button>
-                    {isUserNote && (
+                    {isUserNote ? (
                         <button
                             onClick={() => props.onSyncNoteToGeocaching(note)}
-                            disabled={isSyncing}
-                            style={isSyncing ? syncNoteButtonWaitingStyle : syncNoteButtonActiveStyle}
+                            disabled={pending || isEditing}
+                            className='geo-carnet__action'
                             title='Envoyer cette note vers Geocaching.com'
                             aria-label='Envoyer cette note vers Geocaching.com'
                         >
-                            <i className={`fa ${isSyncing ? 'fa-spinner fa-spin' : 'fa-upload'}`} aria-hidden='true' />
+                            <span className={`codicon ${isSyncing ? 'codicon-loading codicon-modifier-spin' : 'codicon-cloud-upload'}`} aria-hidden='true' />
                         </button>
-                    )}
-                    {isUserNote && (
+                    ) : undefined}
+                    {isUserNote && !isHypothesisPending && !editLocked ? (
                         <button
                             onClick={() => props.onStartEdit(note)}
-                            style={actionButtonPointerStyle}
+                            className='geo-carnet__action'
                             title='Modifier la note'
                             aria-label='Modifier la note'
                         >
-                            <i className='fa fa-pencil' aria-hidden='true' />
+                            <span className='codicon codicon-edit' aria-hidden='true' />
                         </button>
-                    )}
+                    ) : undefined}
                     <button
                         onClick={() => props.onDeleteNote(note)}
-                        style={actionButtonPointerStyle}
+                        disabled={isHypothesisPending || isEditing}
+                        className='geo-carnet__action'
                         title='Supprimer la note'
                         aria-label='Supprimer la note'
                     >
-                        <i className='fa fa-trash' aria-hidden='true' />
+                        <span className='codicon codicon-trash' aria-hidden='true' />
                     </button>
                 </div>
             </div>
@@ -380,52 +259,96 @@ const NoteItem = React.memo(function NoteItem(props: NoteItemProps): React.JSX.E
                     onChange={props.onEditingContentChange}
                     onKeyDown={event => {
                         if (event.key === 'Escape') {
+                            if (props.isSavingEdit) { return; }
                             event.preventDefault();
                             props.onCancelEdit();
                         } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter'
-                            && props.editingContent.trim().length > 0) {
+                            && props.editingContent.trim().length > 0 && !props.isSavingEdit) {
                             event.preventDefault();
                             props.onSaveEdit();
                         }
                     }}
                     autoFocus={true}
                     rows={3}
-                    textareaStyle={textareaStyle}
+                    disabled={props.isSavingEdit}
                     previewKeyPrefix={`note-edit-${note.id}`}
                     footer={
-                        <div style={rowBetweenStyle}>
-                            <span style={metaTextStyle}>Note utilisateur</span>
-                            <div style={editButtonsRowStyle}>
+                        <div className='geo-carnet__edit-footer'>
+                            <TypeSelect
+                                id={`note-type-edit-${note.id}`}
+                                label='Type'
+                                value={props.editingType}
+                                onChange={props.onEditingTypeChange}
+                                disabled={props.isSavingEdit}
+                            />
+                            <div className='geo-carnet__edit-buttons'>
                                 <button
                                     onClick={props.onCancelEdit}
-                                    style={cancelButtonStyle}
+                                    className='geo-carnet__action geo-carnet__action--labelled'
+                                    disabled={props.isSavingEdit}
                                 >
                                     Annuler
                                 </button>
                                 <button
                                     onClick={props.onSaveEdit}
-                                    disabled={props.editingContent.trim().length === 0}
-                                    style={props.editingContent.trim().length === 0 ? saveButtonDisabledStyle : saveButtonStyle}
+                                    disabled={props.isSavingEdit || props.editingContent.trim().length === 0}
+                                    className='geo-carnet__action geo-carnet__action--primary'
                                 >
-                                    Sauvegarder
+                                    {props.isSavingEdit ? 'Enregistrement…' : 'Sauvegarder'}
                                 </button>
                             </div>
                         </div>
                     }
                 />
             ) : (
-                <div style={noteContentStyle}>
+                <div className='geo-carnet__content'>
                     {renderLogMarkdown(note.content || '', `note-${note.id}`)}
                 </div>
             )}
+            {isUserNote && isHypothesis && !isEditing ? (
+                <div className='geo-carnet__hyp-actions'>
+                    {note.note_type === 'hypothesis' ? (
+                        <>
+                            <button
+                                className='geo-carnet__action geo-carnet__action--labelled'
+                                disabled={statusBusy}
+                                title="Marquer l'hypothèse comme validée"
+                                onClick={() => props.onHypothesisStatus(note, 'hypothesis_validated')}
+                            >
+                                <span className='codicon codicon-pass' aria-hidden='true' /> Valider
+                            </button>
+                            <button
+                                className='geo-carnet__action geo-carnet__action--labelled'
+                                disabled={statusBusy}
+                                title="Écarter l'hypothèse"
+                                onClick={() => props.onHypothesisStatus(note, 'hypothesis_rejected')}
+                            >
+                                <span className='codicon codicon-error' aria-hidden='true' /> Écarter
+                            </button>
+                        </>
+                    ) : (
+                        <button
+                            className='geo-carnet__action geo-carnet__action--labelled'
+                            disabled={statusBusy}
+                            title="Rouvrir l'hypothèse (en cours)"
+                            onClick={() => props.onHypothesisStatus(note, 'hypothesis')}
+                        >
+                            <span className='codicon codicon-debug-restart' aria-hidden='true' /> Rouvrir
+                        </button>
+                    )}
+                    {isHypothesisPending ? <span className='geo-carnet__meta'>Mise à jour…</span> : undefined}
+                </div>
+            ) : undefined}
         </div>
     );
 });
 
 interface NewNoteSectionProps {
     content: string;
+    noteType: GeocacheNoteType;
     isCreating: boolean;
     onContentChange: (value: string) => void;
+    onTypeChange: (value: GeocacheNoteType) => void;
     onCreate: () => void;
 }
 
@@ -434,7 +357,14 @@ const NewNoteSection = React.memo(function NewNoteSection(props: NewNoteSectionP
     const charCount = props.content.length;
 
     return (
-        <div style={newNoteSectionStyle}>
+        <div className='geo-carnet__new'>
+            <TypeSelect
+                id='note-type-new'
+                label='Type de note'
+                value={props.noteType}
+                onChange={props.onTypeChange}
+                disabled={props.isCreating}
+            />
             <NotesMarkdownEditor
                 value={props.content}
                 onChange={props.onContentChange}
@@ -447,20 +377,19 @@ const NewNoteSection = React.memo(function NewNoteSection(props: NewNoteSectionP
                 placeholder='Ajouter une nouvelle note en Markdown... (Ctrl+Entrée pour ajouter)'
                 rows={3}
                 disabled={props.isCreating}
-                textareaStyle={textareaStyle}
                 previewKeyPrefix='note-new'
                 footer={
-                    <div style={newNoteControlsRowStyle}>
-                        <span style={metaTextStyle}>
+                    <div className='geo-carnet__new-footer'>
+                        <span className='geo-carnet__meta'>
                             {charCount} caractère{charCount !== 1 ? 's' : ''}
                         </span>
                         <button
                             onClick={props.onCreate}
                             disabled={isDisabled}
-                            style={isDisabled ? addButtonDisabledStyle : (props.isCreating ? addButtonWaitingStyle : addButtonActiveStyle)}
+                            className='geo-carnet__action geo-carnet__action--primary'
                         >
-                            <i className={`fa ${props.isCreating ? 'fa-spinner fa-spin' : 'fa-plus'}`} aria-hidden='true' />
-                            {props.isCreating ? 'Création...' : 'Ajouter'}
+                            <span className={`codicon ${props.isCreating ? 'codicon-loading codicon-modifier-spin' : 'codicon-add'}`} aria-hidden='true' />
+                            {props.isCreating ? 'Création…' : 'Ajouter'}
                         </button>
                     </div>
                 }
@@ -469,7 +398,20 @@ const NewNoteSection = React.memo(function NewNoteSection(props: NewNoteSectionP
     );
 });
 
+type HypothesisStatusFilter = 'all' | 'in-progress' | 'validated' | 'rejected';
+
+const HYPOTHESIS_STATUS_FILTERS: ReadonlyArray<{ id: HypothesisStatusFilter; label: string; match: (t: string) => boolean }> = [
+    { id: 'all', label: 'Tous les états', match: () => true },
+    { id: 'in-progress', label: 'En cours', match: t => t === 'hypothesis' },
+    { id: 'validated', label: 'Validées', match: t => t === 'hypothesis_validated' },
+    { id: 'rejected', label: 'Écartées', match: t => t === 'hypothesis_rejected' },
+];
+
 export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Element {
+    const [categoryFilter, setCategoryFilter] = React.useState<Category | 'all'>('all');
+    const [hypStatusFilter, setHypStatusFilter] = React.useState<HypothesisStatusFilter>('all');
+    const [query, setQuery] = React.useState('');
+
     if (!props.geocacheId) {
         return renderEmptyState();
     }
@@ -479,45 +421,160 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
         props.gcPersonalNoteLastPushedAt
     );
 
+    const counts = new Map<Category, number>();
+    for (const note of props.notes) {
+        const cat = categoryOf(note);
+        counts.set(cat, (counts.get(cat) ?? 0) + 1);
+    }
+
+    const hypStatus = HYPOTHESIS_STATUS_FILTERS.find(f => f.id === hypStatusFilter) ?? HYPOTHESIS_STATUS_FILTERS[0];
+    const isFiltered = categoryFilter !== 'all' || hypStatusFilter !== 'all' || query.trim().length > 0;
+    const visibleNotes = props.notes.filter(note =>
+        // La note en cours d'édition reste montée quel que soit le filtre :
+        // filtrer ne doit jamais faire perdre une saisie.
+        props.editingNoteId === note.id
+        || ((categoryFilter === 'all' || categoryOf(note) === categoryFilter)
+            && (categoryFilter !== 'hypothesis' || hypStatus.match(note.note_type))
+            && noteMatchesQuery(note, query)));
+
+    const clearFilters = (): void => {
+        setCategoryFilter('all');
+        setHypStatusFilter('all');
+        setQuery('');
+    };
+
     return (
-        <div style={containerStyle}>
-            <div style={rowBetweenStyle}>
-                <div>
-                    <h3 style={headingStyle}>
-                        {props.geocacheCode ? `Notes - ${props.geocacheCode}` : 'Notes'}
-                    </h3>
-                    {props.geocacheName && (
-                        <div style={subtitleStyle}>
-                            {props.geocacheName}
-                        </div>
-                    )}
-                </div>
-                <button
-                    onClick={props.onSyncFromGeocaching}
-                    disabled={props.isSyncingFromGc}
-                    style={props.isSyncingFromGc ? syncFromGcButtonWaitingStyle : syncFromGcButtonActiveStyle}
-                    title='Importer la note personnelle depuis Geocaching.com'
-                >
-                    <i className={`fa ${props.isSyncingFromGc ? 'fa-spinner fa-spin' : 'fa-cloud-download'}`} aria-hidden='true' />
-                    {props.isSyncingFromGc ? 'Synchronisation...' : 'Importer note GC.com'}
-                </button>
+        <div className='geo-carnet'>
+            <header className='geo-carnet__head'>
+                <h3 className='geo-carnet__title'>Carnet de résolution</h3>
+                {props.geocacheCode || props.geocacheName ? (
+                    <div className='geo-carnet__subtitle'>
+                        {props.geocacheCode}{props.geocacheCode && props.geocacheName ? ' · ' : ''}{props.geocacheName}
+                    </div>
+                ) : undefined}
+            </header>
+
+            <NewNoteSection
+                content={props.newNoteContent}
+                noteType={props.newNoteType}
+                isCreating={props.isCreating}
+                onContentChange={props.onNewNoteContentChange}
+                onTypeChange={props.onNewNoteTypeChange}
+                onCreate={props.onCreateNote}
+            />
+
+            <div className='geo-carnet__filters'>
+                <label className='geo-carnet__field' htmlFor='carnet-filter-category'>
+                    <span className='geo-carnet__field-label'>Catégorie</span>
+                    <select
+                        id='carnet-filter-category'
+                        className='geo-carnet__select'
+                        value={categoryFilter}
+                        onChange={e => {
+                            setCategoryFilter(e.target.value as Category | 'all');
+                            setHypStatusFilter('all');
+                        }}
+                    >
+                        <option value='all'>Toutes ({props.notes.length})</option>
+                        {CATEGORIES.map(c => {
+                            const n = counts.get(c.id) ?? 0;
+                            // « Système » n'apparaît que s'il existe de telles notes.
+                            if (c.id === 'system' && n === 0) { return undefined; }
+                            return <option key={c.id} value={c.id}>{c.label} ({n})</option>;
+                        })}
+                    </select>
+                </label>
+                {categoryFilter === 'hypothesis' ? (
+                    <label className='geo-carnet__field' htmlFor='carnet-filter-status'>
+                        <span className='geo-carnet__field-label'>État</span>
+                        <select
+                            id='carnet-filter-status'
+                            className='geo-carnet__select'
+                            value={hypStatusFilter}
+                            onChange={e => setHypStatusFilter(e.target.value as HypothesisStatusFilter)}
+                        >
+                            {HYPOTHESIS_STATUS_FILTERS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
+                        </select>
+                    </label>
+                ) : undefined}
+                <label className='geo-carnet__field geo-carnet__field--grow' htmlFor='carnet-filter-query'>
+                    <span className='geo-carnet__field-label'>Recherche</span>
+                    <input
+                        id='carnet-filter-query'
+                        className='geo-carnet__input'
+                        type='search'
+                        placeholder='Rechercher dans le carnet'
+                        value={query}
+                        onChange={e => setQuery(e.target.value)}
+                    />
+                </label>
+                {isFiltered ? (
+                    <button className='geo-carnet__action geo-carnet__action--labelled' onClick={clearFilters}>
+                        <span className='codicon codicon-clear-all' aria-hidden='true' /> Effacer les filtres
+                    </button>
+                ) : undefined}
             </div>
 
-            <div style={gcSectionStyle}>
-                <div style={rowBetweenStyle}>
-                    <div style={sectionTitleStyle}>Note Geocaching.com</div>
-                    {!props.isEditingGcNote && (
+            <div className='geo-carnet__list' role='list'>
+                {props.isLoading && props.notes.length === 0 ? (
+                    <LoadingState message='Chargement des notes…' />
+                ) : props.notes.length === 0 ? (
+                    <EmptyState icon='fa-sticky-note' title='Aucune note pour cette géocache' />
+                ) : visibleNotes.length === 0 ? (
+                    <EmptyState icon='fa-filter' title='Aucune note ne correspond aux filtres' />
+                ) : (
+                    visibleNotes.map(note => {
+                        const isEditing = props.editingNoteId === note.id;
+                        return (
+                            <NoteItem
+                                key={note.id}
+                                note={note}
+                                isEditing={isEditing}
+                                isSyncing={props.syncingNoteId === note.id}
+                                isHypothesisPending={props.hypothesisPendingNoteId === note.id}
+                                statusBusy={props.hypothesisPendingNoteId !== undefined}
+                                editLocked={props.editingNoteId !== undefined}
+                                isSavingEdit={props.isSavingEdit && isEditing}
+                                editingContent={isEditing ? props.editingContent : ''}
+                                editingType={isEditing ? props.editingType : 'user'}
+                                onStartEdit={props.onStartEdit}
+                                onDeleteNote={props.onDeleteNote}
+                                onSyncNoteToGeocaching={props.onSyncNoteToGeocaching}
+                                onEditingContentChange={props.onEditingContentChange}
+                                onEditingTypeChange={props.onEditingTypeChange}
+                                onCancelEdit={props.onCancelEdit}
+                                onSaveEdit={props.onSaveEdit}
+                                onHypothesisStatus={props.onHypothesisStatus}
+                            />
+                        );
+                    })
+                )}
+            </div>
+
+            <section className='geo-carnet__gc' aria-label='Note personnelle Geocaching.com'>
+                <div className='geo-carnet__gc-head'>
+                    <div className='geo-carnet__section-title'>Note Geocaching.com</div>
+                    <button
+                        onClick={props.onSyncFromGeocaching}
+                        disabled={props.isSyncingFromGc}
+                        className='geo-carnet__action geo-carnet__action--labelled'
+                        title='Importer la note personnelle depuis Geocaching.com'
+                    >
+                        <span className={`codicon ${props.isSyncingFromGc ? 'codicon-loading codicon-modifier-spin' : 'codicon-cloud-download'}`} aria-hidden='true' />
+                        {props.isSyncingFromGc ? 'Synchronisation…' : 'Importer note GC.com'}
+                    </button>
+                    {!props.isEditingGcNote ? (
                         <button
                             onClick={props.onStartEditGcNote}
                             disabled={props.isSavingGcNote || props.isSyncingFromGc}
-                            style={(props.isSavingGcNote || props.isSyncingFromGc) ? editGcButtonWaitingStyle : editGcButtonActiveStyle}
+                            className='geo-carnet__action geo-carnet__action--labelled'
                             title='Éditer et envoyer la note vers Geocaching.com'
                             aria-label='Éditer la note Geocaching.com'
                         >
-                            <i className='fa fa-pencil' aria-hidden='true' />
+                            <span className='codicon codicon-edit' aria-hidden='true' />
                             <span>Éditer</span>
                         </button>
-                    )}
+                    ) : undefined}
                 </div>
                 {props.isEditingGcNote ? (
                     <NotesMarkdownEditor
@@ -536,27 +593,26 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                         rows={5}
                         disabled={props.isSavingGcNote}
                         placeholder='Contenu de la note Geocaching.com en Markdown (vide pour effacer)...'
-                        textareaStyle={textareaStyle}
                         previewKeyPrefix='gc-note-edit'
                         footer={
-                            <div style={rowBetweenStyle}>
-                                <span style={metaTextStyle}>
+                            <div className='geo-carnet__edit-footer'>
+                                <span className='geo-carnet__meta'>
                                     {props.editingGcNoteContent.length} / 2500 caractères
                                 </span>
-                                <div style={editButtonsRowStyle}>
+                                <div className='geo-carnet__edit-buttons'>
                                     <button
                                         onClick={props.onCancelEditGcNote}
-                                        style={cancelButtonStyle}
+                                        className='geo-carnet__action geo-carnet__action--labelled'
                                     >
                                         Annuler
                                     </button>
                                     <button
                                         onClick={props.onSaveGcNote}
                                         disabled={props.isSavingGcNote || props.editingGcNoteContent.length > 2500}
-                                        style={(props.isSavingGcNote || props.editingGcNoteContent.length > 2500) ? saveButtonDisabledStyle : saveButtonStyle}
+                                        className='geo-carnet__action geo-carnet__action--primary'
                                     >
-                                        <i className={`fa ${props.isSavingGcNote ? 'fa-spinner fa-spin' : 'fa-upload'}`} aria-hidden='true' />
-                                        {props.isSavingGcNote ? 'Envoi...' : 'Envoyer vers GC.com'}
+                                        <span className={`codicon ${props.isSavingGcNote ? 'codicon-loading codicon-modifier-spin' : 'codicon-cloud-upload'}`} aria-hidden='true' />
+                                        {props.isSavingGcNote ? 'Envoi…' : 'Envoyer vers GC.com'}
                                     </button>
                                 </div>
                             </div>
@@ -564,61 +620,19 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                     />
                 ) : (
                     <>
-                        <div style={gcNoteBoxStyle} data-gc-note='true'>
+                        <div className='geo-carnet__gc-note' data-gc-note='true'>
                             {props.gcPersonalNote && props.gcPersonalNote.trim().length > 0
                                 ? renderLogMarkdown(props.gcPersonalNote, 'gc-note')
                                 : 'Aucune note personnelle trouvée sur Geocaching.com.'}
                         </div>
-                        {personalNoteTimestamp && (
-                            <div style={metaTextStyle}>
+                        {personalNoteTimestamp ? (
+                            <div className='geo-carnet__meta'>
                                 {personalNoteTimestamp}
                             </div>
-                        )}
+                        ) : undefined}
                     </>
                 )}
-            </div>
-
-            <div style={appSectionStyle}>
-                <div style={sectionTitleStyle}>Notes de l'application</div>
-
-                <NewNoteSection
-                    content={props.newNoteContent}
-                    isCreating={props.isCreating}
-                    onContentChange={props.onNewNoteContentChange}
-                    onCreate={props.onCreateNote}
-                />
-
-                <div style={listScrollStyle}>
-                    {props.isLoading && props.notes.length === 0 ? (
-                        <LoadingState message='Chargement des notes…' />
-                    ) : props.notes.length === 0 ? (
-                        <EmptyState icon='fa-sticky-note' title='Aucune note pour cette géocache' />
-                    ) : (
-                        <div style={listStyle}>
-                            {props.notes.map(note => {
-                                const isEditing = props.editingNoteId === note.id;
-                                return (
-                                    <NoteItem
-                                        key={note.id}
-                                        note={note}
-                                        isEditing={isEditing}
-                                        isSyncing={props.syncingNoteId === note.id}
-                                        editingContent={isEditing ? props.editingContent : ''}
-                                        editingType={isEditing ? props.editingType : 'user'}
-                                        onStartEdit={props.onStartEdit}
-                                        onDeleteNote={props.onDeleteNote}
-                                        onSyncNoteToGeocaching={props.onSyncNoteToGeocaching}
-                                        onEditingContentChange={props.onEditingContentChange}
-                                        onEditingTypeChange={props.onEditingTypeChange}
-                                        onCancelEdit={props.onCancelEdit}
-                                        onSaveEdit={props.onSaveEdit}
-                                    />
-                                );
-                            })}
-                        </div>
-                    )}
-                </div>
-            </div>
+            </section>
         </div>
     );
 }

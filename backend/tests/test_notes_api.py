@@ -205,3 +205,85 @@ def test_sync_personal_note_to_geocaching_allows_empty_content(client, seeded_ge
     assert resp.status_code == 200
     assert pushed['note'] == ''
     assert resp.get_json()['gc_personal_note'] == ''
+
+
+@pytest.mark.parametrize('note_type', ['clue', 'calculation', 'result', 'hypothesis'])
+def test_create_note_accepts_resolution_types(client, seeded_geocache, archive_calls, note_type):
+    resp = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes',
+        json={'content': 'Piste de resolution', 'note_type': note_type},
+    )
+    assert resp.status_code == 201
+    note = resp.get_json()['note']
+    assert note['note_type'] == note_type
+    assert note['source'] == 'user'
+
+    fetched = client.get(f'/api/geocaches/{seeded_geocache}/notes').get_json()['notes']
+    assert fetched[0]['note_type'] == note_type
+
+
+def test_create_note_defaults_to_user_type(client, seeded_geocache, archive_calls):
+    resp = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes',
+        json={'content': 'Brouillon'},
+    )
+    assert resp.status_code == 201
+    assert resp.get_json()['note']['note_type'] == 'user'
+
+
+def test_hypothesis_status_transitions_preserve_note(client, seeded_geocache, archive_calls):
+    create = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes',
+        json={'content': 'Peut-etre **Vigenere** ?', 'note_type': 'hypothesis'},
+    )
+    note = create.get_json()['note']
+
+    for next_type in ('hypothesis_validated', 'hypothesis_rejected', 'hypothesis'):
+        resp = client.put(f"/api/notes/{note['id']}", json={'note_type': next_type})
+        assert resp.status_code == 200
+        updated = resp.get_json()['note']
+        assert updated['note_type'] == next_type
+        # PUT type-only : contenu Markdown, source et id inchanges.
+        assert updated['content'] == note['content']
+        assert updated['source'] == 'user'
+        assert updated['id'] == note['id']
+
+    fetched = client.get(f'/api/geocaches/{seeded_geocache}/notes').get_json()['notes']
+    assert fetched[0]['note_type'] == 'hypothesis'
+    assert fetched[0]['content'] == note['content']
+
+
+@pytest.mark.parametrize('bad_value', [['hypothesis'], {'type': 'clue'}, 42])
+def test_note_type_non_string_rejected(client, seeded_geocache, bad_value):
+    create = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes',
+        json={'content': 'Note', 'note_type': 'user'},
+    )
+    note_id = create.get_json()['note']['id']
+
+    resp = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes',
+        json={'content': 'Note', 'note_type': bad_value},
+    )
+    assert resp.status_code == 400
+
+    resp = client.put(f'/api/notes/{note_id}', json={'note_type': bad_value})
+    assert resp.status_code == 400
+
+    fetched = client.get(f'/api/geocaches/{seeded_geocache}/notes').get_json()['notes']
+    assert fetched[0]['note_type'] == 'user'
+
+
+def test_update_note_invalid_type_does_not_mutate_content(client, seeded_geocache, archive_calls):
+    create = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes',
+        json={'content': 'Original', 'note_type': 'hypothesis'},
+    )
+    note_id = create.get_json()['note']['id']
+
+    resp = client.put(f'/api/notes/{note_id}', json={'content': 'Mute', 'note_type': 'admin'})
+    assert resp.status_code == 400
+
+    fetched = client.get(f'/api/geocaches/{seeded_geocache}/notes').get_json()['notes']
+    assert fetched[0]['content'] == 'Original'
+    assert fetched[0]['note_type'] == 'hypothesis'

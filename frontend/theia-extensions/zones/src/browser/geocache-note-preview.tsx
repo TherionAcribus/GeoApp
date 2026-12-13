@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { GeocacheNotesApiResponse } from './geocache-notes-types';
+import { noteLabel } from './resolution-notes';
 import '../../src/browser/style/geocache-details-header.css';
 
 interface GeocacheNotePreviewProps {
@@ -110,7 +111,7 @@ export const GeocacheNotePreview: React.FC<GeocacheNotePreviewProps> = ({
                                 <div key={note.id} className='geoapp-gcd-note-item'>
                                     <div className='geoapp-gcd-note-kind'>
                                         <span className='codicon codicon-edit' aria-hidden='true' />
-                                        {note.note_type || 'note'}
+                                        {noteLabel(note)}
                                     </div>
                                     <div className='geoapp-gcd-note-text'>{note.content}</div>
                                 </div>

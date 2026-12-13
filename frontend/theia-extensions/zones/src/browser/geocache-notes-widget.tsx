@@ -11,9 +11,11 @@ import {
     GeocacheNoteDto,
     GeocacheNotesApiResponse,
     GeocacheNoteType,
+    HypothesisType,
     SyncFromGeocachingResponse,
     SyncNoteToGeocachingResponse
 } from './geocache-notes-types';
+import { isHypothesisType } from './resolution-notes';
 
 // Types minimaux pour l'integration avec le module de recherche GeoApp
 // (duck-typed : le SearchService detecte getSearchableContent via typeof check).
@@ -47,6 +49,10 @@ export class GeocacheNotesWidget extends ReactWidget {
     protected isCreating = false;
     protected isSyncingFromGc = false;
     protected syncingNoteId?: number;
+    protected isSavingEdit = false;
+    protected pendingHypothesisNoteId?: number;
+    // Invalide toute requête async lancée avant un changement de géocache.
+    protected stateGeneration = 0;
 
     protected newNoteContent = '';
     protected newNoteType: GeocacheNoteType = 'user';
@@ -110,6 +116,9 @@ export class GeocacheNotesWidget extends ReactWidget {
     protected readonly handleSaveEdit = (): void => {
         void this.saveEdit();
     };
+    protected readonly handleHypothesisStatus = (note: GeocacheNoteDto, next: HypothesisType): void => {
+        void this.setHypothesisStatus(note, next);
+    };
 
     constructor(
         @inject(MessageService) protected readonly messages: MessageService,
@@ -117,7 +126,7 @@ export class GeocacheNotesWidget extends ReactWidget {
     ) {
         super();
         this.id = GeocacheNotesWidget.ID;
-        this.title.label = 'Notes';
+        this.title.label = 'Carnet de résolution';
         this.title.caption = 'Notes de la geocache';
         this.title.closable = true;
         this.title.iconClass = 'fa fa-sticky-note';
@@ -126,9 +135,16 @@ export class GeocacheNotesWidget extends ReactWidget {
 
     /** Ajoute un extrait au brouillon de nouvelle note (sans écraser le texte existant, sans sauvegarder). */
     private appendExcerpt(text?: string): void {
-        if (text?.trim()) {
-            this.setNewNoteContent(this.newNoteContent ? this.newNoteContent + '\n\n' + text : text);
+        if (!text?.trim()) {
+            return;
         }
+        // Un extrait de description devient un Indice, mais seulement pour un
+        // brouillon vide encore sur le type par défaut : un brouillon en cours
+        // ou un type déjà choisi n'est jamais perdu.
+        if (!this.newNoteContent.trim() && this.newNoteType === 'user') {
+            this.newNoteType = 'clue';
+        }
+        this.setNewNoteContent(this.newNoteContent ? this.newNoteContent + '\n\n' + text : text);
     }
 
     async setGeocache(params: { geocacheId: number; gcCode?: string; name?: string; excerpt?: string }): Promise<void> {
@@ -150,7 +166,7 @@ export class GeocacheNotesWidget extends ReactWidget {
         this.geocacheCode = params.gcCode;
         this.geocacheName = params.name;
         this.resetWidgetState();
-        this.title.label = params.gcCode ? `Notes - ${params.gcCode}` : 'Notes';
+        this.title.label = params.gcCode ? `Carnet · ${params.gcCode}` : 'Carnet de résolution';
         this.appendExcerpt(params.excerpt);
 
         // On chaîne load -> sync : si les deux tournent en parallèle et que la sync
@@ -198,6 +214,9 @@ export class GeocacheNotesWidget extends ReactWidget {
     }
 
     protected resetWidgetState(): void {
+        this.stateGeneration += 1;
+        this.pendingHypothesisNoteId = undefined;
+        this.isSavingEdit = false;
         this.notes = [];
         this.gcPersonalNote = null;
         this.gcPersonalNoteSyncedAt = null;
@@ -297,6 +316,7 @@ export class GeocacheNotesWidget extends ReactWidget {
 
     protected async createNote(): Promise<void> {
         const geocacheId = this.geocacheId;
+        const generation = this.stateGeneration;
         if (!geocacheId || this.isCreating) {
             return;
         }
@@ -306,35 +326,56 @@ export class GeocacheNotesWidget extends ReactWidget {
             this.messages.warn('Contenu de la note requis');
             return;
         }
+        const draftContent = this.newNoteContent;
+        const draftType = this.newNoteType;
 
         this.isCreating = true;
         this.update();
 
         try {
-            const createdNote = await this.notesController.createNote(geocacheId, content, this.newNoteType);
-            this.newNoteContent = '';
-            this.newNoteType = 'user';
-            // Mise a jour locale : on ajoute la note retournee par l'API sans
-            // recharger toute la liste (evite un aller-retour supplementaire).
-            this.notes = [...this.notes, createdNote];
+            const createdNote = await this.notesController.createNote(geocacheId, content, draftType);
+            if (geocacheId !== this.geocacheId || generation !== this.stateGeneration) {
+                return;
+            }
+            // On ne vide le brouillon que si contenu ET type sont inchangés
+            // depuis l'envoi : toute saisie ou tout changement de type pendant
+            // la requête est conservé.
+            if (this.newNoteContent === draftContent && this.newNoteType === draftType) {
+                this.newNoteContent = '';
+                this.newNoteType = 'user';
+            }
+            // Mise a jour locale : la plus recente en tete (tri created_at desc
+            // de l'API), sans recharger ni risquer de doublon d'id.
+            this.notes = [createdNote, ...this.notes.filter(n => n.id !== createdNote.id)];
             this.update();
             this.messages.info('Note creee');
         } catch (error) {
+            if (geocacheId !== this.geocacheId || generation !== this.stateGeneration) {
+                return;
+            }
             console.error('[GeocacheNotesWidget] Failed to create note:', error);
             this.messages.error(getErrorMessage(error, 'Impossible de creer la note'));
         } finally {
-            this.isCreating = false;
-            this.update();
+            if (geocacheId === this.geocacheId && generation === this.stateGeneration) {
+                this.isCreating = false;
+                this.update();
+            }
         }
     }
 
     protected startEdit(note: GeocacheNoteDto): void {
-        if (note.source !== 'user') {
+        // Une seule édition à la fois, et jamais pendant le PUT de statut de
+        // cette note (le retour écraserait l'éditeur ou inversement).
+        if (note.source !== 'user' || this.editingNoteId !== undefined
+            || this.pendingHypothesisNoteId === note.id) {
             return;
         }
         this.editingNoteId = note.id;
         this.editingContent = note.content || '';
-        this.editingType = note.note_type === 'system' ? 'system' : 'user';
+        // On conserve le type exact (clue, hypothesis_validated…) : la vue
+        // propose les catégories usuelles et saveEdit préserve le statut d'une
+        // hypothèse qui reste une hypothèse.
+        this.editingType = (note.note_type || 'user') as GeocacheNoteType;
         this.update();
     }
 
@@ -346,7 +387,10 @@ export class GeocacheNotesWidget extends ReactWidget {
     }
 
     protected async saveEdit(): Promise<void> {
-        if (!this.editingNoteId) {
+        const noteId = this.editingNoteId;
+        const geocacheId = this.geocacheId;
+        const generation = this.stateGeneration;
+        if (!noteId || this.isSavingEdit) {
             return;
         }
 
@@ -356,18 +400,78 @@ export class GeocacheNotesWidget extends ReactWidget {
             return;
         }
 
+        // Une hypothèse qui reste classée « Hypothèse » conserve son statut
+        // (validée/écartée) : le sélecteur de catégorie ne doit pas réinitialiser.
+        const original = this.notes.find(n => n.id === noteId);
+        const typeToSend = original && isHypothesisType(original.note_type) && this.editingType === 'hypothesis'
+            ? original.note_type as GeocacheNoteType
+            : this.editingType;
+
+        this.isSavingEdit = true;
+        this.update();
+
         try {
-            const updatedNote = await this.notesController.updateNote(this.editingNoteId, content, this.editingType, this.geocacheId);
-            const noteId = this.editingNoteId;
-            this.cancelEdit();
-            // Mise a jour locale : on remplace la note dans la liste sans
-            // recharger toute la liste.
+            const updatedNote = await this.notesController.updateNote(noteId, content, typeToSend, geocacheId);
+            if (geocacheId !== this.geocacheId || generation !== this.stateGeneration) {
+                return;
+            }
+            // On ne ferme l'éditeur que si cette note y est encore : une autre
+            // édition démarrée entre-temps n'est pas annulée.
+            if (this.editingNoteId === noteId) {
+                this.cancelEdit();
+            }
             this.notes = this.notes.map(n => n.id === noteId ? updatedNote : n);
             this.update();
             this.messages.info('Note mise à jour');
         } catch (error) {
+            if (geocacheId !== this.geocacheId || generation !== this.stateGeneration) {
+                return;
+            }
             console.error('[GeocacheNotesWidget] Failed to update note:', error);
             this.messages.error(getErrorMessage(error, 'Impossible de mettre à jour la note'));
+        } finally {
+            if (geocacheId === this.geocacheId && generation === this.stateGeneration) {
+                this.isSavingEdit = false;
+                this.update();
+            }
+        }
+    }
+
+    /** Transition de statut d'une hypothèse : PUT note_type uniquement, verrou
+     * par note, état conservé en cas d'erreur, aucun impact sur la fiche. */
+    protected async setHypothesisStatus(note: GeocacheNoteDto, next: HypothesisType): Promise<void> {
+        const geocacheId = this.geocacheId;
+        const generation = this.stateGeneration;
+        if (!geocacheId || !note.id
+            || note.source !== 'user'
+            || !isHypothesisType(note.note_type)
+            || this.editingNoteId === note.id
+            || this.pendingHypothesisNoteId !== undefined) {
+            return;
+        }
+
+        this.pendingHypothesisNoteId = note.id;
+        this.update();
+
+        try {
+            const updatedNote = await this.notesController.setHypothesisStatus(note.id, next, geocacheId);
+            if (geocacheId !== this.geocacheId || generation !== this.stateGeneration) {
+                return;
+            }
+            this.notes = this.notes.map(n => n.id === updatedNote.id ? updatedNote : n);
+            this.update();
+        } catch (error) {
+            if (geocacheId !== this.geocacheId || generation !== this.stateGeneration) {
+                return;
+            }
+            console.error('[GeocacheNotesWidget] Failed to set hypothesis status:', error);
+            this.messages.error(getErrorMessage(error, 'Impossible de mettre à jour le statut de l’hypothèse'));
+        } finally {
+            if (geocacheId === this.geocacheId && generation === this.stateGeneration
+                && this.pendingHypothesisNoteId === note.id) {
+                this.pendingHypothesisNoteId = undefined;
+                this.update();
+            }
         }
     }
 
@@ -643,6 +747,9 @@ export class GeocacheNotesWidget extends ReactWidget {
     protected render(): React.ReactNode {
         return (
             <GeocacheNotesView
+                // Remontée à chaque changement de géocache : réinitialise les
+                // filtres locaux du carnet.
+                key={this.geocacheId ?? 'none'}
                 geocacheId={this.geocacheId}
                 geocacheCode={this.geocacheCode}
                 geocacheName={this.geocacheName}
@@ -654,6 +761,8 @@ export class GeocacheNotesWidget extends ReactWidget {
                 isCreating={this.isCreating}
                 isSyncingFromGc={this.isSyncingFromGc}
                 syncingNoteId={this.syncingNoteId}
+                isSavingEdit={this.isSavingEdit}
+                hypothesisPendingNoteId={this.pendingHypothesisNoteId}
                 newNoteContent={this.newNoteContent}
                 newNoteType={this.newNoteType}
                 editingNoteId={this.editingNoteId}
@@ -677,6 +786,7 @@ export class GeocacheNotesWidget extends ReactWidget {
                 onCancelEditGcNote={this.handleCancelEditGcNote}
                 onEditingGcNoteContentChange={this.handleEditingGcNoteContentChange}
                 onSaveGcNote={this.handleSaveGcNote}
+                onHypothesisStatus={this.handleHypothesisStatus}
             />
         );
     }

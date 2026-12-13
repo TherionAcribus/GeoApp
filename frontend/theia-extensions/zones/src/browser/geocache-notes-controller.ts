@@ -4,6 +4,7 @@ import { GeocacheNotesService } from './geocache-notes-service';
 import {
     GeocacheNoteDto,
     GeocacheNoteType,
+    HypothesisType,
     GeocacheNotesApiResponse,
     SyncFromGeocachingResponse,
     SyncNoteToGeocachingResponse
@@ -51,6 +52,12 @@ export class GeocacheNotesController {
             content,
             note_type: noteType
         }, geocacheId);
+    }
+
+    /** PUT limité au note_type (transition de statut d'hypothèse) : le contenu
+     * Markdown n'est jamais renvoyé, le backend conserve le reste. */
+    async setHypothesisStatus(noteId: number, note_type: HypothesisType, geocacheId?: number): Promise<GeocacheNoteDto> {
+        return this.notesService.updateNote(noteId, { note_type }, geocacheId);
     }
 
     async deleteNote(noteId: number, geocacheId?: number): Promise<void> {

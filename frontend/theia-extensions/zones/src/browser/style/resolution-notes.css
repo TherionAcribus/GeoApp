@@ -1,0 +1,193 @@
+/* Carnet de résolution : panneau notes/hypothèses GeoApp.
+   Une seule région de défilement verticale pour tout le panneau. */
+.geo-carnet {
+    height: 100%;
+    overflow: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-sizing: border-box;
+    color: var(--theia-foreground);
+    font-size: var(--theia-ui-font-size1, 13px);
+    container-type: inline-size;
+}
+
+.geo-carnet__head { display: flex; flex-direction: column; gap: 2px; }
+.geo-carnet__title { margin: 0; font-size: 15px; font-weight: 600; }
+.geo-carnet__subtitle { font-size: 12px; color: var(--theia-descriptionForeground); }
+.geo-carnet__section-title { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+
+.geo-carnet__meta { font-size: 11px; color: var(--theia-descriptionForeground); }
+.geo-carnet__spacer { flex: 1; }
+
+/* Champs natifs étiquetés */
+.geo-carnet > * { min-width: 0; }
+
+.geo-carnet__field { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.geo-carnet__field--grow { flex: 1 1 0; min-width: 0; }
+
+/* Les textarea des éditeurs Markdown sont en content-box : sans border-box
+   width:100% + padding déborde du panneau à faible largeur. */
+.geo-carnet textarea { box-sizing: border-box; min-width: 0; }
+.geo-carnet__field-label { font-size: 11px; color: var(--theia-descriptionForeground); }
+
+.geo-carnet__select,
+.geo-carnet__input {
+    padding: 3px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--theia-input-border, var(--theia-panel-border));
+    background: var(--theia-input-background, var(--theia-editor-background));
+    color: var(--theia-input-foreground, var(--theia-foreground));
+    font-size: 12px;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+.geo-carnet__input { width: 100%; }
+.geo-carnet__select:focus-visible,
+.geo-carnet__input:focus-visible {
+    outline: 1px solid var(--theia-focusBorder);
+    outline-offset: 0;
+}
+
+/* Actions compactes */
+.geo-carnet__action {
+    padding: 3px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--theia-panel-border);
+    background: var(--theia-secondaryButton-background, transparent);
+    color: var(--theia-secondaryButton-foreground, var(--theia-foreground));
+    font-size: 11px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: normal;
+    max-width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+}
+.geo-carnet__action:hover:not(:disabled) {
+    background: var(--theia-secondaryButton-hoverBackground, var(--theia-toolbar-hoverBackground));
+}
+.geo-carnet__action:focus-visible {
+    outline: 1px solid var(--theia-focusBorder);
+    outline-offset: 1px;
+}
+.geo-carnet__action:disabled { opacity: 0.5; cursor: default; }
+.geo-carnet__action--labelled { padding: 3px 8px; }
+.geo-carnet__action--primary {
+    background: var(--theia-button-background);
+    color: var(--theia-button-foreground);
+    border: none;
+}
+.geo-carnet__action--primary:hover:not(:disabled) {
+    background: var(--theia-button-hoverBackground);
+}
+
+/* Nouvelle note + filtres */
+.geo-carnet__new { display: flex; flex-direction: column; gap: 6px; }
+.geo-carnet__new-footer,
+.geo-carnet__edit-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.geo-carnet__edit-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.geo-carnet__filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 0;
+    border-top: 1px solid var(--theia-panel-border);
+    border-bottom: 1px solid var(--theia-panel-border);
+}
+
+/* Liste : lignes fines plutôt que cartes */
+.geo-carnet__list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.geo-carnet__item {
+    border-bottom: 1px solid var(--theia-panel-border);
+    padding-bottom: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.geo-carnet__item[data-busy] { opacity: 0.7; }
+
+.geo-carnet__item-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.geo-carnet__actions { display: flex; gap: 4px; flex-wrap: wrap; }
+
+.geo-carnet__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--theia-charts-blue, var(--theia-foreground));
+}
+.geo-carnet__badge--system { color: var(--theia-descriptionForeground); }
+.geo-carnet__badge--clue { color: var(--theia-charts-yellow, var(--theia-foreground)); }
+.geo-carnet__badge--hypothesis { color: var(--theia-charts-purple, var(--theia-foreground)); }
+.geo-carnet__badge--calculation { color: var(--theia-charts-orange, var(--theia-foreground)); }
+.geo-carnet__badge--result { color: var(--theia-charts-green, var(--theia-foreground)); }
+
+.geo-carnet__status {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--theia-descriptionForeground);
+}
+.geo-carnet__status--hypothesis_validated { color: var(--theia-charts-green); }
+.geo-carnet__status--hypothesis_rejected { color: var(--theia-charts-red, var(--theia-descriptionForeground)); }
+
+.geo-carnet__content { font-size: 13px; overflow-wrap: anywhere; }
+.geo-carnet__hyp-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+/* Section GC.com : distincte, en bas du carnet */
+.geo-carnet__gc {
+    border-top: 1px solid var(--theia-panel-border);
+    padding-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.geo-carnet__gc-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.geo-carnet__gc-note {
+    padding: 8px;
+    min-height: 40px;
+    background: var(--theia-sideBar-background);
+    border-radius: 4px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+@container (max-width: 260px) {
+    .geo-carnet__field { flex-wrap: wrap; }
+    .geo-carnet__gc-head { flex-direction: column; align-items: flex-start; }
+    .geo-carnet__action { word-break: break-all; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .geo-carnet__action { transition: background-color 0.1s ease; }
+}
