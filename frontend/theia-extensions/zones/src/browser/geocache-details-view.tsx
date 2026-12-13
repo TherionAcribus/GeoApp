@@ -97,8 +97,78 @@ export const GeocacheDetailsView: React.FC<GeocacheDetailsViewProps> = ({
     apiBaseUrl,
     collapsedSections,
     onSectionCollapsedChange
-}) => (
-    <div className='p-2' style={{ position: 'relative', paddingLeft: 16, paddingRight: 16 }}>
+}) => {
+    /*
+     * Sommaire de la fiche : <select> stable (useMemo) passé au header mémoïsé —
+     * il reste valide entre les frappes des éditeurs tant que les entrées ne
+     * changent pas. Les cibles sont des clés internes fixes (data-gcd-target).
+     */
+    const sectionNav = React.useMemo(() => {
+        const entries: [string, string][] = [
+            ['top', 'Haut de fiche'],
+            ['coordinates', 'Coordonnées'],
+            ['stats', 'Statistiques'],
+            ['description', 'Description'],
+        ];
+        if (displayedHints) {
+            entries.push(['hints', 'Indices']);
+        }
+        if (imagesPanelProps) {
+            entries.push(['images', 'Images']);
+        }
+        entries.push(['waypoints', 'Waypoints']);
+        if (geocacheData?.checkers?.length) {
+            entries.push(['checkers', 'Vérificateurs']);
+        }
+        if (apiBaseUrl && geocacheData?.id) {
+            entries.push(['trackables', 'Trackables']);
+        }
+        return (
+            <select
+                className='geo-ui-field geoapp-gcd-jump'
+                aria-label='Aller à une section de la fiche'
+                value=''
+                onChange={e => {
+                    const key = e.target.value;
+                    e.target.value = '';
+                    const host = e.currentTarget.closest('.geoapp-gcd-sheet');
+                    const target = host?.querySelector<HTMLElement>(`[data-gcd-target='${key}']`);
+                    if (!target) {
+                        return;
+                    }
+                    const toggle = target.querySelector<HTMLButtonElement>('.geoapp-gcd-section__toggle');
+                    if (toggle?.getAttribute('aria-expanded') === 'false' && !toggle.disabled) {
+                        toggle.click();
+                    }
+                    requestAnimationFrame(() => {
+                        (toggle ?? target).focus({ preventScroll: true });
+                        target.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior });
+                    });
+                }}
+            >
+                <option value='' disabled>Sommaire</option>
+                {entries.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+        );
+    }, [displayedHints, imagesPanelProps, geocacheData?.checkers?.length, apiBaseUrl, geocacheData?.id]);
+
+    // Hauteur réelle de la barre sticky -> --gcd-toolbar-height pour scroll-margin.
+    const sheetRef = React.useRef<HTMLDivElement>(null);
+    React.useEffect(() => {
+        const sheet = sheetRef.current;
+        const toolbar = sheet?.querySelector<HTMLElement>('.geoapp-gcd-toolbar-sticky');
+        if (!sheet || !toolbar || typeof ResizeObserver === 'undefined') {
+            return;
+        }
+        const update = (): void => sheet.style.setProperty('--gcd-toolbar-height', `${toolbar.offsetHeight}px`);
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(toolbar);
+        return () => observer.disconnect();
+    }, [geocacheData]);
+
+    return (
+    <div className='geoapp-gcd-sheet p-2' style={{ position: 'relative' }} ref={sheetRef}>
         {/* Premier chargement uniquement : aucune donnée à afficher encore */}
         {isLoading && !geocacheData ? <LoadingState /> : undefined}
         {!isLoading && !geocacheData ? (
@@ -110,10 +180,11 @@ export const GeocacheDetailsView: React.FC<GeocacheDetailsViewProps> = ({
             d'outils de rester collée sur toute la hauteur de la fiche. */}
         {geocacheData ? (
             <div
+                className='geoapp-gcd-content'
                 style={{
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 12,
+                    gap: 10,
                     // Rechargement avec données existantes : on garde le contenu visible mais on
                     // signale discrètement la mise à jour et on neutralise les interactions.
                     opacity: isLoading ? 0.6 : 1,
@@ -122,7 +193,7 @@ export const GeocacheDetailsView: React.FC<GeocacheDetailsViewProps> = ({
                 }}
                 aria-busy={isLoading}
             >
-                <MemoGeocacheDetailsHeader {...headerProps} onRefresh={onRefresh} isRefreshing={isRefreshing} />
+                <MemoGeocacheDetailsHeader {...headerProps} navigation={sectionNav} onRefresh={onRefresh} isRefreshing={isRefreshing} />
 
                 {geocacheData.id && onFetchNotes && onOpenNotes ? (
                     <GeocacheNotePreview
@@ -146,16 +217,6 @@ export const GeocacheDetailsView: React.FC<GeocacheDetailsViewProps> = ({
                     isLogsSummaryLoading={isLogsSummaryLoading}
                     onOpenLogs={onOpenLogs}
                 />
-
-                {apiBaseUrl && geocacheData.gc_code ? (
-                    <GeocacheTrackablesSection
-                        gcCode={geocacheData.gc_code}
-                        apiBaseUrl={apiBaseUrl}
-                        card
-                        collapsed={collapsedSections?.has('trackables')}
-                        onSectionCollapsedChange={onSectionCollapsedChange}
-                    />
-                ) : undefined}
 
                 <MemoDescriptionEditor
                     {...descriptionEditorProps}
@@ -195,6 +256,16 @@ export const GeocacheDetailsView: React.FC<GeocacheDetailsViewProps> = ({
                     collapsed={collapsedSections?.has('checkers')}
                     onSectionCollapsedChange={onSectionCollapsedChange}
                 />
+
+                {apiBaseUrl && geocacheData.gc_code ? (
+                    <GeocacheTrackablesSection
+                        gcCode={geocacheData.gc_code}
+                        apiBaseUrl={apiBaseUrl}
+                        card
+                        collapsed={collapsedSections?.has('trackables')}
+                        onSectionCollapsedChange={onSectionCollapsedChange}
+                    />
+                ) : undefined}
             </div>
         ) : undefined}
         {/* Indicateur discret de rechargement, superpose sans demonter le contenu */}
@@ -223,3 +294,4 @@ export const GeocacheDetailsView: React.FC<GeocacheDetailsViewProps> = ({
         ) : undefined}
     </div>
 );
+};

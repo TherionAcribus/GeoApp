@@ -406,3 +406,137 @@
     justify-content: center;
     user-select: none;
 }
+
+/* ── Conteneur fiche + gouttières responsives ── */
+.geoapp-gcd-sheet {
+    --gcd-gutter: clamp(8px, 2cqi, 16px);
+    container-type: inline-size;
+    padding-inline: var(--gcd-gutter);
+    /* La barre sticky déborde volontairement dans la gouttière : pas de scroll X. */
+    overflow-x: clip;
+}
+
+.geoapp-gcd-content {
+    transition: opacity var(--geoapp-motion, 120ms) ease;
+}
+
+/* ── Identité : icône de type + nom de la cache ── */
+.geoapp-gcd-identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    scroll-margin-top: calc(var(--gcd-toolbar-height, 52px) + 10px);
+}
+
+.geoapp-gcd-identity h2 {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 600;
+    line-height: 1.22;
+    overflow-wrap: anywhere;
+}
+
+.geoapp-gcd-identity:focus-visible {
+    outline: 2px solid var(--geoapp-focus, var(--theia-focusBorder));
+    outline-offset: 2px;
+}
+
+/* ── Ligne de métadonnées (code, propriétaire, statuts) sous le nom ── */
+.geoapp-gcd-meta {
+    display: flex;
+    gap: 6px 10px;
+    align-items: center;
+    font-size: 13px;
+    flex-wrap: wrap;
+}
+
+/* ── Barre d'outils sticky (styles déplacés depuis l'inline) ── */
+.geoapp-gcd-toolbar-sticky {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--theia-editor-background);
+    margin: 0 calc(-1 * var(--gcd-gutter, 16px)) 8px;
+    padding: 4px 22px 6px var(--gcd-gutter, 16px);
+    border-bottom: 1px solid var(--theia-panel-border);
+}
+
+.geoapp-gcd-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.geoapp-gcd-toolbar button {
+    min-height: 28px;
+}
+
+.geoapp-gcd-toolbar button:focus-visible {
+    outline: 2px solid var(--geoapp-focus, var(--theia-focusBorder));
+    outline-offset: 1px;
+}
+
+/* Sommaire de la fiche, en tête de barre d'outils. */
+.geoapp-gcd-jump {
+    min-width: 0;
+    max-width: 190px;
+    min-height: 28px;
+    font-size: 12px;
+    flex: 0 1 auto;
+}
+
+/* Cibles du sommaire : tenir compte de la barre sticky au défilement. */
+.geoapp-gcd-sheet [data-gcd-target] {
+    scroll-margin-top: calc(var(--gcd-toolbar-height, 52px) + 10px);
+}
+
+/* ── Vue d'ensemble : coordonnées à gauche, statistiques à droite ── */
+.geoapp-gcd-overview {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 12px;
+    min-width: 0;
+}
+
+.geoapp-gcd-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr));
+    gap: 10px 16px;
+    font-variant-numeric: tabular-nums;
+}
+
+.geoapp-gcd-corrected {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--theia-foreground);
+}
+
+.geoapp-gcd-corrected .codicon {
+    color: var(--theia-charts-green, #10b981);
+}
+
+.geoapp-gcd-section-icon {
+    color: var(--theia-textLink-foreground);
+    margin-right: 4px;
+}
+
+@container (max-width: 800px) {
+    .geoapp-gcd-overview {
+        grid-template-columns: 1fr;
+    }
+}
+
+@container (max-width: 500px) {
+    .geoapp-gcd-section {
+        padding: 10px;
+    }
+
+    .geoapp-gcd-jump {
+        max-width: 130px;
+    }
+}

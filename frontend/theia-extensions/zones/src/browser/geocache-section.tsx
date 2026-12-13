@@ -14,6 +14,8 @@ interface SectionTitleProps extends CollapsibleSectionProps {
     title: React.ReactNode;
     /** Absent : la section n'est pas repliable, le titre est un simple intitulé. */
     sectionId?: string;
+    /** Cible du sommaire quand elle diffère de `sectionId` (sections non repliables). */
+    navigationId?: string;
     collapseDisabled?: boolean;
     collapseDisabledTitle?: string;
 }
@@ -28,9 +30,10 @@ export const SectionTitle: React.FC<SectionTitleProps> = ({
     collapsed,
     onSectionCollapsedChange,
     collapseDisabled,
-    collapseDisabledTitle
+    collapseDisabledTitle,
+    navigationId
 }) => (
-    <h4 className='geoapp-gcd-section__title'>
+    <h4 className='geoapp-gcd-section__title' data-gcd-target={navigationId ?? sectionId} tabIndex={-1}>
         {sectionId && onSectionCollapsedChange ? (
             <button
                 type='button'

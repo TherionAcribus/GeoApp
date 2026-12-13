@@ -1,4 +1,4 @@
-﻿import * as React from 'react';
+import * as React from 'react';
 import { getAttributeIconUrl } from './geocache-attributes-icons-data';
 import {
     GeocacheAttribute,
@@ -16,6 +16,7 @@ import { CollapsibleSectionProps, GeocacheSection } from './geocache-section';
 import { buildOwnerMessageUrl, buildOwnerProfileUrl, openExternalUrl } from './geocaching-owner-links';
 import { GeocacheDetailsHeaderAction } from './geocache-details-header-actions';
 import { LogsRecentSummary, LogSummaryEntry } from './geocache-logs-summary';
+import { GeocacheIcon } from './geocache-icon';
 import '../../src/browser/style/geocache-details-header.css';
 
 type ArchiveStatus = 'synced' | 'needs_sync' | 'none' | 'loading';
@@ -100,6 +101,8 @@ interface GeocacheDetailsHeaderProps {
     onNavigateZoneNext?: () => void;
     /** Change le statut de résolution depuis le badge du header. */
     onUpdateSolvedStatus?: (status: GeocacheSolvedStatus) => void | Promise<void>;
+    /** Sommaire de la fiche, rendu en tête de la barre d'outils sticky. */
+    navigation?: React.ReactNode;
 }
 
 export const GeocacheDetailsHeader: React.FC<GeocacheDetailsHeaderProps> = ({
@@ -142,7 +145,8 @@ export const GeocacheDetailsHeader: React.FC<GeocacheDetailsHeaderProps> = ({
     zoneNavNextName,
     onNavigateZonePrevious,
     onNavigateZoneNext,
-    onUpdateSolvedStatus
+    onUpdateSolvedStatus,
+    navigation
 }) => {
     const [isAnalyzeMenuOpen, setIsAnalyzeMenuOpen] = React.useState(false);
     const analyzeMenuRef = React.useRef<HTMLDivElement>(null);
@@ -302,8 +306,198 @@ export const GeocacheDetailsHeader: React.FC<GeocacheDetailsHeaderProps> = ({
      */}
     return (
         <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <h3 style={{ margin: 0, flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{geocacheData.name}</h3>
+            <div className='geoapp-gcd-identity' data-gcd-target='top' tabIndex={-1}>
+                <GeocacheIcon type={geocacheData.type || ''} size={30} />
+                <h2>{geocacheData.name}</h2>
+            </div>
+
+            {/* Ligne d'info : l'identité (code, type, D/T, propriétaire) puis les statuts.
+                Les actions vivent dans le menu « ⋯ » de la barre ; deux raccourcis restent ici, portés
+                par l'info elle-même : le code GC ouvre la fiche Geocaching.com, la pastille
+                « Non archivée » lance la synchronisation. */}
+            <div className='geoapp-gcd-meta'>
+                {geocacheData.url && onOpenGeocachePage ? (
+                    <button
+                        type='button'
+                        className='geoapp-gcd-code-link'
+                        onClick={onOpenGeocachePage}
+                        title='Ouvrir la fiche sur Geocaching.com'
+                        aria-label={`${geocacheData.gc_code} — ouvrir la fiche sur Geocaching.com`}
+                    >
+                        <span>{geocacheData.gc_code}</span>
+                        <span className='codicon codicon-link-external' aria-hidden='true' />
+                    </button>
+                ) : (
+                    <span style={{ fontWeight: 600 }}>{geocacheData.gc_code}</span>
+                )}
+                {geocacheData.type ? (
+                    <>
+                        {infoSep}
+                        <span style={{ opacity: 0.7 }}>{geocacheData.type}</span>
+                    </>
+                ) : undefined}
+                {infoSep}
+                {ownerName ? (
+                    <span style={{ opacity: 0.7, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        Par
+                        <span
+                            role='button'
+                            tabIndex={0}
+                            aria-haspopup='menu'
+                            onClick={(e) => openOwnerMenu(e, e.currentTarget)}
+                            onContextMenu={(e) => openOwnerMenu(e, e.currentTarget)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                    openOwnerMenu(e, e.currentTarget);
+                                }
+                            }}
+                            title={`${ownerName} — clic pour le contacter ou ouvrir sa fiche sur Geocaching.com`}
+                            style={{
+                                cursor: 'pointer',
+                                textDecoration: 'underline dotted',
+                                textUnderlineOffset: 3,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                            }}
+                        >
+                            {ownerName}
+                            <span className='codicon codicon-chevron-down' style={{ fontSize: 10, opacity: 0.8 }} aria-hidden='true' />
+                        </span>
+                    </span>
+                ) : (
+                    <span style={{ opacity: 0.7 }}>Par Inconnu</span>
+                )}
+                {ownerMenuPosition ? (
+                    <ContextMenu
+                        items={ownerMenuItems}
+                        x={ownerMenuPosition.x}
+                        y={ownerMenuPosition.y}
+                        onClose={() => setOwnerMenuPosition(null)}
+                    />
+                ) : undefined}
+                {/* Les statuts forment un groupe distinct, détaché de l'identité. */}
+                <span style={{ width: 6 }} aria-hidden='true' />
+                {renderFoundBadge(geocacheData)}
+                {onUpdateSolvedStatus ? (
+                    <span ref={solvedMenuRef} style={{ position: 'relative', display: 'inline-flex' }}>
+                        <button
+                            type='button'
+                            onClick={() => setSolvedMenuOpen(open => !open)}
+                            aria-haspopup='menu'
+                            aria-expanded={solvedMenuOpen}
+                            title='Statut de résolution — cliquer pour changer'
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                borderRadius: 12,
+                                padding: '2px 10px',
+                                fontSize: 12,
+                                fontWeight: 'bold',
+                                cursor: 'pointer',
+                                border: `1px solid ${solvedBadge.filled ? solvedBadge.color : 'var(--theia-panel-border)'}`,
+                                background: solvedBadge.filled ? solvedBadge.color : 'transparent',
+                                color: solvedBadge.filled ? 'var(--theia-editor-background)' : solvedBadge.color,
+                                opacity: solvedBadge.filled ? 1 : 0.85,
+                            }}
+                        >
+                            <span className={solvedBadge.iconClass} aria-hidden='true' />
+                            <span>{solvedBadge.label}</span>
+                            <span className='codicon codicon-chevron-down' aria-hidden='true' style={{ fontSize: 9, opacity: 0.8 }} />
+                        </button>
+                        {solvedMenuOpen && (
+                            <div
+                                role='menu'
+                                aria-label='Statut de résolution'
+                                onKeyDown={(e) => handleMenuArrowKeys(e, e.currentTarget)}
+                                style={{
+                                    position: 'absolute',
+                                    top: '100%',
+                                    left: 0,
+                                    marginTop: 4,
+                                    minWidth: 150,
+                                    background: 'var(--theia-menu-background)',
+                                    border: '1px solid var(--theia-menu-border)',
+                                    borderRadius: 4,
+                                    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
+                                    zIndex: 100,
+                                    padding: '4px 0',
+                                }}
+                            >
+                                {solvedOptions.map(option => (
+                                    <button
+                                        key={option.value}
+                                        type='button'
+                                        role='menuitemradio'
+                                        aria-checked={solvedStatus === option.value}
+                                        className='geoapp-menu-item'
+                                        onClick={() => {
+                                            setSolvedMenuOpen(false);
+                                            if (option.value !== solvedStatus) {
+                                                void onUpdateSolvedStatus(option.value);
+                                            }
+                                        }}
+                                        style={{
+                                            display: 'flex', alignItems: 'center', gap: 8, width: '100%',
+                                            textAlign: 'left', border: 'none', cursor: 'pointer',
+                                            padding: '6px 12px', fontSize: '0.9em',
+                                        }}
+                                    >
+                                        <span className={option.iconClass} aria-hidden='true' />
+                                        <span style={{ flex: 1 }}>{option.label}</span>
+                                        {solvedStatus === option.value ? (
+                                            <span className='codicon codicon-check' aria-hidden='true' />
+                                        ) : undefined}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </span>
+                ) : undefined}
+                {geocacheData.status === 'archived' && (
+                    <span style={{
+                        background: 'var(--theia-inputValidation-errorBackground)',
+                        color: 'var(--theia-errorForeground)',
+                        border: '1px solid var(--theia-inputValidation-errorBorder, var(--theia-errorForeground))',
+                        borderRadius: 4,
+                        padding: '2px 8px',
+                        fontSize: 11,
+                        fontWeight: 'bold',
+                    }}>
+                        <span className='codicon codicon-circle-slash' aria-hidden='true' /> Archivée
+                    </span>
+                )}
+                {geocacheData.status === 'disabled' && (
+                    <span style={{
+                        background: 'var(--theia-inputValidation-warningBackground)',
+                        color: 'var(--theia-warningForeground)',
+                        border: '1px solid var(--theia-inputValidation-warningBorder, var(--theia-warningForeground))',
+                        borderRadius: 4,
+                        padding: '2px 8px',
+                        fontSize: 11,
+                        fontWeight: 'bold',
+                    }}>
+                        <span className='codicon codicon-warning' aria-hidden='true' /> Désactivée
+                    </span>
+                )}
+                {/* Seul l'état qui demande une action reste visible ; l'archive à jour se lit dans le menu « ⋯ ». */}
+                {archiveStatus === 'needs_sync' ? (
+                    <button
+                        type='button'
+                        className='geoapp-gcd-archive-chip'
+                        onClick={() => { void onForceSyncArchive(); }}
+                        disabled={isSyncingArchive}
+                        aria-busy={isSyncingArchive}
+                        title={isSyncingArchive ? "Synchronisation de l'archive en cours…" : 'Archive non synchronisée — cliquer pour la synchroniser'}
+                    >
+                        <span
+                            className={isSyncingArchive ? 'codicon codicon-loading codicon-modifier-spin' : 'codicon codicon-warning'}
+                            aria-hidden='true'
+                        />
+                        <span>{isSyncingArchive ? 'Archivage…' : 'Non archivée'}</span>
+                    </button>
+                ) : undefined}
             </div>
 
             {/*
@@ -317,16 +511,10 @@ export const GeocacheDetailsHeader: React.FC<GeocacheDetailsHeaderProps> = ({
              * (requêtes de conteneur sur .geoapp-gcd-toolbar-sticky) pour que la
              * barre tienne sur une ligne au lieu de manger la hauteur utile.
              */}
-            <div className='geoapp-gcd-toolbar-sticky' style={{
-                position: 'sticky',
-                top: 0,
-                zIndex: 5,
-                background: 'var(--theia-editor-background)',
-                margin: '0 -16px 8px',
-                padding: '4px 22px 6px 16px',
-                borderBottom: '1px solid var(--theia-panel-border)',
-            }}>
-            <div className='geoapp-gcd-toolbar' style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <div className='geoapp-gcd-toolbar-sticky'>
+            <div className='geoapp-gcd-toolbar'>
+
+                {navigation}
 
                 {/* ── Analyse ── */}
                 <div ref={analyzeMenuRef} style={{ position: 'relative' }}>
@@ -690,200 +878,6 @@ export const GeocacheDetailsHeader: React.FC<GeocacheDetailsHeaderProps> = ({
             </div>
             </div>
 
-            {/* Ligne d'info : l'identité (code, type, D/T, propriétaire) puis les statuts.
-                Les actions vivent dans le menu « ⋯ » de la barre ; deux raccourcis restent ici, portés
-                par l'info elle-même : le code GC ouvre la fiche Geocaching.com, la pastille
-                « Non archivée » lance la synchronisation. */}
-            <div style={{ display: 'flex', gap: '6px 10px', alignItems: 'center', fontSize: 13, flexWrap: 'wrap' }}>
-                {geocacheData.url && onOpenGeocachePage ? (
-                    <button
-                        type='button'
-                        className='geoapp-gcd-code-link'
-                        onClick={onOpenGeocachePage}
-                        title='Ouvrir la fiche sur Geocaching.com'
-                        aria-label={`${geocacheData.gc_code} — ouvrir la fiche sur Geocaching.com`}
-                    >
-                        <span>{geocacheData.gc_code}</span>
-                        <span className='codicon codicon-link-external' aria-hidden='true' />
-                    </button>
-                ) : (
-                    <span style={{ fontWeight: 600 }}>{geocacheData.gc_code}</span>
-                )}
-                {geocacheData.type ? (
-                    <>
-                        {infoSep}
-                        <span style={{ opacity: 0.7 }}>{geocacheData.type}</span>
-                    </>
-                ) : undefined}
-                {(geocacheData.difficulty !== undefined || geocacheData.terrain !== undefined) && (
-                    <>
-                        {infoSep}
-                        <span style={{ opacity: 0.7 }}>{`D ${geocacheData.difficulty ?? '?'} / T ${geocacheData.terrain ?? '?'}`}</span>
-                    </>
-                )}
-                {infoSep}
-                {ownerName ? (
-                    <span style={{ opacity: 0.7, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        Par
-                        <span
-                            role='button'
-                            tabIndex={0}
-                            aria-haspopup='menu'
-                            onClick={(e) => openOwnerMenu(e, e.currentTarget)}
-                            onContextMenu={(e) => openOwnerMenu(e, e.currentTarget)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                    openOwnerMenu(e, e.currentTarget);
-                                }
-                            }}
-                            title={`${ownerName} — clic pour le contacter ou ouvrir sa fiche sur Geocaching.com`}
-                            style={{
-                                cursor: 'pointer',
-                                textDecoration: 'underline dotted',
-                                textUnderlineOffset: 3,
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                            }}
-                        >
-                            {ownerName}
-                            <span className='codicon codicon-chevron-down' style={{ fontSize: 10, opacity: 0.8 }} aria-hidden='true' />
-                        </span>
-                    </span>
-                ) : (
-                    <span style={{ opacity: 0.7 }}>Par Inconnu</span>
-                )}
-                {ownerMenuPosition ? (
-                    <ContextMenu
-                        items={ownerMenuItems}
-                        x={ownerMenuPosition.x}
-                        y={ownerMenuPosition.y}
-                        onClose={() => setOwnerMenuPosition(null)}
-                    />
-                ) : undefined}
-                {/* Les statuts forment un groupe distinct, détaché de l'identité. */}
-                <span style={{ width: 6 }} aria-hidden='true' />
-                {renderFoundBadge(geocacheData)}
-                {onUpdateSolvedStatus ? (
-                    <span ref={solvedMenuRef} style={{ position: 'relative', display: 'inline-flex' }}>
-                        <button
-                            type='button'
-                            onClick={() => setSolvedMenuOpen(open => !open)}
-                            aria-haspopup='menu'
-                            aria-expanded={solvedMenuOpen}
-                            title='Statut de résolution — cliquer pour changer'
-                            style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                                borderRadius: 12,
-                                padding: '2px 10px',
-                                fontSize: 12,
-                                fontWeight: 'bold',
-                                cursor: 'pointer',
-                                border: `1px solid ${solvedBadge.filled ? solvedBadge.color : 'var(--theia-panel-border)'}`,
-                                background: solvedBadge.filled ? solvedBadge.color : 'transparent',
-                                color: solvedBadge.filled ? 'var(--theia-editor-background)' : solvedBadge.color,
-                                opacity: solvedBadge.filled ? 1 : 0.85,
-                            }}
-                        >
-                            <span className={solvedBadge.iconClass} aria-hidden='true' />
-                            <span>{solvedBadge.label}</span>
-                            <span className='codicon codicon-chevron-down' aria-hidden='true' style={{ fontSize: 9, opacity: 0.8 }} />
-                        </button>
-                        {solvedMenuOpen && (
-                            <div
-                                role='menu'
-                                aria-label='Statut de résolution'
-                                onKeyDown={(e) => handleMenuArrowKeys(e, e.currentTarget)}
-                                style={{
-                                    position: 'absolute',
-                                    top: '100%',
-                                    left: 0,
-                                    marginTop: 4,
-                                    minWidth: 150,
-                                    background: 'var(--theia-menu-background)',
-                                    border: '1px solid var(--theia-menu-border)',
-                                    borderRadius: 4,
-                                    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
-                                    zIndex: 100,
-                                    padding: '4px 0',
-                                }}
-                            >
-                                {solvedOptions.map(option => (
-                                    <button
-                                        key={option.value}
-                                        type='button'
-                                        role='menuitemradio'
-                                        aria-checked={solvedStatus === option.value}
-                                        className='geoapp-menu-item'
-                                        onClick={() => {
-                                            setSolvedMenuOpen(false);
-                                            if (option.value !== solvedStatus) {
-                                                void onUpdateSolvedStatus(option.value);
-                                            }
-                                        }}
-                                        style={{
-                                            display: 'flex', alignItems: 'center', gap: 8, width: '100%',
-                                            textAlign: 'left', border: 'none', cursor: 'pointer',
-                                            padding: '6px 12px', fontSize: '0.9em',
-                                        }}
-                                    >
-                                        <span className={option.iconClass} aria-hidden='true' />
-                                        <span style={{ flex: 1 }}>{option.label}</span>
-                                        {solvedStatus === option.value ? (
-                                            <span className='codicon codicon-check' aria-hidden='true' />
-                                        ) : undefined}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </span>
-                ) : undefined}
-                {geocacheData.status === 'archived' && (
-                    <span style={{
-                        background: 'var(--theia-inputValidation-errorBackground)',
-                        color: 'var(--theia-errorForeground)',
-                        border: '1px solid var(--theia-inputValidation-errorBorder, var(--theia-errorForeground))',
-                        borderRadius: 4,
-                        padding: '2px 8px',
-                        fontSize: 11,
-                        fontWeight: 'bold',
-                    }}>
-                        <span className='codicon codicon-circle-slash' aria-hidden='true' /> Archivée
-                    </span>
-                )}
-                {geocacheData.status === 'disabled' && (
-                    <span style={{
-                        background: 'var(--theia-inputValidation-warningBackground)',
-                        color: 'var(--theia-warningForeground)',
-                        border: '1px solid var(--theia-inputValidation-warningBorder, var(--theia-warningForeground))',
-                        borderRadius: 4,
-                        padding: '2px 8px',
-                        fontSize: 11,
-                        fontWeight: 'bold',
-                    }}>
-                        <span className='codicon codicon-warning' aria-hidden='true' /> Désactivée
-                    </span>
-                )}
-                {/* Seul l'état qui demande une action reste visible ; l'archive à jour se lit dans le menu « ⋯ ». */}
-                {archiveStatus === 'needs_sync' ? (
-                    <button
-                        type='button'
-                        className='geoapp-gcd-archive-chip'
-                        onClick={() => { void onForceSyncArchive(); }}
-                        disabled={isSyncingArchive}
-                        aria-busy={isSyncingArchive}
-                        title={isSyncingArchive ? "Synchronisation de l'archive en cours…" : 'Archive non synchronisée — cliquer pour la synchroniser'}
-                    >
-                        <span
-                            className={isSyncingArchive ? 'codicon codicon-loading codicon-modifier-spin' : 'codicon codicon-warning'}
-                            aria-hidden='true'
-                        />
-                        <span>{isSyncingArchive ? 'Archivage…' : 'Non archivée'}</span>
-                    </button>
-                ) : undefined}
-            </div>
         </>
     );
 };
@@ -905,9 +899,19 @@ export const GeocacheOverviewSection: React.FC<GeocacheOverviewSectionProps> = (
     isLogsSummaryLoading,
     onOpenLogs,
 }) => (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: 12 }}>
-        <GeocacheSection title='Statistiques'>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+    <div className='geoapp-gcd-overview'>
+        <GeocacheSection
+            title={<><span className='codicon codicon-location geoapp-gcd-section-icon' aria-hidden='true' />Coordonnées</>}
+            navigationId='coordinates'
+            meta={geocacheData.is_corrected ? (
+                <span className='geoapp-gcd-corrected'><span className='codicon codicon-check' aria-hidden='true' />Corrigées</span>
+            ) : undefined}
+        >
+            {coordinatesEditor}
+        </GeocacheSection>
+
+        <GeocacheSection title='Statistiques' navigationId='stats'>
+            <div className='geoapp-gcd-stats'>
                 <div>
                     <div style={{ opacity: 0.7, fontSize: 12, marginBottom: 4 }}>Difficulté</div>
                     <div>{renderStars(geocacheData.difficulty, 'var(--theia-charts-yellow, #fbbf24)')}</div>
@@ -918,11 +922,11 @@ export const GeocacheOverviewSection: React.FC<GeocacheOverviewSectionProps> = (
                 </div>
                 <div>
                     <div style={{ opacity: 0.7, fontSize: 12, marginBottom: 4 }}>Taille</div>
-                    <div style={{ color: 'var(--theia-charts-blue, #60a5fa)' }}>{geocacheData.size || 'N/A'}</div>
+                    <div>{geocacheData.size || '—'}</div>
                 </div>
                 <div>
                     <div style={{ opacity: 0.7, fontSize: 12, marginBottom: 4 }}>Favoris</div>
-                    <div style={{ color: 'var(--theia-charts-purple, #a78bfa)' }}>{geocacheData.favorites_count || 0}</div>
+                    <div>{geocacheData.favorites_count ?? '—'}</div>
                 </div>
                 {typeof geocacheData.logs_count === 'number' ? (
                     <div>
@@ -953,10 +957,6 @@ export const GeocacheOverviewSection: React.FC<GeocacheOverviewSectionProps> = (
                     {renderAttributes(geocacheData.attributes)}
                 </div>
             ) : undefined}
-        </GeocacheSection>
-
-        <GeocacheSection title='Coordonnées'>
-            {coordinatesEditor}
         </GeocacheSection>
     </div>
 );
@@ -1179,7 +1179,7 @@ function renderFoundBadge(geocacheData: GeocacheDto): React.ReactNode {
 
 function renderStars(rating?: number, color: string = 'gold'): React.ReactNode {
     if (!rating) {
-        return undefined;
+        return <span>—</span>;
     }
 
     const fullStars = Math.floor(rating);
