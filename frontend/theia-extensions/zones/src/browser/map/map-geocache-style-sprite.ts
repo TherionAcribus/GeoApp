@@ -39,6 +39,23 @@ export interface GeocacheFeatureProperties {
     groupColor?: string;
     /** Géocache parente d'un waypoint (rattachement des cercles de regroupement). */
     parentGeocacheId?: number;
+    /** Feature de la couche « caches voisines » (périmètre indépendant du filtre). */
+    isNearby?: boolean;
+    /** Coordonnées corrigées (badge « ◎ »). */
+    is_corrected?: boolean;
+    /** Statut de publication (« disabled », « archived »…). */
+    status?: string;
+    /** Avancement de la résolution (« not_solved », « in_progress », « solved »). */
+    solved?: string;
+    /** Position de la feature, exposée pour le popup (coordonnées DMM). */
+    latitude?: number;
+    longitude?: number;
+    /** Type du waypoint (« Parking Area »…), affiché dans le popup. */
+    waypointType?: string;
+    /** Pastille d'état précalculée par la couche (archivée, trouvée, corrigée…). */
+    stateBadge?: { symbol: string; color: string };
+    /** Pastille suivante (utilisée quand la première redonde avec l'icône, ex. « ✓ » en mode found-icon). */
+    secondaryStateBadge?: { symbol: string; color: string };
 }
 
 /**
@@ -223,10 +240,24 @@ function composeGeocacheStyles(
 export function createGeocacheStyleFromSprite(feature: Feature<Geometry>, resolution: number, options?: GeocacheStyleOptions): Style | Style[] {
     const base = createBaseGeocacheStyle(feature, resolution, options);
     const properties = feature.getProperties() as GeocacheFeatureProperties;
-    if (!properties.badgeText || base === EMPTY_STYLE) {
+    if (base === EMPTY_STYLE) {
         return base;
     }
-    return [...(Array.isArray(base) ? base : [base]), getBadgeStyle(properties.badgeText, properties.badgeColor)];
+    // La pastille de visite GPS (numéro + couleur de résultat) a la priorité.
+    if (properties.badgeText) {
+        return [...(Array.isArray(base) ? base : [base]), getBadgeStyle(properties.badgeText, properties.badgeColor)];
+    }
+    // Sinon, la première pastille d'état disponible, calculée une fois par la
+    // couche à la création de la feature (pas d'allocation par frame). En mode
+    // « Icône Found it », l'icône porte déjà l'état trouvée : la pastille « ✓ »
+    // ferait double emploi — on prend la suivante.
+    const skipFoundBadge = options?.foundDisplayMode === 'found-icon'
+        && properties.stateBadge?.symbol === '✓';
+    const stateBadge = skipFoundBadge ? properties.secondaryStateBadge : properties.stateBadge;
+    if (stateBadge) {
+        return [...(Array.isArray(base) ? base : [base]), getBadgeStyle(stateBadge.symbol, stateBadge.color)];
+    }
+    return base;
 }
 
 const badgeStyleCache = new Map<string, Style>();
@@ -354,7 +385,7 @@ export function createClusterStyleFromSprite(feature: Feature<Geometry>, resolut
             image: new Circle({
                 radius: bubbleRadius,
                 fill: new Fill({
-                    color: 'rgba(0, 122, 204, 0.85)'
+                    color: 'rgba(7, 94, 89, 0.88)' // #075e59, vert GeoApp
                 }),
                 stroke: new Stroke({
                     color: containsListSelected ? 'rgba(17, 17, 17, 0.95)' : 'rgba(255, 255, 255, 0.95)',

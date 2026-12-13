@@ -25,6 +25,7 @@ import { MapWidgetFactory } from './map/map-widget-factory';
 import type { MapWidget } from './map/map-widget';
 import type { MapGeocache } from './map/map-layer-manager';
 import { MapService, ListSelectionRequest } from './map/map-service';
+import { MAP_OPENING_CHANGED_EVENT, MapOpening, readMapOpening, setMapOpening, shouldOpenContextMap } from './map/map-auto-open';
 import { GeocacheTabsManager } from './geocache-tabs-manager';
 import { FriendsService } from './friends-service';
 import type { FriendFindsProgress, FriendZoneScanEntry, FriendScanStreamEvent, GeocachingFriend } from './friends-types';
@@ -320,6 +321,17 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
         this.toDispose.push(
             this.widgetEventsService.onDidChangeZoneList(() => { void this.reloadZonesList(); })
         );
+
+        // Réglage local « ouverture des cartes » : partagé entre les onglets de
+        // zone via un événement fenêtre, relu ici pour mettre à jour l'en-tête.
+        {
+            const onMapOpeningChanged = (): void => {
+                this.mapOpening = readMapOpening();
+                this.update();
+            };
+            window.addEventListener(MAP_OPENING_CHANGED_EVENT, onMapOpeningChanged);
+            this.toDispose.push({ dispose: () => window.removeEventListener(MAP_OPENING_CHANGED_EVENT, onMapOpeningChanged) });
+        }
 
         // Réactivité externe : rafraîchir les lignes du tableau quand une action
         // a lieu ailleurs (autre onglet de zone, suppression depuis l'arbre,
@@ -1359,6 +1371,7 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
         this.distanceOrigin = undefined;
         void this.restoreDistanceOrigin(context.zoneId);
         this.lastMapGeocacheRefs = undefined;
+        this.filteredMapRows = undefined;
         this.update();
         // Charger une fois la liste des zones (cibles copy/move) ; ensuite tenue
         // à jour via onDidChangeZoneList. load() ne s'en occupe plus.
@@ -1446,6 +1459,8 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
             terrain: gc.terrain,
             found: gc.found,
             is_corrected: gc.is_corrected,
+            status: gc.status,
+            solved: gc.solved,
             original_latitude: gc.original_latitude,
             original_longitude: gc.original_longitude,
             waypoints: gc.waypoints || []
@@ -1459,8 +1474,17 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
      * marqueurs Leaflet pour un résultat identique.
      */
     private lastMapGeocacheRefs?: Map<number, Geocache>;
+    /**
+     * Dernières lignes filtrées du tableau, mémorisées même sans carte ouverte :
+     * le bouton « Carte » explicite peut alors ouvrir la carte sur le bon
+     * périmètre quand l'ouverture automatique est désactivée.
+     */
+    private filteredMapRows?: Geocache[];
+    /** Réglage local « ouverture des cartes » (zone + fiche / zone / manuel). */
+    private mapOpening: MapOpening = readMapOpening();
 
     protected handleFilteredDataChange(geocaches: Geocache[]): void {
+        this.filteredMapRows = geocaches;
         const mapWidget = this.findZoneMapWidget();
         if (!mapWidget) { return; }
         const withCoords = geocaches.filter(gc => gc.latitude != null && gc.longitude != null);
@@ -2312,11 +2336,17 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
                 gc.longitude !== undefined
             );
 
-            // La carte est ouverte même pour une zone vide : elle sert aussi à
-            // remplir la zone (menu contextuel « Importer autour… »).
+            // L'ouverture automatique dépend du réglage local « Ouverture des
+            // cartes » : en mode manuel, une carte déjà ouverte est seulement
+            // rafraîchie (jamais recréée ni mise au premier plan).
             if (this.zoneId && this.zoneName) {
                 const mapGeocaches = geocachesWithCoords.map(gc => this.toMapGeocache(gc));
-                this.mapWidgetFactory.openMapForZone(this.zoneId, this.zoneName, mapGeocaches);
+                if (shouldOpenContextMap(this.mapOpening, 'zone')) {
+                    this.mapWidgetFactory.openMapForZone(this.zoneId, this.zoneName, mapGeocaches);
+                } else {
+                    const existing = this.mapWidgetFactory.findMap(`geoapp-map-zone-${this.zoneId}`);
+                    existing?.loadGeocaches(mapGeocaches);
+                }
             }
 
         } catch (e) {
@@ -2908,11 +2938,35 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
         }
     }
 
+    /**
+     * Bouton « Carte » de l'en-tête : ouverture explicite — révèle la carte de
+     * zone existante (où qu'elle soit, y compris dans la zone principale) ou la
+     * crée sur le périmètre filtré courant (les lignes complètes en repli).
+     */
+    protected async handleOpenZoneMap(): Promise<void> {
+        if (!this.zoneId || !this.zoneName) {
+            return;
+        }
+        const existing = this.mapWidgetFactory.findMap(`geoapp-map-zone-${this.zoneId}`);
+        if (existing) {
+            await this.shell.activateWidget(existing.id);
+            return;
+        }
+        const source = this.filteredMapRows ?? this.rows;
+        const mapGeocaches = source
+            .filter(gc => gc.latitude != null && gc.longitude != null)
+            .map(gc => this.toMapGeocache(gc));
+        this.lastMapGeocacheRefs = undefined;
+        await this.mapWidgetFactory.openMapForZone(this.zoneId, this.zoneName, mapGeocaches);
+    }
+
     protected async handleRowClick(geocache: Geocache): Promise<void> {
         try {
             // Ouvrir une carte spécifique pour cette géocache si elle a des coordonnées
+            // et si le réglage « Ouverture des cartes » l'autorise pour les fiches.
             if (geocache.latitude !== null && geocache.latitude !== undefined && 
-                geocache.longitude !== null && geocache.longitude !== undefined) {
+                geocache.longitude !== null && geocache.longitude !== undefined &&
+                shouldOpenContextMap(this.mapOpening, 'geocache')) {
                 
 
                 // Ouvrir une carte spécifique pour cette géocache
@@ -2939,6 +2993,9 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
             <ZoneGeocachesView
                 titleLabel={String(this.title.label || 'Geocaches')}
                 zoneId={this.zoneId}
+                mapOpening={this.mapOpening}
+                onMapOpeningChange={mode => setMapOpening(mode)}
+                onOpenZoneMap={() => void this.handleOpenZoneMap()}
                 rows={this.rows}
                 zones={this.zones}
                 currentZoneId={this.zoneId}

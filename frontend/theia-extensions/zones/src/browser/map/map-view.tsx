@@ -16,7 +16,9 @@ import { fromLonLat } from 'ol/proj';
 import { GeocacheFeatureProperties, GROUP_HIGHLIGHT_COLORS } from './map-geocache-style-sprite';
 import { FoundGeocacheDisplayMode } from './map-geocache-style-sprite';
 import { ContextMenu, ContextMenuItem } from '../context-menu';
+import { unByKey } from 'ol/Observable';
 import { MapPopup } from './map-popup';
+import { EMPTY_MAP_FILTER, MapFilter, clusterDistanceForZoom, isEmptyMapFilter, matchesMapFilter } from './map-exploration';
 import {
     MapMenuDeps,
     MenuFeatureProperties,
@@ -154,6 +156,8 @@ export const MapView: React.FC<MapViewProps> = ({
     const [selectedGeocacheId, setSelectedGeocacheId] = React.useState<number | null>(null);
     const [nearbyGeocaches, setNearbyGeocaches] = React.useState<MapGeocache[]>([]);
     const [nearbyLoading, setNearbyLoading] = React.useState(false);
+    /** Filtre d'exploration propre à cette carte (recherche, type, état). */
+    const [filter, setFilter] = React.useState<MapFilter>(EMPTY_MAP_FILTER);
 
 
     const notify = React.useCallback((kind: MapNotifyKind, message: string): void => {
@@ -290,6 +294,21 @@ export const MapView: React.FC<MapViewProps> = ({
         groupHighlightsRef.current = groupHighlights;
     }, [groupHighlights]);
 
+    /**
+     * Caches réellement dessinées : filtre local + masquage des trouvées quand
+     * l'affichage est réglé sur « Masquées ». Chemin rapide : sans filtre actif
+     * ni masquage, on réutilise la liste d'origine (même référence → les effets
+     * en aval ne retournent rien).
+     */
+    const visibleGeocaches = React.useMemo(() => {
+        const hideFound = foundGeocacheDisplayMode === 'hidden';
+        if (!hideFound && isEmptyMapFilter(filter)) {
+            return geocaches;
+        }
+        return geocaches.filter(gc =>
+            (!hideFound || gc.found !== true) && matchesMapFilter(gc, filter));
+    }, [geocaches, filter, foundGeocacheDisplayMode]);
+
     React.useEffect(() => {
         if (layerManagerRef.current) {
             layerManagerRef.current.setLabelMode(labelMode);
@@ -375,6 +394,18 @@ export const MapView: React.FC<MapViewProps> = ({
 
         // Créer le gestionnaire de couches
         const layerManager = new MapLayerManager(map);
+
+        // Distance de regroupement adaptée au zoom : large en vue régionale,
+        // resserrée dans le détail, recalculée à chaque changement de résolution.
+        const clusterSource = layerManager.getGeocacheClusterSource();
+        const adaptClusterDistance = (): void => {
+            const distance = clusterDistanceForZoom(map.getView().getZoom() ?? 6);
+            if (clusterSource.getDistance() !== distance) {
+                clusterSource.setDistance(distance);
+            }
+        };
+        adaptClusterDistance();
+        const clusterDistanceKey = map.getView().on('change:resolution', adaptClusterDistance);
 
         // Créer l'overlay pour le popup
         if (popupRef.current) {
@@ -726,6 +757,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
         // Cleanup lors du démontage
         return () => {
+            unByKey(clusterDistanceKey);
             if (mapElement) {
                 mapElement.removeEventListener('contextmenu', handleContextMenu);
             }
@@ -973,9 +1005,12 @@ export const MapView: React.FC<MapViewProps> = ({
             return;
         }
 
-        // Synchronisation incrémentale : seules les features modifiées sont touchées
-        layerManagerRef.current.syncGeocaches(geocaches);
+        // Synchronisation incrémentale sur la liste filtrée : seules les features
+        // modifiées sont touchées ; les features filtrées sont retirées proprement.
+        layerManagerRef.current.syncGeocaches(visibleGeocaches);
 
+        // La clé de cadrage porte sur l'ensemble non filtré : filtrer ou réinitialiser
+        // ne provoque jamais un recadrage de la carte.
         const geocacheKey = geocaches.map(gc => gc.id).join(',');
         if (fittedGeocacheKeyRef.current === geocacheKey) {
             // Même ensemble de géocaches (ex. rechargement d'une seule cache) → pas de recadrage
@@ -997,7 +1032,86 @@ export const MapView: React.FC<MapViewProps> = ({
             });
             fittedGeocacheKeyRef.current = geocacheKey;
         }
-    }, [geocaches, isInitialized]);
+    }, [visibleGeocaches, geocaches, isInitialized]);
+
+    // Un changement de filtre retire des features : le popup et le menu
+    // contextuel éventuellement ouverts pointaient vers un point obsolète.
+    React.useEffect(() => {
+        setPopupData(null);
+        setContextMenu(null);
+        if (overlayRef.current) {
+            overlayRef.current.setPosition(undefined);
+        }
+    }, [filter]);
+
+    // Escape ferme le popup quand le focus est dans la carte ou sans cible —
+    // jamais quand un popover est ouvert ni quand une autre zone a le focus
+    // (l'effet est attaché par carte, il ne gêne donc pas les autres cartes).
+    React.useEffect(() => {
+        if (!popupData) {
+            return;
+        }
+        const handler = (event: KeyboardEvent): void => {
+            if (event.key !== 'Escape') {
+                return;
+            }
+            if (document.querySelector(':popover-open')) {
+                return;
+            }
+            const active = document.activeElement;
+            const canvas = mapRef.current;
+            if (active && active !== document.body && canvas && !canvas.contains(active)) {
+                return;
+            }
+            event.stopPropagation();
+            setPopupData(null);
+            overlayRef.current?.setPosition(undefined);
+        };
+        window.addEventListener('keydown', handler, true);
+        return () => window.removeEventListener('keydown', handler, true);
+    }, [popupData]);
+
+    // « Trouvées » masquées + filtre « Trouvées » = filtre impossible : on
+    // réinitialise l'état seul, le reste du filtre est conservé.
+    React.useEffect(() => {
+        if (foundGeocacheDisplayMode === 'hidden' && filter.state === 'found') {
+            setFilter(current => current.state === 'found' ? { ...current, state: 'all' } : current);
+        }
+    }, [foundGeocacheDisplayMode, filter.state]);
+
+    // La couche vide (plus de données) réinitialise le filtre local — jamais la caméra.
+    React.useEffect(() => {
+        if (geocaches.length === 0 && !isEmptyMapFilter(filter)) {
+            setFilter(EMPTY_MAP_FILTER);
+        }
+    }, [geocaches, filter]);
+
+    // Un popup qui visait un point disparu des données est refermé pour ne pas
+    // afficher un point obsolète. Périmètre respectif : voisines contre la liste
+    // filtrée, waypoint contre sa cache parente ; les overlays temporaires
+    // (points détectés, id <= 0) ne sont pas concernés.
+    React.useEffect(() => {
+        if (!popupData) {
+            return;
+        }
+        let stale = false;
+        if (popupData.isWaypoint) {
+            // Le waypoint survit tant que sa géocache parente reste affichée.
+            stale = typeof popupData.parentGeocacheId === 'number'
+                && !visibleGeocaches.some(gc => gc.id === popupData.parentGeocacheId);
+        } else if (popupData.isNearby) {
+            stale = typeof popupData.id === 'number'
+                && !nearbyGeocaches.some(gc => gc.id === popupData.id);
+        } else if (typeof popupData.id === 'number' && popupData.id > 0) {
+            stale = !visibleGeocaches.some(gc => gc.id === popupData.id);
+        }
+        if (stale) {
+            setPopupData(null);
+            if (overlayRef.current) {
+                overlayRef.current.setPosition(undefined);
+            }
+        }
+    }, [geocaches, visibleGeocaches, nearbyGeocaches, popupData]);
 
     // Sélection par cases à cocher dans la liste des géocaches.
     // Déclaré après l'effet de synchronisation pour que les features existent déjà.
@@ -1006,7 +1120,7 @@ export const MapView: React.FC<MapViewProps> = ({
             return;
         }
         layerManagerRef.current.setListSelection(selectedGeocacheIds ?? []);
-    }, [selectedGeocacheIds, geocaches, isInitialized]);
+    }, [selectedGeocacheIds, visibleGeocaches, isInitialized]);
 
     // Tracés des sorties (carte des visites GPS).
     React.useEffect(() => {
@@ -1020,7 +1134,7 @@ export const MapView: React.FC<MapViewProps> = ({
     // waypoints sont recréés dès que leur cache change, et repartiraient sans couleur.
     React.useEffect(() => {
         layerManagerRef.current?.setGroupHighlights(groupHighlights);
-    }, [groupHighlights, geocaches, isInitialized]);
+    }, [groupHighlights, visibleGeocaches, isInitialized]);
 
     // Une géocache retirée de la carte emporte son cercle avec elle.
     React.useEffect(() => {
@@ -1073,7 +1187,9 @@ export const MapView: React.FC<MapViewProps> = ({
                     difficulty: gc.difficulty,
                     terrain: gc.terrain,
                     found: gc.found,
-                    is_corrected: gc.is_corrected
+                    is_corrected: gc.is_corrected,
+                    status: gc.status,
+                    solved: gc.solved
                 }));
 
                 // Mettre à jour l'état des géocaches voisines
@@ -1107,14 +1223,73 @@ export const MapView: React.FC<MapViewProps> = ({
             return;
         }
 
-        if (showExclusionZones && (geocaches.length > 0 || nearbyGeocaches.length > 0)) {
-            // Combiner les géocaches principales et voisines pour les zones d'exclusion
-            const allGeocaches = [...geocaches, ...nearbyGeocaches];
+        if (showExclusionZones && (visibleGeocaches.length > 0 || nearbyGeocaches.length > 0)) {
+            // Caches filtrées + voisines (couche indépendante, jamais filtrée).
+            const allGeocaches = [...visibleGeocaches, ...nearbyGeocaches];
             layerManagerRef.current.showExclusionZones(allGeocaches);
         } else {
             layerManagerRef.current.clearExclusionZones();
         }
-    }, [showExclusionZones, geocaches, nearbyGeocaches, isInitialized]);
+    }, [showExclusionZones, visibleGeocaches, nearbyGeocaches, isInitialized]);
+
+    /**
+     * Maintient le popup entièrement dans la zone de carte quand il s'ouvre près
+     * d'un bord : mesuré via getPixelFromCoordinate + taille réelle de l'overlay,
+     * l'offset de l'overlay est ajusté (l'ancre reste sur la coordonnée, aucun
+     * recentrage ni autoPan). Réévalué si le contenu change de taille.
+     */
+    React.useLayoutEffect(() => {
+        if (!popupData) {
+            return;
+        }
+        const map = mapInstanceRef.current;
+        const overlay = overlayRef.current;
+        const element = popupRef.current;
+        if (!map || !overlay || !element) {
+            return;
+        }
+
+        const clamp = (): void => {
+            const position = overlay.getPosition();
+            const size = map.getSize();
+            if (!position || !size) {
+                return;
+            }
+            element.style.setProperty('--geoapp-map-popup-max-width', `${Math.max(1, size[0] - 20)}px`);
+            element.style.setProperty('--geoapp-map-popup-max-height', `${Math.max(1, size[1] - 20)}px`);
+            const pixel = map.getPixelFromCoordinate(position);
+            if (!pixel) {
+                return;
+            }
+            const w = element.offsetWidth;
+            const h = element.offsetHeight;
+            // Positionnement 'bottom-center' + offset par défaut [0, -10].
+            const left = pixel[0] - w / 2;
+            const right = pixel[0] + w / 2;
+            const top = pixel[1] - h - 10;
+            let dx = 0;
+            let dy = 0;
+            if (left < 8) {
+                dx = 8 - left;
+            } else if (right > size[0] - 8) {
+                dx = (size[0] - 8) - right;
+            }
+            if (top < 8) {
+                dy = 8 - top;
+            }
+            overlay.setOffset([dx, -10 + dy]);
+        };
+
+        clamp();
+        const observer = new ResizeObserver(clamp);
+        observer.observe(element);
+        const sizeKey = map.on('change:size', clamp);
+        return () => {
+            observer.disconnect();
+            unByKey(sizeKey);
+            overlay.setOffset([0, -10]);
+        };
+    }, [popupData, isInitialized]);
 
     // Écoute des événements du MapService - Changement de fond de carte
     React.useEffect(() => {
@@ -1136,12 +1311,39 @@ export const MapView: React.FC<MapViewProps> = ({
         return () => disposable.dispose();
     }, [isInitialized, mapService]);
 
-    // Interface de changement de fond de carte
-    const handleProviderChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-        const providerId = event.target.value;
+    // Interface de changement de fond de carte (déclenchée par le panneau « Fonds »).
+    const handleProviderChange = (providerId: string) => {
+        if (!providerId || providerId === currentProvider) {
+            return;
+        }
         mapService.changeTileProvider(providerId);
         onPreferenceChange?.('geoApp.map.defaultProvider', providerId);
     };
+
+    /**
+     * Cadrage explicite sur les caches visibles : contrairement au cadrage
+     * initial, il ne se déclenche que sur demande et tient compte du filtre.
+     */
+    const handleFitVisible = React.useCallback((): void => {
+        const map = mapInstanceRef.current;
+        if (!map) {
+            return;
+        }
+        const coordinates = visibleGeocaches
+            .filter(gc => Number.isFinite(gc.longitude) && Number.isFinite(gc.latitude))
+            .map(gc => lonLatToMapCoordinate(gc.longitude, gc.latitude));
+        const extent = calculateExtent(coordinates);
+        if (!extent) {
+            return;
+        }
+        const size = map.getSize() ?? [320, 320];
+        const pad = Math.max(0, Math.min(100, Math.floor(Math.min(...size) / 6)));
+        map.getView().fit(extent, {
+            padding: [pad, pad, pad, pad],
+            maxZoom: 17,
+            duration: mapDuration(500)
+        });
+    }, [visibleGeocaches]);
 
     const handleNearbyToggle = (checked: boolean) => {
         setShowNearbyGeocaches(checked);
@@ -1185,6 +1387,11 @@ export const MapView: React.FC<MapViewProps> = ({
                 currentProvider={currentProvider}
                 hasThunderforestKey={Boolean(preferences?.thunderforestApiKey?.trim())}
                 onProviderChange={handleProviderChange}
+                geocaches={geocaches}
+                visibleCount={visibleGeocaches.length}
+                filter={filter}
+                onFilterChange={setFilter}
+                onFitVisible={handleFitVisible}
                 showNearbyGeocaches={showNearbyGeocaches}
                 nearbyDisabled={!selectedGeocacheId}
                 nearbyLoading={nearbyLoading}

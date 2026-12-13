@@ -54,6 +54,8 @@ interface MapGeocacheDto {
     terrain?: number;
     found?: boolean;
     is_corrected?: boolean;
+    status?: string;
+    solved?: string;
     original_latitude?: number | null;
     original_longitude?: number | null;
     waypoints?: MapGeocache['waypoints'];
@@ -373,6 +375,8 @@ export class MapWidget extends ReactWidget {
             terrain: data.terrain,
             found: data.found,
             is_corrected: data.is_corrected,
+            status: data.status,
+            solved: data.solved,
             original_latitude: data.original_latitude ?? undefined,
             original_longitude: data.original_longitude ?? undefined,
             waypoints: data.waypoints || []

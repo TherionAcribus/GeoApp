@@ -1,5 +1,7 @@
 import * as React from 'react';
 import { GeocacheFeatureProperties } from './map-geocache-style-sprite';
+import { mapBadges } from './map-exploration';
+import { formatPosition, readPosition } from '../coordinate-display';
 
 /**
  * Données affichées dans le popup de la carte. `GeocacheFeatureProperties` est
@@ -9,6 +11,7 @@ export type MapPopupData = GeocacheFeatureProperties & {
     note?: string;
     popupNote?: string;
     friendsNote?: string;
+    coordinates?: { decimal?: string; formatted?: string };
 };
 
 export interface MapPopupProps {
@@ -24,175 +27,204 @@ export interface MapPopupProps {
     popupRef: React.RefObject<HTMLDivElement>;
 }
 
-/** Popup d'information affiché sur la carte. */
+/** Popup d'information affiché sur la carte, sous forme de carte compacte. */
 export const MapPopup: React.FC<MapPopupProps> = ({
     data,
     onClose,
     onOpenGeocacheDetails,
     popupRef
 }) => {
+    /** '' = neutre, 'ok' = Copié, 'fail' = Copie impossible. */
+    const [copyState, setCopyState] = React.useState<'' | 'ok' | 'fail'>('');
+    const copyTimerRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    /** Version du contenu affiché : une écriture clipboard tardive pour d'anciennes données est ignorée. */
+    const copyRequestRef = React.useRef(0);
+
+    React.useEffect(() => () => {
+        if (copyTimerRef.current) {
+            clearTimeout(copyTimerRef.current);
+        }
+    }, []);
+
+    // Le retour visuel de la copie est lié au contenu affiché.
+    React.useEffect(() => {
+        copyRequestRef.current++;
+        setCopyState('');
+    }, [data]);
+
     const canOpenPopupGeocache = Boolean(data && data.id > 0 && !data.isWaypoint);
-    /**
-     * Le bloc « note » sert deux usages : la note d'un waypoint (de la prose, qu'on
-     * rend dans la police courante et sous un intitulé) et les valeurs d'un point
-     * détecté en brute force (des colonnes alignées, qui exigent une chasse fixe).
-     */
     const isWaypointPopup = Boolean(data && data.isWaypoint);
+
+    const chips = React.useMemo(() => {
+        if (!data) {
+            return [];
+        }
+        return mapBadges({
+            found: data.found,
+            solved: data.solved,
+            is_corrected: data.is_corrected,
+            status: data.status
+        });
+    }, [data]);
+
+    const formattedCoords = React.useMemo(() => {
+        if (!data) {
+            return undefined;
+        }
+        if (data.coordinates?.formatted) {
+            return data.coordinates.formatted;
+        }
+        const position = readPosition(data.latitude, data.longitude);
+        return position ? formatPosition(position, 'dmm') : undefined;
+    }, [data]);
+
+    const copyCoords = React.useCallback(async (): Promise<void> => {
+        if (!formattedCoords) {
+            return;
+        }
+        const request = ++copyRequestRef.current;
+        let ok = false;
+        try {
+            await navigator.clipboard.writeText(formattedCoords);
+            ok = true;
+        } catch {
+            ok = false;
+        }
+        // Le popup affiche peut-être déjà un autre point : ne pas y appliquer
+        // un retour qui ne concerne plus le contenu visible.
+        if (request !== copyRequestRef.current) {
+            return;
+        }
+        setCopyState(ok ? 'ok' : 'fail');
+        if (copyTimerRef.current) {
+            clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = setTimeout(() => setCopyState(''), 1600);
+    }, [formattedCoords]);
 
     return (
         <div
             ref={popupRef}
-            style={{
-                display: data ? 'block' : 'none',
-                position: 'absolute',
-                background: 'var(--theia-editor-background)',
-                border: '2px solid var(--theia-focusBorder)',
-                borderRadius: '4px',
-                padding: '12px',
-                minWidth: '220px',
-                boxShadow: '0 3px 14px rgba(0,0,0,0.4)',
-                pointerEvents: 'auto'
+            className="geoapp-map-popup"
+            style={{ display: data ? 'block' : 'none' }}
+            onKeyDown={event => {
+                if (event.key === 'Escape') {
+                    event.stopPropagation();
+                    onClose();
+                }
             }}
         >
             {data && (
-                <div style={{ color: 'var(--theia-foreground)' }}>
-                    {/* Bouton fermer */}
+                <div className="geoapp-map-popup__card">
                     <button
+                        type="button"
                         onClick={onClose}
-                        style={{
-                            position: 'absolute',
-                            top: '4px',
-                            right: '4px',
-                            background: 'transparent',
-                            border: 'none',
-                            color: 'var(--theia-descriptionForeground)',
-                            fontSize: '16px',
-                            cursor: 'pointer',
-                            padding: '4px 8px',
-                            lineHeight: '1'
-                        }}
+                        className="geoapp-map-popup__close"
                         title="Fermer"
+                        aria-label="Fermer le popup"
                     >
                         ×
                     </button>
 
-                    {/* Titre : GC + nom */}
-                    {canOpenPopupGeocache ? (
-                        <button
-                            type="button"
-                            onMouseDown={(event) => {
-                                event.stopPropagation();
-                            }}
-                            onClick={(event) => {
-                                event.stopPropagation();
-                                onOpenGeocacheDetails(data.id, data.name, data.gc_code);
-                            }}
-                            style={{
-                                all: 'unset',
-                                display: 'block',
-                                fontWeight: 'bold',
-                                fontSize: '14px',
-                                marginBottom: '6px',
-                                color: 'var(--theia-textLink-foreground)',
-                                cursor: 'pointer'
-                            }}
-                            title="Ouvrir la cache"
-                        >
-                            {data.gc_code}
-                            {data.name ? ` - ${data.name}` : ''}
-                        </button>
-                    ) : (
-                        <div style={{
-                            fontWeight: 'bold',
-                            fontSize: '14px',
-                            marginBottom: '6px',
-                            color: 'var(--theia-textLink-foreground)'
-                        }}>
-                            {data.gc_code}
-                            {data.name ? ` - ${data.name}` : ''}
+                    {/* Sur-titre : code + type */}
+                    <div className="geoapp-map-popup__eyebrow">
+                        <span className="geoapp-map-popup__code">{data.gc_code}</span>
+                        {data.cache_type && (
+                            <span className="geoapp-map-popup__type">
+                                {isWaypointPopup && data.waypointType ? data.waypointType : data.cache_type}
+                            </span>
+                        )}
+                    </div>
+
+                    {/* Nom */}
+                    {data.name && (
+                        <div className="geoapp-map-popup__name">{data.name}</div>
+                    )}
+
+                    {/* Pastilles d'état : symbole + texte */}
+                    {chips.length > 0 && (
+                        <div className="geoapp-map-popup__chips">
+                            {chips.map(chip => (
+                                <span
+                                    key={chip.label}
+                                    className="geoapp-map-popup__chip"
+                                    style={{ borderColor: chip.color }}
+                                >
+                                    <span aria-hidden="true" className="geoapp-map-popup__chip-symbol" style={{ backgroundColor: chip.color }}>
+                                        {chip.symbol}
+                                    </span>
+                                    {chip.label}
+                                </span>
+                            ))}
                         </div>
                     )}
 
                     {/* Visite GPS : heure, résultat, commentaire */}
                     {data.popupNote && (
-                        <div style={{
-                            fontSize: '11px',
-                            color: 'var(--theia-foreground)',
-                            marginTop: '2px',
-                            marginBottom: '2px',
-                            whiteSpace: 'pre-wrap'
-                        }}>
-                            📟 {data.popupNote}
-                        </div>
+                        <div className="geoapp-map-popup__note-line">📟 {data.popupNote}</div>
                     )}
 
                     {/* Amis ayant logué cette cache (carte des amis) */}
                     {data.friendsNote && (
-                        <div style={{
-                            fontSize: '11px',
-                            color: 'var(--theia-foreground)',
-                            marginTop: '2px',
-                            marginBottom: '2px'
-                        }}>
-                            👥 {data.friendsNote}
-                        </div>
+                        <div className="geoapp-map-popup__note-line">👥 {data.friendsNote}</div>
                     )}
 
                     {/* D/T */}
-                    <div style={{
-                        fontSize: '12px',
-                        color: 'var(--theia-descriptionForeground)',
-                        marginTop: '4px',
-                        display: 'flex',
-                        gap: '12px'
-                    }}>
-                        {data.difficulty !== undefined && (
-                            <span>D: {data.difficulty.toFixed(1)}</span>
-                        )}
-                        {data.terrain !== undefined && (
-                            <span>T: {data.terrain.toFixed(1)}</span>
-                        )}
-                    </div>
-
-                    {/* Type / info complémentaire */}
-                    <div style={{
-                        fontSize: '11px',
-                        color: 'var(--theia-descriptionForeground)',
-                        marginTop: '6px',
-                        fontStyle: 'italic'
-                    }}>
-                        {data.cache_type}
-                    </div>
-
-                    {/* Note du waypoint / valeurs brute force (pour les points détectés) */}
-                    {data.note && (
-                        <div style={{ marginTop: '8px' }}>
-                            {isWaypointPopup && (
-                                <div style={{
-                                    fontSize: '10px',
-                                    textTransform: 'uppercase',
-                                    letterSpacing: '0.04em',
-                                    color: 'var(--theia-descriptionForeground)',
-                                    marginBottom: '3px'
-                                }}>
-                                    📝 Note
-                                </div>
+                    {(data.difficulty !== undefined || data.terrain !== undefined) && (
+                        <div className="geoapp-map-popup__dt">
+                            {data.difficulty !== undefined && data.difficulty !== null && (
+                                <span>D: {data.difficulty.toFixed(1)}</span>
                             )}
-                            <div style={{
-                                fontSize: '11px',
-                                color: 'var(--theia-foreground)',
-                                padding: '6px 8px',
-                                backgroundColor: 'var(--theia-input-background)',
-                                borderRadius: '3px',
-                                whiteSpace: 'pre-wrap',
-                                fontFamily: isWaypointPopup ? undefined : 'var(--theia-code-font-family)',
-                                lineHeight: '1.4',
-                                maxHeight: '160px',
-                                overflowY: 'auto'
-                            }}>
+                            {data.terrain !== undefined && data.terrain !== null && (
+                                <span>T: {data.terrain.toFixed(1)}</span>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Coordonnées DMM + copie */}
+                    {formattedCoords && (
+                        <div className="geoapp-map-popup__coords">
+                            <code className="geoapp-map-popup__coords-text">{formattedCoords}</code>
+                            <button
+                                type="button"
+                                className="geoapp-map-popup__copy"
+                                onClick={() => void copyCoords()}
+                                title="Copier les coordonnées"
+                                aria-label="Copier les coordonnées"
+                            >
+                                Copier
+                            </button>
+                            <span className="geoapp-map-popup__copy-status" role="status">
+                                {copyState === 'ok' ? 'Copié ✓' : copyState === 'fail' ? 'Copie impossible' : ''}
+                            </span>
+                        </div>
+                    )}
+
+                    {/* Note du waypoint / valeurs brute force (points détectés) */}
+                    {data.note && (
+                        <div className="geoapp-map-popup__note">
+                            {isWaypointPopup && (
+                                <div className="geoapp-map-popup__note-label">📝 Note</div>
+                            )}
+                            <div className={`geoapp-map-popup__note-body${isWaypointPopup ? '' : ' geoapp-map-popup__note-body--mono'}`}>
                                 {data.note}
                             </div>
                         </div>
+                    )}
+
+                    {/* Action principale : ouverture de la fiche */}
+                    {canOpenPopupGeocache && (
+                        <button
+                            type="button"
+                            className="geo-ui-button geo-ui-button--primary geoapp-map-popup__open"
+                            onMouseDown={event => event.stopPropagation()}
+                            onClick={event => {
+                                event.stopPropagation();
+                                onOpenGeocacheDetails(data.id, data.name, data.gc_code);
+                            }}
+                        >
+                            Ouvrir la fiche
+                        </button>
                     )}
                 </div>
             )}

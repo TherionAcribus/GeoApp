@@ -15,10 +15,28 @@ import { lonLatToMapCoordinate } from './map-utils';
 import { createTileLayer, getTileProvider, DEFAULT_PROVIDER_ID } from './map-tile-providers';
 import { DetectedCoordinateHighlight, FormulaSolverPreviewOverlay } from './map-service';
 import type { MapSearchTarget } from './map-geocoding';
+import { readPosition } from '../coordinate-display';
+import { mapBadges } from './map-exploration';
 
 export type MapLabelMode = 'none' | 'geocaches' | 'waypoints' | 'all';
 
 export type ClusteringMode = 'auto' | 'always' | 'never';
+
+/**
+ * Position affichable d'un waypoint. Priorité au texte brut `gc_coords` quand
+ * il est présent : s'il se résout (DMM strict ou paire décimale), c'est la
+ * valeur la plus fraîche ; s'il ne se résout pas, c'est une formule non
+ * résolue (« N 48° 51.(A+B)… ») et la paire numérique stockée est probablement
+ * périmée — on ne trace rien. Sans texte brut, la paire numérique importée
+ * reste utilisée après garde des bornes.
+ */
+function resolveWaypointPosition(waypoint: MapWaypoint): { lat: number; lon: number } | undefined {
+    const raw = waypoint.gc_coords?.trim();
+    if (raw) {
+        return readPosition(undefined, undefined, raw);
+    }
+    return readPosition(waypoint.latitude ?? undefined, waypoint.longitude ?? undefined);
+}
 
 /**
  * Interface pour un waypoint de géocache
@@ -54,6 +72,10 @@ export interface MapGeocache {
     terrain?: number;
     found?: boolean;
     is_corrected?: boolean;
+    /** Statut de publication (« active », « disabled », « archived »…). */
+    status?: string;
+    /** Avancement de la résolution (« not_solved », « in_progress », « solved »). */
+    solved?: string;
     original_latitude?: number;
     original_longitude?: number;
     waypoints?: MapWaypoint[];
@@ -491,6 +513,7 @@ export class MapLayerManager {
      */
     addGeocache(geocache: MapGeocache): Feature<Point> {
         const coordinate = lonLatToMapCoordinate(geocache.longitude, geocache.latitude);
+        const [stateBadge, secondaryStateBadge] = mapBadges(geocache);
         
         const feature = new Feature({
             geometry: new Point(coordinate)
@@ -507,7 +530,14 @@ export class MapLayerManager {
             difficulty: geocache.difficulty,
             terrain: geocache.terrain,
             found: geocache.found,
+            is_corrected: geocache.is_corrected,
+            status: geocache.status,
+            solved: geocache.solved,
+            latitude: geocache.latitude,
+            longitude: geocache.longitude,
             friendsNote: geocache.friendsNote,
+            stateBadge: stateBadge ? { symbol: stateBadge.symbol, color: stateBadge.color } : undefined,
+            secondaryStateBadge: secondaryStateBadge ? { symbol: secondaryStateBadge.symbol, color: secondaryStateBadge.color } : undefined,
             selected: false
         } as GeocacheFeatureProperties);
 
@@ -580,7 +610,7 @@ export class MapLayerManager {
      */
     private computeGeocacheSignature(geocache: MapGeocache): string {
         const waypoints = (geocache.waypoints || [])
-            .map(w => `${w.id}:${w.latitude}:${w.longitude}:${w.name || w.lookup || ''}:${w.type || ''}:${w.note_override ?? w.note ?? ''}`)
+            .map(w => `${w.id}:${w.prefix || ''}:${w.gc_coords || ''}:${w.latitude}:${w.longitude}:${w.name || w.lookup || ''}:${w.type || ''}:${w.note_override ?? w.note ?? ''}`)
             .join(';');
         return [
             geocache.latitude,
@@ -592,6 +622,8 @@ export class MapLayerManager {
             geocache.difficulty,
             geocache.terrain,
             geocache.is_corrected ? 1 : 0,
+            geocache.status,
+            geocache.solved,
             geocache.original_latitude,
             geocache.original_longitude,
             geocache.friendsNote,
@@ -604,6 +636,9 @@ export class MapLayerManager {
 
     /** Applique les propriétés de rendu sur une feature géocache (préserve la sélection). */
     private applyGeocacheProperties(feature: Feature<Point>, geocache: MapGeocache): void {
+        // Pastille d'état calculée une fois ici : la fonction de style, appelée
+        // à chaque frame, ne fait alors qu'une lecture de propriété.
+        const [stateBadge, secondaryStateBadge] = mapBadges(geocache);
         feature.setProperties({
             id: geocache.id,
             gc_code: geocache.gc_code,
@@ -614,8 +649,15 @@ export class MapLayerManager {
             difficulty: geocache.difficulty,
             terrain: geocache.terrain,
             found: geocache.found,
+            is_corrected: geocache.is_corrected,
+            status: geocache.status,
+            solved: geocache.solved,
+            latitude: geocache.latitude,
+            longitude: geocache.longitude,
             friendsNote: geocache.friendsNote,
             popupNote: geocache.popupNote,
+            stateBadge: stateBadge ? { symbol: stateBadge.symbol, color: stateBadge.color } : undefined,
+            secondaryStateBadge: secondaryStateBadge ? { symbol: secondaryStateBadge.symbol, color: secondaryStateBadge.color } : undefined,
             badgeText: geocache.badgeText,
             badgeColor: geocache.badgeColor,
             selected: feature.get('selected') === true,
@@ -650,13 +692,13 @@ export class MapLayerManager {
     private addWaypointsForGeocache(geocache: MapGeocache): void {
         const featureIds: Array<number | string> = [];
 
-        // Coordonnées originales si la cache est corrigée
+        // Coordonnées publiées si la cache est corrigée
         if (geocache.is_corrected &&
             geocache.original_latitude != null &&
             geocache.original_longitude != null) {
             const feature = this.addWaypoint(
                 `orig_${geocache.id}`,
-                'Original',
+                'Coordonnées publiées',
                 geocache.original_longitude,
                 geocache.original_latitude,
                 {
@@ -675,19 +717,21 @@ export class MapLayerManager {
         // Waypoints
         if (geocache.waypoints && geocache.waypoints.length > 0) {
             for (const waypoint of geocache.waypoints) {
-                if (waypoint.latitude != null && waypoint.longitude != null) {
+                const position = resolveWaypointPosition(waypoint);
+                if (position) {
                     const feature = this.addWaypoint(
                         waypoint.id,
                         waypoint.name || waypoint.lookup || `WP${waypoint.id}`,
-                        waypoint.longitude,
-                        waypoint.latitude,
+                        position.lon,
+                        position.lat,
                         {
                             geocacheId: geocache.id,
                             geocacheName: geocache.name,
                             gcCode: geocache.gc_code,
                             cacheType: geocache.cache_type
                         },
-                        waypoint.note_override ?? waypoint.note
+                        waypoint.note_override ?? waypoint.note,
+                        waypoint.type
                     );
                     const id = feature.getId();
                     if (id !== undefined) {
@@ -995,7 +1039,8 @@ export class MapLayerManager {
         lon: number,
         lat: number,
         parent?: { geocacheId?: number; geocacheName: string; gcCode: string; cacheType: string },
-        note?: string | null
+        note?: string | null,
+        waypointType?: string | null
     ): Feature<Point> {
         const coordinate = lonLatToMapCoordinate(lon, lat);
         
@@ -1019,7 +1064,10 @@ export class MapLayerManager {
             type: 'waypoint',
             selected: false,
             isWaypoint: true,  // ✅ Marquer comme waypoint pour le menu contextuel
-            waypointId: typeof id === 'number' ? id : undefined  // ✅ ID numérique du waypoint (pas pour les waypoints "orig_")
+            waypointId: typeof id === 'number' ? id : undefined,  // ✅ ID numérique du waypoint (pas pour les waypoints "orig_")
+            waypointType: waypointType || undefined,
+            latitude: lat,
+            longitude: lon
         });
 
         this.waypointVectorSource.addFeature(feature);
@@ -1324,6 +1372,7 @@ export class MapLayerManager {
 
         const features = geocaches.map(geocache => {
             const coordinate = lonLatToMapCoordinate(geocache.longitude, geocache.latitude);
+            const [stateBadge, secondaryStateBadge] = mapBadges(geocache);
 
             const feature = new Feature({
                 geometry: new Point(coordinate)
@@ -1340,6 +1389,13 @@ export class MapLayerManager {
                 difficulty: geocache.difficulty,
                 terrain: geocache.terrain,
                 found: geocache.found,
+                is_corrected: geocache.is_corrected,
+                status: geocache.status,
+                solved: geocache.solved,
+                latitude: geocache.latitude,
+                longitude: geocache.longitude,
+                stateBadge: stateBadge ? { symbol: stateBadge.symbol, color: stateBadge.color } : undefined,
+                secondaryStateBadge: secondaryStateBadge ? { symbol: secondaryStateBadge.symbol, color: secondaryStateBadge.color } : undefined,
                 selected: false,
                 isNearby: true  // Marquer comme géocache voisine
             } as GeocacheFeatureProperties);

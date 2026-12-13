@@ -15,8 +15,76 @@ import { FriendOutingSidePanel } from './friend-outing-side-panel';
 import type { FriendFilter, FriendOuting } from './friend-outing-state';
 import type { FriendGroup } from './friend-groups-state';
 import type { FriendFindsProgress, FriendZoneScanEntry, GeocachingFriend } from './friends-types';
+import type { MapOpening } from './map/map-auto-open';
+import { useAnchoredPopover } from './map/map-explorer-tools';
 
 type SelectionDialogState = { geocacheIds: number[] } | null;
+
+const MAP_OPENING_CHOICES: Array<{ value: MapOpening; label: string; description: string }> = [
+    { value: 'automatic', label: 'Zones et fiches', description: 'La carte de zone s\u2019ouvre au chargement, une carte dédiée s\u2019ouvre avec chaque fiche.' },
+    { value: 'zone', label: 'Zones uniquement', description: 'Seule la carte de zone s\u2019ouvre automatiquement ; les fiches n\u2019ouvrent pas de carte.' },
+    { value: 'manual', label: 'À la demande', description: 'Aucune carte ne s\u2019ouvre seule ; le bouton « Carte » l\u2019ouvre ou la réaffiche.' }
+];
+
+/**
+ * Bouton « Carte » de l'en-tête de zone : ouverture explicite (révèle ou crée la
+ * carte) + choix du mode d'ouverture automatique via un petit popover local.
+ */
+const ZoneMapControls: React.FC<{
+    mapOpening: MapOpening;
+    onMapOpeningChange: (mode: MapOpening) => void;
+    onOpenZoneMap: () => void;
+}> = ({ mapOpening, onMapOpeningChange, onOpenZoneMap }) => {
+    const panelRef = React.useRef<HTMLDivElement>(null);
+    const buttonRef = React.useRef<HTMLButtonElement>(null);
+    const panelId = React.useId();
+    useAnchoredPopover(panelRef, buttonRef, `[data-map-opening="${mapOpening}"]`);
+
+    return (
+        <span className='geoapp-zone-map-controls'>
+            <button
+                type='button'
+                className='geo-ui-button geo-ui-button--ghost geoapp-zone-map-controls__open'
+                onClick={onOpenZoneMap}
+                title='Ouvrir ou réafficher la carte de la zone'
+                aria-label='Carte de la zone'
+            >
+                <span className='codicon codicon-map' aria-hidden='true' />
+                <span className='geoapp-zone-map-controls__label'>Carte</span>
+            </button>
+            <button
+                type='button'
+                ref={buttonRef}
+                className='geo-ui-button geo-ui-button--ghost geoapp-zone-map-controls__options'
+                popoverTarget={panelId}
+                title='Ouverture des cartes (zones et fiches)'
+                aria-label='Ouverture des cartes'
+            >
+                <span className='codicon codicon-chevron-down' aria-hidden='true' />
+            </button>
+            <div id={panelId} popover='auto' ref={panelRef} className='geoapp-zone-map-opening' role='group' aria-label='Ouverture des cartes'>
+                <div className='geoapp-zone-map-opening__title'>Ouverture des cartes</div>
+                {MAP_OPENING_CHOICES.map(choice => (
+                    <button
+                        key={choice.value}
+                        type='button'
+                        data-map-opening={choice.value}
+                        className='geoapp-zone-map-opening__choice'
+                        aria-pressed={mapOpening === choice.value}
+                        onClick={() => onMapOpeningChange(choice.value)}
+                    >
+                        <span className='geoapp-zone-map-opening__check' aria-hidden='true'>{mapOpening === choice.value ? '✓' : ''}</span>
+                        <span className='geoapp-zone-map-opening__choice-text'>
+                            <span className='geoapp-zone-map-opening__choice-label'>{choice.label}</span>
+                            <span className='geoapp-zone-map-opening__choice-desc'>{choice.description}</span>
+                        </span>
+                    </button>
+                ))}
+                <div className='geoapp-zone-map-opening__scope'>Depuis les tableaux de zones · sur cet appareil</div>
+            </div>
+        </span>
+    );
+};
 
 export interface ZoneGeocachesViewProps {
     titleLabel: string;
@@ -24,6 +92,10 @@ export interface ZoneGeocachesViewProps {
     rows: Geocache[];
     zones: Array<{ id: number; name: string }>;
     currentZoneId?: number;
+    /** Réglage local d'ouverture automatique des cartes + ouverture explicite. */
+    mapOpening?: MapOpening;
+    onMapOpeningChange?: (mode: MapOpening) => void;
+    onOpenZoneMap?: () => void;
     /** Le tableau montre un dossier : ses zones, cibles possibles des imports. */
     folderZones?: Array<{ id: number; name: string }>;
     /** Zone du dossier qui reçoit les imports. */
@@ -236,6 +308,13 @@ export const ZoneGeocachesView: React.FC<ZoneGeocachesViewProps> = props => {
                 <span className='geoapp-zone-view__title-full'>{props.titleLabel}</span>
                 <span className='geoapp-zone-view__title-short'>{props.titleLabel.replace(/^Géocaches - /, '')}</span>
             </h3>
+            {props.zoneId !== undefined && props.onOpenZoneMap && (
+                <ZoneMapControls
+                    mapOpening={props.mapOpening ?? 'automatic'}
+                    onMapOpeningChange={mode => props.onMapOpeningChange?.(mode)}
+                    onOpenZoneMap={props.onOpenZoneMap}
+                />
+            )}
             <button
                 type='button'
                 className='geo-ui-button geo-ui-button--ghost geoapp-zone-view__actions-toggle'

@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { Button, IconButton, SearchInput } from 'geoapp-ui';
-import { TILE_PROVIDERS } from './map-tile-providers';
-import { MapLabelMode, ClusteringMode } from './map-layer-manager';
+import { MapExplorerTools } from './map-explorer-tools';
+import { MapLabelMode, ClusteringMode, MapGeocache } from './map-layer-manager';
+import type { MapFilter } from './map-exploration';
 import { FoundGeocacheDisplayMode } from './map-geocache-style-sprite';
 import {
     geocodeAddress,
@@ -30,7 +31,14 @@ export interface MapToolbarProps {
     currentProvider: string;
     /** Une clé Thunderforest est configurée (le fond « cycle » est alors proposé). */
     hasThunderforestKey: boolean;
-    onProviderChange: (event: React.ChangeEvent<HTMLSelectElement>) => void;
+    onProviderChange: (providerId: string) => void;
+
+    /** Caches de la carte (non filtrées) et compteur visible, pour « Filtrer ». */
+    geocaches: MapGeocache[];
+    visibleCount: number;
+    filter: MapFilter;
+    onFilterChange: (filter: MapFilter) => void;
+    onFitVisible: () => void;
 
     showNearbyGeocaches: boolean;
     nearbyDisabled: boolean;
@@ -284,26 +292,17 @@ export const MapToolbar: React.FC<MapToolbarProps> = props => {
                 )}
             </div>
 
-            <select
-                className="geo-ui-field geoapp-map-toolbar__provider"
-                aria-label="Fond de carte"
-                value={props.currentProvider}
-                onChange={props.onProviderChange}
-            >
-                {TILE_PROVIDERS
-                    // Les fonds exigeant une clé API (Thunderforest) sont
-                    // masqués tant qu'aucune clé n'est configurée, sauf
-                    // s'il s'agit du fond actuellement actif.
-                    .filter(provider =>
-                        !provider.requiresApiKey
-                        || props.hasThunderforestKey
-                        || provider.id === props.currentProvider)
-                    .map(provider => (
-                        <option key={provider.id} value={provider.id}>
-                            {provider.name}
-                        </option>
-                    ))}
-            </select>
+            <MapExplorerTools
+                currentProvider={props.currentProvider}
+                hasThunderforestKey={props.hasThunderforestKey}
+                onProviderChange={props.onProviderChange}
+                geocaches={props.geocaches}
+                visibleCount={props.visibleCount}
+                filter={props.filter}
+                onFilterChange={props.onFilterChange}
+                onFitVisible={props.onFitVisible}
+                foundGeocacheDisplayMode={props.foundGeocacheDisplayMode}
+            />
 
             {/* Bascule : géocaches voisines */}
             <Button
