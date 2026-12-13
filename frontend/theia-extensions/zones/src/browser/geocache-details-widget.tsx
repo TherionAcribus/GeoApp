@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { injectable, inject } from '@theia/core/shared/inversify';
+import { injectable, inject, LazyServiceIdentifier } from '@theia/core/shared/inversify';
 import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
 import { MessageService } from '@theia/core';
 import { ApplicationShell, ConfirmDialog, StatefulWidget } from '@theia/core/lib/browser';
@@ -68,6 +68,8 @@ import {
 } from './geoapp-chat-agent';
 import { FreeChatDialog, FreeChatDialogResult } from './geocache-free-chat-dialog';
 import { GeocacheDetailsHeaderAction, GeocacheDetailsHeaderActionRegistry } from './geocache-details-header-actions';
+import { MapWidgetFactory } from './map/map-widget-factory';
+import type { MapSearchTarget } from './map/map-geocoding';
 
 interface PluginAddWaypointDetail {
     gcCoords: string;
@@ -190,6 +192,7 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
         @inject(GeocacheDetailsNavigationController) protected readonly navigationController: GeocacheDetailsNavigationController,
         @inject(GeocacheDetailsNotesController) protected readonly notesController: GeocacheDetailsNotesController,
         @inject(GeocacheDetailsPreferencesController) protected readonly preferencesController: GeocacheDetailsPreferencesController,
+        @inject(new LazyServiceIdentifier(() => MapWidgetFactory)) protected readonly mapFactory: MapWidgetFactory,
         @inject(GeocacheDetailsTranslationController) protected readonly translationController: GeocacheDetailsTranslationController,
         @inject(GeocacheDetailsHeaderActionRegistry) protected readonly headerActionRegistry: GeocacheDetailsHeaderActionRegistry,
         @inject(GeoAppWidgetEventsService) protected readonly widgetEventsService: GeoAppWidgetEventsService,
@@ -1110,6 +1113,11 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
     };
 
     /** Liens externes (description, fiche GC.com) : mini-browser ou externe selon la préférence `externalLinks.openMode`. */
+    private readonly showCoordinateTarget = async (target: MapSearchTarget): Promise<void> => {
+        const widget = await this.mapFactory.openGeneralMap();
+        widget.showSearchTarget(target);
+    };
+
     protected openExternalLink = (url: string): void => {
         void this.openCheckerUrl(url, this.preferencesController.getExternalLinksOpenMode());
     };
@@ -1797,6 +1805,7 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
                     onResetCoordinates: this.handleResetCoordinates,
                     onPushCorrectedCoordinates: this.handlePushCorrectedCoordinates,
                     onOpenExternalUrl: this.openExternalLink,
+                    onShowTarget: this.showCoordinateTarget,
                 }}
                 descriptionEditorProps={{
                     geocacheData: d!,

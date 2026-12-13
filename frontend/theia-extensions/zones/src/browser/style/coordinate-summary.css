@@ -1,0 +1,158 @@
+/* Fiche coordonnées : affichage compact corrigées/publiées (read mode). */
+.geoapp-coord {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.geoapp-coord__head {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.geoapp-coord__format {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--theia-descriptionForeground);
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.geoapp-coord__format select {
+    min-height: 26px;
+    min-width: 0;
+    font-size: 12px;
+}
+
+.geoapp-coord__rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.geoapp-coord-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    min-width: 0;
+    padding: 4px 0;
+}
+
+.geoapp-coord-row--corrected {
+    border-left: 2px solid var(--theia-charts-teal, #2aa198);
+    padding-left: 8px;
+}
+
+.geoapp-coord-row--published {
+    border-top: 1px solid color-mix(in srgb, var(--theia-panel-border) 60%, transparent);
+    padding-top: 8px;
+}
+
+.geoapp-coord-row__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--theia-descriptionForeground);
+    flex: none;
+    min-width: 70px;
+}
+
+.geoapp-coord-row--corrected .geoapp-coord-row__label {
+    color: var(--theia-foreground);
+    font-weight: 600;
+}
+
+.geoapp-coord-row__check {
+    color: var(--theia-charts-teal, #2aa198);
+}
+
+.geoapp-coord-row__value {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: var(--theia-code-font-family, monospace);
+    font-size: 14px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.geoapp-coord-row__value--raw {
+    font-weight: 400;
+    font-variant-numeric: normal;
+}
+
+.geoapp-coord-row__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+    max-width: 100%;
+    flex-wrap: wrap;
+}
+
+.geoapp-coord-row__external {
+    min-height: 24px;
+    max-width: 130px;
+    font-size: 11px;
+    padding: 0 4px;
+}
+
+.geoapp-coord__distance {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--theia-descriptionForeground);
+}
+
+.geoapp-coord__distance--warning .codicon {
+    color: var(--theia-editorWarning-foreground);
+}
+
+.geoapp-coord__compare {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.geoapp-coord__footer {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.geoapp-coord__feedback {
+    min-height: 14px;
+    font-size: 11px;
+    color: var(--theia-descriptionForeground);
+}
+
+.geoapp-coord__format select,
+.geoapp-coord button {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+}
+
+.geoapp-coord button:focus-visible,
+.geoapp-coord select:focus-visible {
+    outline: 2px solid var(--geoapp-focus, var(--theia-focusBorder));
+    outline-offset: 1px;
+}
+
+@container (max-width: 320px) {
+    .geoapp-coord-row__external {
+        max-width: 110px;
+    }
+}

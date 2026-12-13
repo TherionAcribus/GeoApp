@@ -206,7 +206,7 @@ export const MapView: React.FC<MapViewProps> = ({
             return;
         }
 
-        layerManagerRef.current?.showSearchResult(result.longitude, result.latitude, result.label);
+        layerManagerRef.current?.showSearchResult(result.longitude, result.latitude, result.label, result.comparison);
 
         if (result.bbox) {
             const [minLon, minLat, maxLon, maxLat] = result.bbox;
@@ -215,7 +215,11 @@ export const MapView: React.FC<MapViewProps> = ({
                 lonLatToMapCoordinate(maxLon, maxLat)
             ]);
             if (extent) {
-                view.fit(extent, { padding: [80, 80, 80, 80], maxZoom: 17, duration: mapDuration(400) });
+                const size = mapInstanceRef.current?.getSize() ?? [320, 320];
+                const pad = result.comparison
+                    ? Math.max(0, Math.min(80, Math.floor(Math.min(...size) / 4)))
+                    : 80;
+                view.fit(extent, { padding: [pad, pad, pad, pad], maxZoom: 17, duration: mapDuration(400) });
                 return;
             }
         }

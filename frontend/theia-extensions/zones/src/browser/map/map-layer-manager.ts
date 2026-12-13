@@ -14,6 +14,7 @@ import { createGeocacheStyleFromSprite, createClusterStyleFromSprite, createWayp
 import { lonLatToMapCoordinate } from './map-utils';
 import { createTileLayer, getTileProvider, DEFAULT_PROVIDER_ID } from './map-tile-providers';
 import { DetectedCoordinateHighlight, FormulaSolverPreviewOverlay } from './map-service';
+import type { MapSearchTarget } from './map-geocoding';
 
 export type MapLabelMode = 'none' | 'geocaches' | 'waypoints' | 'all';
 
@@ -1133,7 +1134,7 @@ export class MapLayerManager {
      * Affiche un marqueur temporaire pour un résultat de recherche d'adresse.
      * Remplace le marqueur précédent.
      */
-    showSearchResult(lon: number, lat: number, label?: string): void {
+    showSearchResult(lon: number, lat: number, label?: string, comparison?: MapSearchTarget['comparison']): void {
         this.searchResultSource.clear();
 
         if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
@@ -1148,6 +1149,18 @@ export class MapLayerManager {
             searchLabel: label || ''
         });
         this.searchResultSource.addFeature(feature);
+
+        if (comparison && Number.isFinite(comparison.longitude) && Number.isFinite(comparison.latitude)) {
+            const secondary = new Feature({
+                geometry: new Point(lonLatToMapCoordinate(comparison.longitude, comparison.latitude))
+            });
+            secondary.setProperties({
+                isSearchResult: true,
+                isSearchComparison: true,
+                searchLabel: comparison.label || ''
+            });
+            this.searchResultSource.addFeature(secondary);
+        }
     }
 
     /**
@@ -1162,16 +1175,17 @@ export class MapLayerManager {
      */
     private createSearchResultStyle(feature: Feature<Geometry>): Style {
         const label = String(feature.get('searchLabel') || '');
+        const isComparison = feature.get('isSearchComparison') === true;
         return new Style({
             image: new CircleStyle({
                 radius: 8,
-                fill: new Fill({ color: 'rgba(220, 20, 60, 0.85)' }),
+                fill: new Fill({ color: isComparison ? 'rgba(58, 126, 199, 0.85)' : 'rgba(220, 20, 60, 0.85)' }),
                 stroke: new Stroke({ color: '#ffffff', width: 2 })
             }),
             text: label
                 ? new Text({
                     text: label.length > 60 ? `${label.slice(0, 57)}…` : label,
-                    offsetY: -16,
+                    offsetY: isComparison ? 16 : -16,
                     font: '12px sans-serif',
                     fill: new Fill({ color: '#ffffff' }),
                     backgroundFill: new Fill({ color: 'rgba(0, 0, 0, 0.7)' }),

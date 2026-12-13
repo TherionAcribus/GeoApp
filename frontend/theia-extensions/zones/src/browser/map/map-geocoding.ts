@@ -24,7 +24,10 @@ export interface GeocodingResult {
 }
 
 /** Cible de recherche externe (palette universelle) : subset affichable d'un GeocodingResult. */
-export type MapSearchTarget = Pick<GeocodingResult, 'latitude' | 'longitude' | 'label' | 'bbox'>;
+export type MapSearchTarget = Pick<GeocodingResult, 'latitude' | 'longitude' | 'label' | 'bbox'> & {
+    /** Point secondaire à comparer (ex. coordonnées publiées face aux corrigées). */
+    comparison?: Pick<GeocodingResult, 'latitude' | 'longitude' | 'label'>;
+};
 
 /** Configuration de géocodage, dérivée des préférences GeoApp. */
 export interface GeocodingConfig {

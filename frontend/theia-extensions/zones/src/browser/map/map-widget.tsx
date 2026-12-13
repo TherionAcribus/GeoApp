@@ -1,4 +1,4 @@
-import { injectable, inject, postConstruct } from '@theia/core/shared/inversify';
+import { injectable, inject, postConstruct, LazyServiceIdentifier } from '@theia/core/shared/inversify';
 import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
 import { MessageService } from '@theia/core/lib/common/message-service';
 import { ConfirmDialog, Dialog, ApplicationShell } from '@theia/core/lib/browser';
@@ -121,7 +121,7 @@ export class MapWidget extends ReactWidget {
     constructor(
         @inject(MapService) protected readonly mapService: MapService,
         @inject(MessageService) protected readonly messageService: MessageService,
-        @inject(GeocacheTabsManager) protected readonly geocacheTabsManager: GeocacheTabsManager,
+        @inject(new LazyServiceIdentifier(() => GeocacheTabsManager)) protected readonly geocacheTabsManager: GeocacheTabsManager,
         @inject(PreferenceService) private readonly preferenceService: PreferenceService,
         @inject(GeocachesService) protected readonly geocachesService: GeocachesService,
         @inject(ZonesService) protected readonly zonesService: ZonesService,

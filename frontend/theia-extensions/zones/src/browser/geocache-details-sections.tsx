@@ -903,9 +903,6 @@ export const GeocacheOverviewSection: React.FC<GeocacheOverviewSectionProps> = (
         <GeocacheSection
             title={<><span className='codicon codicon-location geoapp-gcd-section-icon' aria-hidden='true' />Coordonnées</>}
             navigationId='coordinates'
-            meta={geocacheData.is_corrected ? (
-                <span className='geoapp-gcd-corrected'><span className='codicon codicon-check' aria-hidden='true' />Corrigées</span>
-            ) : undefined}
         >
             {coordinatesEditor}
         </GeocacheSection>

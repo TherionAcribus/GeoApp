@@ -211,7 +211,7 @@ export const GeocacheDetailsView: React.FC<GeocacheDetailsViewProps> = ({
 
                 <GeocacheOverviewSection
                     geocacheData={geocacheData}
-                    coordinatesEditor={<MemoCoordinatesEditor {...coordinatesEditorProps} />}
+                    coordinatesEditor={<MemoCoordinatesEditor key={geocacheData.id} {...coordinatesEditorProps} />}
                     logsSummaryEntries={logsSummaryEntries}
                     logsSummaryTotalCount={logsSummaryTotalCount}
                     isLogsSummaryLoading={isLogsSummaryLoading}
