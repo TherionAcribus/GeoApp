@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { CommandService } from '@theia/core/lib/common';
-import { Button } from 'geoapp-ui';
+import { Button, IconButton } from 'geoapp-ui';
 import type { BackendApiClient } from 'theia-ide-zones-ext/lib/browser/backend-api-client';
 import type { ZonesService, ZoneDto } from 'theia-ide-zones-ext/lib/browser/zones-service';
 import type { GeoAppWidgetEventsService } from 'theia-ide-zones-ext/lib/browser/geoapp-widget-events-service';
@@ -71,6 +71,13 @@ export const WelcomeDashboard: React.FC<DashboardProps> = props => {
     const [showAllProgress, setShowAllProgress] = React.useState(false);
     const [showAllPlans, setShowAllPlans] = React.useState(false);
     const [gpxPickerOpen, setGpxPickerOpen] = React.useState(false);
+    const gpxPickerId = React.useId();
+    const gpxTrigger = React.useRef<HTMLButtonElement>(null);
+    const closeGpxPicker = (): void => {
+        setGpxPickerOpen(false);
+        gpxTrigger.current?.focus({ preventScroll: true });
+    };
+    const focusGpxPicker = React.useCallback((node: HTMLDivElement | null) => node?.focus(), []);
 
     // Zones pour l'import GPX : chargées seulement quand le sélecteur est ouvert.
     const fetchGpxZones = React.useCallback(
@@ -158,7 +165,7 @@ export const WelcomeDashboard: React.FC<DashboardProps> = props => {
                     <span aria-hidden='true' className='codicon codicon-layers' />
                     Mes zones
                 </Button>
-                <Button variant='secondary' aria-expanded={gpxPickerOpen} onClick={() => setGpxPickerOpen(!gpxPickerOpen)}>
+                <Button variant='secondary' ref={gpxTrigger} aria-expanded={gpxPickerOpen} aria-controls={gpxPickerOpen ? gpxPickerId : undefined} onClick={() => setGpxPickerOpen(!gpxPickerOpen)}>
                     <span aria-hidden='true' className='codicon codicon-cloud-upload' />
                     Importer un GPX
                 </Button>
@@ -170,9 +177,24 @@ export const WelcomeDashboard: React.FC<DashboardProps> = props => {
 
             {/* Cible d'import GPX : zones chargées seulement à la demande */}
             {gpxPickerOpen && (
-                <div className='geoapp-welcome-gpx-picker' role='group' aria-label='Zone de destination du GPX'>
+                <div
+                    className='geoapp-welcome-gpx-picker'
+                    role='group'
+                    aria-label='Zone de destination du GPX'
+                    id={gpxPickerId}
+                    tabIndex={-1}
+                    ref={focusGpxPicker}
+                    onKeyDown={e => {
+                        if (e.key === 'Escape') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            closeGpxPicker();
+                        }
+                    }}
+                >
                     <div className='geoapp-welcome-section-head'>
                         <h2 className='geoapp-welcome-section-title'>Choisir la zone de destination</h2>
+                        <IconButton icon='codicon-close' label='Fermer le choix de zone' onClick={closeGpxPicker} />
                     </div>
                     {gpxZones.status === 'loading' ? (
                         <p className='geoapp-welcome-muted' role='status'>Chargement des zones…</p>
@@ -206,7 +228,7 @@ export const WelcomeDashboard: React.FC<DashboardProps> = props => {
                 <div className='geoapp-welcome-col'>
                     <section className='geoapp-welcome-section' aria-labelledby='geoapp-welcome-activity'>
                         <div className='geoapp-welcome-section-head'>
-                            <h2 id='geoapp-welcome-activity' className='geoapp-welcome-section-title'>Reprendre mon activité</h2>
+                            <h2 id='geoapp-welcome-activity' className='geoapp-welcome-section-title'><span aria-hidden='true' className='codicon codicon-history geoapp-welcome-section-icon' />Reprendre mon activité</h2>
                             {history.length > 0 && (
                                 <Button variant='ghost' onClick={() => { clearHistory(base); }} title='Effacer l’historique local'>
                                     Effacer
@@ -261,7 +283,7 @@ export const WelcomeDashboard: React.FC<DashboardProps> = props => {
                 <div className='geoapp-welcome-col'>
                     <section className='geoapp-welcome-section' aria-labelledby='geoapp-welcome-progress'>
                         <div className='geoapp-welcome-section-head'>
-                            <h2 id='geoapp-welcome-progress' className='geoapp-welcome-section-title'>Résolutions en cours</h2>
+                            <h2 id='geoapp-welcome-progress' className='geoapp-welcome-section-title'><span aria-hidden='true' className='codicon codicon-key geoapp-welcome-section-icon' />Résolutions en cours</h2>
                         </div>
                         {sectionBody(
                             inProgress,
@@ -292,7 +314,7 @@ export const WelcomeDashboard: React.FC<DashboardProps> = props => {
 
                     <section className='geoapp-welcome-section' aria-labelledby='geoapp-welcome-plans'>
                         <div className='geoapp-welcome-section-head'>
-                            <h2 id='geoapp-welcome-plans' className='geoapp-welcome-section-title'>Plans de sortie</h2>
+                            <h2 id='geoapp-welcome-plans' className='geoapp-welcome-section-title'><span aria-hidden='true' className='codicon codicon-calendar geoapp-welcome-section-icon' />Plans de sortie</h2>
                         </div>
                         {sectionBody(
                             planState,

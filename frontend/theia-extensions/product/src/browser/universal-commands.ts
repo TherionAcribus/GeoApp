@@ -26,4 +26,5 @@ export const UNIVERSAL_SEARCH_COMMANDS: { id: string; label: string; icon: strin
     { id: OPEN, label: 'Espaces de travail', icon: 'codicon-layout' },
     ...PRESETS.map(p => ({ id: presetCommand(p.id), label: `Espace : ${p.label}`, icon: `codicon-${p.icon}` })),
     { id: RESTORE, label: 'Restaurer ma disposition', icon: 'codicon-discard' },
+    { id: 'geoapp.tasks.probe', label: 'Tester la connexion au serveur', icon: 'codicon-plug' },
 ];

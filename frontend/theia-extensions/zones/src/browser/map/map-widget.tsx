@@ -6,6 +6,7 @@ import { MAXIMIZED_CLASS } from '@theia/core/lib/browser/shell/application-shell
 import * as React from 'react';
 import { fromLonLat, toLonLat } from 'ol/proj';
 import { MapView, MapViewPreferences } from './map-view';
+import { mapDuration } from './map-motion';
 import type { MapSearchTarget } from './map-geocoding';
 import { MapArea, rememberMapArea } from './map-placement';
 import { MapService, MapViewState } from './map-service';
@@ -180,7 +181,7 @@ export class MapWidget extends ReactWidget {
         view.animate({
             center: fromLonLat(state.center),
             zoom: state.zoom,
-            duration: 400
+            duration: mapDuration(400)
         });
     }
 

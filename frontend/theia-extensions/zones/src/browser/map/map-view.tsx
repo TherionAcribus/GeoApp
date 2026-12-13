@@ -6,6 +6,7 @@ import { defaults as defaultInteractions } from 'ol/interaction';
 import Overlay from 'ol/Overlay';
 import Feature from 'ol/Feature';
 import { Geometry, Point } from 'ol/geom';
+import { mapDuration } from './map-motion';
 import 'ol/ol.css';
 import '../../../src/browser/map/map-widget.css';
 import { MapLayerManager, MapGeocache, MapLabelMode, ClusteringMode } from './map-layer-manager';
@@ -214,7 +215,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 lonLatToMapCoordinate(maxLon, maxLat)
             ]);
             if (extent) {
-                view.fit(extent, { padding: [80, 80, 80, 80], maxZoom: 17, duration: 400 });
+                view.fit(extent, { padding: [80, 80, 80, 80], maxZoom: 17, duration: mapDuration(400) });
                 return;
             }
         }
@@ -222,7 +223,7 @@ export const MapView: React.FC<MapViewProps> = ({
         view.animate({
             center: lonLatToMapCoordinate(result.longitude, result.latitude),
             zoom: Math.max(view.getZoom() ?? 12, 15),
-            duration: 400
+            duration: mapDuration(400)
         });
     }, []);
 
@@ -420,13 +421,13 @@ export const MapView: React.FC<MapViewProps> = ({
 
             const extent = calculateExtent(coords);
             if (extent) {
-                view.fit(extent, { padding: [60, 60, 60, 60], maxZoom: 17, duration: 300 });
+                view.fit(extent, { padding: [60, 60, 60, 60], maxZoom: 17, duration: mapDuration(300) });
                 return;
             }
 
             const center = (clusterFeature.getGeometry() as Point | undefined)?.getCoordinates();
             if (center) {
-                view.animate({ center, zoom: Math.min((view.getZoom() ?? 10) + 2, 19), duration: 300 });
+                view.animate({ center, zoom: Math.min((view.getZoom() ?? 10) + 2, 19), duration: mapDuration(300) });
             }
         };
 
@@ -801,7 +802,7 @@ export const MapView: React.FC<MapViewProps> = ({
             view.animate({
                 center: coordinate,
                 zoom: Math.max(view.getZoom() || 10, 15),
-                duration: 500
+                duration: mapDuration(500)
             });
         });
 
@@ -859,7 +860,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 const currentZoom = view.getZoom() ?? 13;
                 view.animate({
                     center: coordinate,
-                    duration: 400,
+                    duration: mapDuration(400),
                     zoom: currentZoom < 15 ? 15 : currentZoom
                 });
             }
@@ -901,7 +902,7 @@ export const MapView: React.FC<MapViewProps> = ({
                     const currentZoom = view.getZoom() ?? 13;
                     view.animate({
                         center: coordinate,
-                        duration: 400,
+                        duration: mapDuration(400),
                         zoom: currentZoom < 13 ? 13 : currentZoom
                     });
                 }
@@ -988,7 +989,7 @@ export const MapView: React.FC<MapViewProps> = ({
             view.fit(extent, {
                 padding: [50, 50, 50, 50],
                 maxZoom: 15,
-                duration: 500
+                duration: mapDuration(500)
             });
             fittedGeocacheKeyRef.current = geocacheKey;
         }

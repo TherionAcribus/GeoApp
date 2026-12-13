@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { CommandService } from '@theia/core/lib/common';
-import { Button, SearchInput } from 'geoapp-ui';
+import { Button, IconButton, SearchInput } from 'geoapp-ui';
 import type { BackendApiClient } from 'theia-ide-zones-ext/lib/browser/backend-api-client';
 import { useDashboardList } from './dashboard-list';
 
@@ -76,6 +76,13 @@ export interface DashboardToolsProps {
 export const DashboardTools: React.FC<DashboardToolsProps> = ({ api, base, commands }) => {
     const [toolKeys, setToolKeys] = React.useState<ToolKey[]>(() => readTools(base));
     const [customizeOpen, setCustomizeOpen] = React.useState(false);
+    const customizeId = React.useId();
+    const customizeTrigger = React.useRef<HTMLButtonElement>(null);
+    const closeCustomize = (): void => {
+        setCustomizeOpen(false);
+        customizeTrigger.current?.focus({ preventScroll: true });
+    };
+    const focusCustomizeFilter = React.useCallback((node: HTMLInputElement | null) => node?.focus(), []);
     const [pluginFilter, setPluginFilter] = React.useState('');
 
     // Backend changé : relire les favoris du nouveau scope.
@@ -138,8 +145,8 @@ export const DashboardTools: React.FC<DashboardToolsProps> = ({ api, base, comma
     return (
         <section className='geoapp-welcome-section' aria-labelledby='geoapp-welcome-tools'>
             <div className='geoapp-welcome-section-head'>
-                <h2 id='geoapp-welcome-tools' className='geoapp-welcome-section-title'>Mes outils favoris</h2>
-                <Button variant='ghost' aria-expanded={customizeOpen} onClick={() => setCustomizeOpen(!customizeOpen)}>Personnaliser</Button>
+                <h2 id='geoapp-welcome-tools' className='geoapp-welcome-section-title'><span aria-hidden='true' className='codicon codicon-tools geoapp-welcome-section-icon' />Mes outils favoris</h2>
+                <Button variant='ghost' ref={customizeTrigger} aria-expanded={customizeOpen} aria-controls={customizeOpen ? customizeId : undefined} onClick={() => setCustomizeOpen(!customizeOpen)}>Personnaliser</Button>
             </div>
             {resolvedTools.length === 0 ? (
                 <p className='geoapp-welcome-muted'>
@@ -165,14 +172,30 @@ export const DashboardTools: React.FC<DashboardToolsProps> = ({ api, base, comma
                 </ul>
             )}
             {customizeOpen && (
-                <div className='geoapp-welcome-customize' role='group' aria-label='Personnaliser les outils'>
-                    <SearchInput
-                        label='Filtrer les outils'
-                        className='geoapp-welcome-customize-filter'
-                        placeholder='Filtrer…'
-                        value={pluginFilter}
-                        onChange={e => setPluginFilter(e.target.value)}
-                    />
+                <div
+                    className='geoapp-welcome-customize'
+                    role='group'
+                    aria-label='Personnaliser les outils'
+                    id={customizeId}
+                    onKeyDown={e => {
+                        if (e.key === 'Escape') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            closeCustomize();
+                        }
+                    }}
+                >
+                    <div className='geoapp-welcome-customize-search'>
+                        <SearchInput
+                            ref={focusCustomizeFilter}
+                            label='Filtrer les outils'
+                            className='geoapp-welcome-customize-filter'
+                            placeholder='Filtrer…'
+                            value={pluginFilter}
+                            onChange={e => setPluginFilter(e.target.value)}
+                        />
+                        <IconButton icon='codicon-close' label='Fermer la personnalisation' onClick={closeCustomize} />
+                    </div>
                     <div className='geoapp-welcome-customize-list'>
                         {builtinRows.map(([id, label]) => (
                             <label key={id} className='geoapp-welcome-customize-row'>

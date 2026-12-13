@@ -259,3 +259,30 @@ body {
     min-width: min(420px, calc(100vw - 32px));
     box-sizing: border-box;
 }
+
+/* Mouvement réduit : toutes les transitions basées sur --geoapp-motion s'annulent. */
+@media (prefers-reduced-motion: reduce) {
+    body {
+        --geoapp-motion: 0ms;
+    }
+}
+
+/* Focus visible partagé sur les contrôles natifs des surfaces GeoApp. */
+:where(.geoapp-welcome, .geoapp-ws, .geoapp-us, .geoapp-zone-view, .theia-zones-tree-widget, .geoapp-activity, .geoapp-map-toolbar, .geoapp-map-settings, .geo-ui-menu)
+    :is(button, a, select, input):focus-visible {
+    outline: 2px solid var(--geoapp-focus);
+    outline-offset: 1px;
+}
+
+/* Couleurs forcées : limites explicites sur états pressés/actifs et focus. */
+@media (forced-colors: active) {
+    :where(.geoapp-welcome, .geoapp-ws, .geoapp-us, .geoapp-zone-view, .theia-zones-tree-widget, .geoapp-activity)
+        :is(button, a, select, input):focus-visible {
+        outline: 2px solid Highlight;
+    }
+    :where(.geoapp-activity__tab[aria-pressed='true'], .geoapp-ws__card[aria-pressed='true'],
+           .geoapp-us-row[data-active='true'], .geo-ui-button[aria-pressed='true']) {
+        border-color: Highlight;
+        outline: 1px solid Highlight;
+    }
+}

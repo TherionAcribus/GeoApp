@@ -96,6 +96,10 @@ export class GeoAppMenuCleanupContribution implements FrontendApplicationContrib
             text: '$(search) Rechercher',
             tooltip: 'Recherche universelle (Ctrl+Alt+K)',
             command: 'geoapp.universalSearch.open',
+            accessibilityInformation: {
+                label: 'Rechercher dans GeoApp (Ctrl+Alt+K)',
+                role: 'button'
+            },
         });
     }
 

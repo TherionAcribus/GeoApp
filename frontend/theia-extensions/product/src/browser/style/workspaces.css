@@ -8,7 +8,8 @@ dialog.geoapp-ws-dialog {
     padding: 0;
     width: min(560px, calc(100vw - 32px));
     max-width: 560px;
-    max-height: min(480px, calc(100vh - 64px));
+    max-height: min(680px, calc(100dvh - 32px));
+    box-sizing: border-box;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
 }
 
@@ -27,7 +28,7 @@ dialog.geoapp-ws-dialog::backdrop {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 12px 6px;
+    padding: 12px 16px 8px;
     flex: none;
 }
 
@@ -40,22 +41,13 @@ dialog.geoapp-ws-dialog::backdrop {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    padding: 4px 12px;
+    padding: 4px 16px;
     overflow-y: auto;
     min-height: 0;
+    scrollbar-gutter: stable;
 }
 
-@media (max-width: 420px) {
-    .geoapp-ws__grid {
-        grid-template-columns: 1fr;
-    }
 
-    .geoapp-ws__restore {
-        flex-wrap: wrap;
-        white-space: normal;
-        max-width: 100%;
-    }
-}
 
 .geoapp-ws__card {
     display: flex;
@@ -100,7 +92,8 @@ dialog.geoapp-ws-dialog::backdrop {
 }
 
 .geoapp-ws__card-desc {
-    font-size: 0.82em;
+    font-size: max(12px, 0.88em);
+    line-height: 1.4;
     color: var(--theia-descriptionForeground);
     white-space: normal;
     overflow-wrap: anywhere;
@@ -196,7 +189,7 @@ dialog.geoapp-ws-dialog::backdrop {
 }
 
 .geoapp-ws__footer-hint {
-    font-size: 0.82em;
+    font-size: max(12px, 0.88em);
     color: var(--theia-descriptionForeground);
 }
 
@@ -214,4 +207,34 @@ dialog.geoapp-ws-dialog::backdrop {
     margin: 0 3px;
     background: var(--theia-charts-teal, #2aa198);
     opacity: 0.6;
+}
+
+@media (max-width: 420px) {
+    .geoapp-ws__grid {
+        grid-template-columns: 1fr;
+    }
+
+    .geoapp-ws__card {
+        display: grid;
+        grid-template-columns: 60px minmax(0, 1fr);
+        column-gap: 8px;
+        align-items: center;
+    }
+
+    .geoapp-ws-schema {
+        grid-row: 1 / span 2;
+        height: 40px;
+    }
+
+    .geoapp-ws__restore {
+        flex-wrap: wrap;
+        white-space: normal;
+        max-width: 100%;
+    }
+}
+
+@media (max-width: 360px) {
+    .geoapp-ws__shortcut {
+        display: none;
+    }
 }

@@ -323,8 +323,9 @@
 }
 
 .geoapp-gc-actionbar__empty {
-    font-size: 0.82em;
-    opacity: 0.4;
+    font-size: max(11px, 0.87em);
+    opacity: 1;
+    color: var(--theia-descriptionForeground);
     font-style: italic;
     user-select: none;
 }
@@ -420,8 +421,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .geoapp-gc-actionbar__group,
     .geoapp-gc-action-btn__spinner {
-        animation-duration: 2s;
+        animation: none;
     }
 }
 

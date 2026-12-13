@@ -57,6 +57,10 @@ export class GeoAppAiSetupReminderContribution implements FrontendApplicationCon
                 alignment: StatusBarAlignment.LEFT,
                 priority: 1,
                 command: GeoAppAiSetupCommandId,
+                accessibilityInformation: {
+                    label: 'IA GeoApp prête — activer pour ouvrir les réglages IA',
+                    role: 'button'
+                },
             });
             return;
         }
@@ -70,6 +74,10 @@ export class GeoAppAiSetupReminderContribution implements FrontendApplicationCon
             alignment: StatusBarAlignment.LEFT,
             priority: 1,
             command: GeoAppAiSetupCommandId,
+            accessibilityInformation: {
+                label: "IA GeoApp à configurer — activer pour ouvrir l'assistant",
+                role: 'button'
+            },
         });
     }
 

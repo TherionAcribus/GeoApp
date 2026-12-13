@@ -110,6 +110,16 @@ html.geoapp-expedition body {
     --theia-scrollbarSlider-background: rgba(166, 182, 193, 0.2);
     --theia-scrollbarSlider-hoverBackground: rgba(166, 182, 193, 0.35);
     --theia-scrollbarSlider-activeBackground: rgba(45, 212, 191, 0.5);
+
+    --theia-editorWidget-background: #1b232a;
+    --theia-quickInput-background: #1b232a;
+    --theia-quickInputList-focusBackground: #165451;
+    --theia-quickInputList-focusForeground: #e6edf0;
+    --theia-badge-background: #23494b;
+    --theia-badge-foreground: #dcfff8;
+    --theia-progressBar-background: #2dd4bf;
+    --theia-keybindingLabel-background: #10171c;
+    --theia-keybindingLabel-border: #45606b;
 }
 
 .gs-blue-header {
@@ -175,7 +185,9 @@ ul.theia-aboutExtensions {
 .geoapp-welcome {
     display: flex;
     flex-direction: column;
-    padding: 24px clamp(20px, 4vw, 40px);
+    padding: 24px clamp(8px, 4%, 40px);
+    min-width: 170px;
+    overflow-x: auto;
     max-width: 1100px;
     margin: 0 auto;
     min-height: 100%;
@@ -230,6 +242,7 @@ ul.theia-aboutExtensions {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    min-width: 0;
 }
 
 .geoapp-welcome-app-name {
@@ -237,6 +250,7 @@ ul.theia-aboutExtensions {
     font-weight: 700;
     margin: 0;
     letter-spacing: -0.5px;
+    white-space: nowrap;
     color: var(--theia-foreground);
 }
 
@@ -330,12 +344,44 @@ ul.theia-aboutExtensions {
     margin-bottom: 20px;
 }
 
+.geoapp-welcome-primary .geo-ui-button {
+    box-sizing: border-box;
+    min-height: 32px;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: break-word;
+    padding-block: 5px;
+}
+
 .geoapp-welcome-primary .geoapp-welcome-search {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 8px;
-    min-height: 32px;
-    padding: 0 14px;
+    flex: 1 1 auto;
+    padding: 5px 14px;
+}
+
+@container (max-width: 900px) {
+    .geoapp-welcome-primary {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .geoapp-welcome-primary .geoapp-welcome-search {
+        grid-column: 1 / -1;
+    }
+}
+
+@container (max-width: 620px) {
+    .geoapp-welcome-primary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container (max-width: 300px) {
+    .geoapp-welcome-primary {
+        grid-template-columns: 1fr;
+    }
 }
 
 .geoapp-welcome-search .geoapp-kbd {
@@ -389,10 +435,17 @@ ul.theia-aboutExtensions {
 }
 
 .geoapp-welcome-section-title {
-    font-size: 1rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 1.05rem;
     font-weight: 600;
     margin: 0;
     color: var(--theia-foreground);
+}
+
+.geoapp-welcome-section-icon {
+    color: var(--theia-textLink-foreground);
 }
 
 .geoapp-welcome-filters {
@@ -420,7 +473,8 @@ ul.theia-aboutExtensions {
     width: 100%;
     padding: 7px 4px;
     font: inherit;
-    font-size: 0.85rem;
+    font-size: max(12px, 0.93rem);
+    line-height: 1.4;
     text-align: left;
     background: none;
     border: none;
@@ -456,7 +510,7 @@ ul.theia-aboutExtensions {
 
 .geoapp-welcome-row-meta {
     flex-shrink: 0;
-    font-size: 0.75rem;
+    font-size: max(11px, 0.83rem);
     color: var(--theia-descriptionForeground);
     white-space: nowrap;
     overflow: hidden;
@@ -573,3 +627,86 @@ ul.theia-aboutExtensions {
     .geoapp-welcome .gs-preference { white-space: normal; flex-wrap: wrap; }
 }
 
+
+/* Entrée douce des surfaces éphémères (thème et structure inchangés). */
+@media (prefers-reduced-motion: no-preference) {
+    @keyframes geoapp-enter {
+        from { opacity: 0; transform: translateY(4px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    .geoapp-ws-dialog[open],
+    .geoapp-universal-search-dialog[open],
+    .geoapp-welcome-customize,
+    .geoapp-welcome-gpx-picker,
+    .geoapp-map-settings:popover-open,
+    .geoapp-gc-columns-menu:popover-open {
+        animation: geoapp-enter 140ms ease-out;
+    }
+    .geoapp-welcome-hero,
+    .geoapp-welcome-columns {
+        animation: geoapp-enter 180ms ease-out backwards;
+    }
+    .geoapp-welcome-columns {
+        animation-delay: 45ms;
+    }
+}
+
+/* Ne pas encombrer la barre d'état avec les compteurs Theia à zéro. */
+#theia-statusBar #status-bar-problem-marker-status[aria-label^="$(codicon-error) 0 $(codicon-warning) 0,"] {
+    display: none;
+}
+
+/* Icônes compactes en fenêtre étroite : texte éteint, pictogramme gardé. */
+@media (max-width: 620px) {
+    #theia-statusBar #status-bar-geoapp-search,
+    #theia-statusBar #status-bar-geoapp-ai-setup-status {
+        font-size: 0;
+    }
+    #theia-statusBar #status-bar-geoapp-search .codicon,
+    #theia-statusBar #status-bar-geoapp-ai-setup-status .codicon {
+        font-size: 14px;
+    }
+}
+
+
+/* Ligne de filtre + fermeture du panneau de personnalisation. */
+.geoapp-welcome-customize-search {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+
+.geoapp-welcome-customize-filter {
+    flex: 1;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.geoapp-welcome-gpx-picker:focus-visible {
+    outline: 2px solid var(--geoapp-focus, var(--theia-focusBorder));
+    outline-offset: -2px;
+}
+
+/* Barre de menus : défilement horizontal plutôt qu'items coupés en fenêtre étroite. */
+@media (max-width: 520px) {
+    [id='theia:menubar'] {
+        min-width: 0;
+        max-width: calc(100vw - 28px);
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: thin;
+    }
+    [id='theia:menubar'] .lm-MenuBar-content {
+        width: max-content;
+    }
+    [id='theia:menubar'] .lm-MenuBar-item {
+        padding-inline: 5px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #theia-statusBar [id^='status-bar-geoapp-'] .codicon-modifier-spin {
+        animation: none;
+    }
+}

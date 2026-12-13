@@ -147,6 +147,10 @@ export class ActivityContribution implements FrontendApplicationContribution, Co
                 : 'Tester la connexion au serveur GeoApp',
             command: ACTIVITY_COMMANDS.PROBE,
             className: 'geoapp-status-geoapp-backend-status',
+            accessibilityInformation: {
+                label: `Serveur GeoApp : ${this.probed ? (reachable ? 'connecté' : 'hors ligne') : 'non testé'} — activer pour retester`,
+                role: 'button'
+            },
         });
     }
 
@@ -188,6 +192,10 @@ export class ActivityContribution implements FrontendApplicationContribution, Co
             tooltip,
             command: ACTIVITY_COMMANDS.OPEN,
             className: 'geoapp-status-geoapp-activity-status',
+            accessibilityInformation: {
+                label: `Tâches GeoApp : ${tooltip} — activer pour ouvrir le panneau`,
+                role: 'button'
+            },
         });
     }
 
@@ -290,6 +298,10 @@ export class ActivityContribution implements FrontendApplicationContribution, Co
             tooltip: `Zone ${status.name}${status.count !== undefined ? ` — ${status.count} géocaches` : ' — chargement…'}${status.selected > 0 ? ` — ${status.selected} sélectionnée${status.selected > 1 ? 's' : ''}` : ''}`,
             command: 'zones:open',
             className: 'geoapp-status-geoapp-zone-status',
+            accessibilityInformation: {
+                label: `Zone ${status.name}${status.selected > 0 ? `, ${status.selected} sélectionnée${status.selected > 1 ? 's' : ''}` : ''} — activer pour ouvrir les zones`,
+                role: 'button'
+            },
         });
     }
 

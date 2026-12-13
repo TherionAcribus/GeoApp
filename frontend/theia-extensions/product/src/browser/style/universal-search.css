@@ -87,6 +87,7 @@
 .geoapp-us-row[data-active="true"] {
     background: var(--theia-list-activeSelectionBackground, var(--theia-list-hoverBackground));
     color: var(--theia-list-activeSelectionForeground, inherit);
+    box-shadow: inset 3px 0 0 currentColor;
 }
 
 .geoapp-us-row[data-active="true"] .geoapp-us-icon,
@@ -100,7 +101,7 @@
     color: var(--theia-descriptionForeground);
 }
 
-.geoapp-us-row:hover {
+.geoapp-us-row:not([data-active="true"]):hover {
     background: var(--theia-list-hoverBackground);
 }
 
@@ -119,12 +120,12 @@
 }
 
 .geoapp-us-sub {
+    font-size: max(12px, 0.85em);
     flex: none;
     max-width: 38%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11px;
     color: var(--theia-descriptionForeground);
 }
 

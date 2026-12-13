@@ -19,7 +19,7 @@
 
 @media (prefers-reduced-motion: reduce) {
     .geoapp-gcd-refresh-icon--spinning {
-        animation-duration: 2.5s;
+        animation: none;
     }
 }
 

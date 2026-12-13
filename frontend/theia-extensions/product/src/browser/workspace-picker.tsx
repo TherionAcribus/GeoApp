@@ -71,13 +71,42 @@ function PresetSchematic({ id }: { id: PresetId }): React.ReactElement {
 }
 
 export function WorkspacePicker({ current, hasBaseline, onChoose, onRestore, onDismiss }: WorkspacePickerProps): React.ReactElement {
+    const onGridKeyDown = (event: React.KeyboardEvent<HTMLElement>): void => {
+        const target = event.target as HTMLElement;
+        if (target.tagName !== 'BUTTON') {
+            return;
+        }
+        const cards = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('.geoapp-ws__card'));
+        const index = cards.indexOf(target);
+        if (index < 0) {
+            return;
+        }
+        // Nombre de colonnes réel : deux premières cartes alignées => 2 colonnes.
+        const columns = cards.length > 1 && cards[1].offsetTop === cards[0].offsetTop ? 2 : 1;
+        let next = -1;
+        switch (event.key) {
+            case 'ArrowLeft': next = index - 1; break;
+            case 'ArrowRight': next = index + 1; break;
+            case 'ArrowUp': next = index - columns; break;
+            case 'ArrowDown': next = index + columns; break;
+            case 'Home': next = 0; break;
+            case 'End': next = cards.length - 1; break;
+            default: return;
+        }
+        if (next < 0 || next >= cards.length) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        cards[next].focus();
+    };
     return (
         <div className='geoapp-ws' role='presentation'>
             <div className='geoapp-ws__header'>
                 <span className='geoapp-ws__title'>Espaces de travail</span>
                 <IconButton icon='codicon-close' label='Fermer' onClick={onDismiss} />
             </div>
-            <div className='geoapp-ws__grid' role='group' aria-label='Espaces de travail'>
+            <div className='geoapp-ws__grid' role='group' aria-label='Espaces de travail' onKeyDown={onGridKeyDown}>
                 {PRESETS.map(p => {
                     const active = current === p.id;
                     return (

@@ -285,3 +285,9 @@
 .theia-zones-tree-widget .zone-node.zone-node--active {
     box-shadow: inset 2px 0 0 var(--theia-textLink-foreground);
 }
+
+@media (prefers-reduced-motion: reduce) {
+    .theia-zones-tree-widget .expand-icon {
+        transition: none;
+    }
+}

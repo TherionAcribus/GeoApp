@@ -122,11 +122,6 @@
     flex-shrink: 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .geoapp-map-toolbar__spinner {
-        animation: none;
-    }
-}
 
 /* Panneau flottant « Affichage de la carte » (popover natif, couche supérieure) */
 .geoapp-map-settings {
@@ -370,4 +365,15 @@
 
 .geoapp-map-no-data-text {
     font-size: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .geoapp-map-toolbar__spinner,
+    .geoapp-map-loading-spinner {
+        animation: none;
+    }
+
+    .geoapp-map-widget .ol-control button {
+        transition: none;
+    }
 }

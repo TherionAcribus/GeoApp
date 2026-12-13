@@ -118,6 +118,10 @@ export class WorkspaceContribution implements FrontendApplicationContribution, C
             tooltip: 'Espaces de travail — Ctrl+Alt+Maj+W pour choisir · Ctrl+Alt+Maj+R pour restaurer',
             command: OPEN,
             className: 'geoapp-status-workspace',
+            accessibilityInformation: {
+                label: `Espaces de travail${preset ? `, espace actif : ${preset.label}` : ''} — activer pour choisir`,
+                role: 'button'
+            },
         });
     }
 
