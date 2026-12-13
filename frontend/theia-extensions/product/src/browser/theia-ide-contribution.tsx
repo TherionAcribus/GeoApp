@@ -35,6 +35,7 @@ const GEOAPP_MENU_GROUPS: [string, string, [string, string][]][] = [
     ]],
     ['3_zones_tools', 'Outils', [
         ['geoapp.universalSearch.open', 'Recherche universelle'],
+        ['geoapp.tasks.open', 'Centre de tâches'],
         ['plugins.openBrowser', 'Plugins'],
         ['alphabets.openList', 'Alphabets'],
         ['geoapp.calculator.open', 'Calculatrice'],

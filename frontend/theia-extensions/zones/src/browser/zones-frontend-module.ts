@@ -3,6 +3,8 @@ import { FrontendApplicationContribution, WidgetFactory, bindViewContribution } 
 import { CommandContribution, MenuContribution } from '@theia/core/lib/common';
 import { bindRootContributionProvider } from '@theia/core/lib/common/contribution-provider';
 import { ZonesTreeWidget } from './zones-tree-widget';
+import { ActivityWidget } from './activity-widget';
+import { ActivityContribution } from './activity-contribution';
 import { ZonesFrontendContribution } from './zones-frontend-contribution';
 import { ZonesCommandContribution } from './zones-command-contribution';
 import { ZoneGeocachesWidget } from './zone-geocaches-widget';
@@ -152,6 +154,16 @@ export default new ContainerModule(bind => {
         id: ZonesTreeWidget.ID,
         createWidget: () => ctx.container.get(ZonesTreeWidget)
     })).inSingletonScope();
+
+    bind(ActivityWidget).toSelf();
+    bind(WidgetFactory).toDynamicValue(ctx => ({
+        id: ActivityWidget.ID,
+        createWidget: () => ctx.container.get(ActivityWidget)
+    })).inSingletonScope();
+
+    bind(ActivityContribution).toSelf().inSingletonScope();
+    bind(FrontendApplicationContribution).toService(ActivityContribution);
+    bind(CommandContribution).toService(ActivityContribution);
 
     // ZoneGeocachesWidget: instances gérées par ZoneTabsManager et le WidgetManager (plusieurs onglets possibles)
     bind(ZoneGeocachesWidget).toSelf();

@@ -50,6 +50,16 @@ export class GeoAppAiSetupReminderContribution implements FrontendApplicationCon
     }
 
     protected updateStatusBar(status: GeoAppAiSetupStatus): void {
+        if (status.ready && status.aiEnabled) {
+            void this.statusBar.setElement(STATUS_BAR_ENTRY_ID, {
+                text: '$(sparkle) IA prête',
+                tooltip: `IA configurée : ${status.defaultModelLabel ?? status.defaultModelId ?? 'modèle actif'}`,
+                alignment: StatusBarAlignment.LEFT,
+                priority: 1,
+                command: GeoAppAiSetupCommandId,
+            });
+            return;
+        }
         if (!this.shouldRemind(status)) {
             void this.statusBar.removeElement(STATUS_BAR_ENTRY_ID);
             return;

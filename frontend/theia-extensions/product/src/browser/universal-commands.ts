@@ -15,6 +15,7 @@ export const UNIVERSAL_SEARCH_COMMANDS: { id: string; label: string; icon: strin
     { id: 'alphabets.openList', label: 'Alphabets', icon: 'codicon-symbol-text' },
     { id: 'geoapp.calculator.open', label: 'Calculatrice', icon: 'codicon-symbol-operator' },
     { id: 'geoapp.ai.setup.open', label: 'Configurer l’IA', icon: 'codicon-sparkle' },
+    { id: 'geoapp.tasks.open', label: 'Centre de tâches', icon: 'codicon-checklist' },
     { id: 'geoapp.outing.plan.open', label: 'Checklist de sortie', icon: 'codicon-checklist' },
     { id: 'geoapp.gpsVisits.open', label: 'Visites GPS', icon: 'codicon-location' },
     { id: 'geoapp.friends.open', label: 'Amis', icon: 'codicon-organization' },

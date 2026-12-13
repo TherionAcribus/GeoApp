@@ -324,6 +324,16 @@ const BatchPluginExecutorComponent: React.FC<{
         }
         const taskId = currentRun.taskId;
 
+        // Pont vers le centre de tâches (zones) : événement DOM, aucune dépendance.
+        let lastReported = 'running';
+        const reportActivity = (status: string, percentage?: number, paused = false, failed = 0): void => {
+            lastReported = status;
+            window.dispatchEvent(new CustomEvent('geoapp-batch-activity', {
+                detail: { taskId, status, percentage, paused, failed, total: currentRun.geocacheIds.length }
+            }));
+        };
+        reportActivity('running');
+
         let cancelled = false;
         let timeoutId: number | undefined;
         let consecutiveErrors = 0;
@@ -408,6 +418,10 @@ const BatchPluginExecutorComponent: React.FC<{
                 }
 
                 applyBatchStatus(statusToApply, terminal);
+                const failedCount = typeof statusToApply.progress?.failed === 'number'
+                    ? statusToApply.progress.failed
+                    : (Array.isArray(statusToApply.results) ? statusToApply.results.filter((r: any) => r.status === 'failed').length : 0);
+                reportActivity(statusToApply.status, statusToApply.progress?.percentage, !!statusToApply.paused, failedCount);
 
                 // Arrêter le polling si la tâche est terminée
                 if (terminal) {
@@ -421,6 +435,7 @@ const BatchPluginExecutorComponent: React.FC<{
                 consecutiveErrors++;
                 console.error('Erreur lors du polling du statut:', error);
                 if (consecutiveErrors >= 5) {
+                    reportActivity('lost');
                     setState(prev => ({ ...prev, isExecuting: false }));
                     messageService.error('Erreur lors du suivi de l\'exécution batch');
                     return;
@@ -438,6 +453,10 @@ const BatchPluginExecutorComponent: React.FC<{
             cancelled = true;
             if (timeoutId !== undefined) {
                 window.clearTimeout(timeoutId);
+            }
+            // Suivi interrompu (widget démonté / relance) : jamais « annulé ».
+            if (!isTerminalStatus(lastReported) && lastReported !== 'lost') {
+                reportActivity('lost');
             }
         };
     }, [currentRun, config.geocaches, pluginsService, messageService]);

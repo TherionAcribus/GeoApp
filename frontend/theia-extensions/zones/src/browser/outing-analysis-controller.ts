@@ -16,6 +16,7 @@
  */
 
 import { inject, injectable, optional } from '@theia/core/shared/inversify';
+import { activities } from './activity-store';
 import { MessageService } from '@theia/core';
 import { PreferenceService } from '@theia/core/lib/common/preferences/preference-service';
 import { QuickInputService } from '@theia/core/lib/common/quick-pick-service';
@@ -299,9 +300,17 @@ export class OutingAnalysisController {
             },
             () => abortController.abort()
         );
+        // Centre de tâches : la préparation seule est suivie ici ; l'issue du
+        // modèle est connue plus tard, dans le chat — pas de promesse mensongère.
+        const activity = activities.start(
+            'Préparation IA',
+            `${ids.length} géocache${ids.length > 1 ? 's' : ''}`,
+            () => abortController.abort()
+        );
 
         try {
             if (idsToRefresh.length > 0) {
+                activity.report(undefined, 'Actualisation des logs…');
                 const failed = await this.refreshLogsFor(
                     idsToRefresh,
                     progress,
@@ -316,6 +325,7 @@ export class OutingAnalysisController {
             }
 
             progress.report({ message: 'Collecte des listings, attributs et logs…' });
+            activity.report(undefined, 'Collecte des données…');
             const outcome = await this.analyze(ids, request, abortController.signal);
 
             if (outcome.started) {
@@ -330,13 +340,19 @@ export class OutingAnalysisController {
                 );
             }
 
+            activity.finish(
+                outcome.started ? 'success' : 'warning',
+                outcome.started ? `Envoyée au chat · ${outcome.analyzed} géocaches` : 'Analyse non envoyée'
+            );
             return outcome;
         } catch (error) {
             if ((error as Error)?.name === 'AbortError') {
+                activity.finish('cancelled', 'Analyse annulée');
                 this.messages.warn('Analyse IA annulée');
                 return { started: false, analyzed: 0, warnings: [] };
             }
             console.error('[OutingAnalysisController] Analyse IA échouée', error);
+            activity.finish('error', 'Préparation impossible');
             this.messages.error(
                 `Impossible de préparer l'analyse IA : ${(error as Error)?.message ?? error}`
             );

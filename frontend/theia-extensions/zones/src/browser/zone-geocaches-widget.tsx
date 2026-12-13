@@ -17,6 +17,7 @@ import {
 import { ImportGpxDialog } from './import-gpx-dialog';
 import { ImportBookmarkListDialog } from './import-bookmark-list-dialog';
 import { ImportStreamResult, consumeImportStream } from './import-stream';
+import { activities } from './activity-store';
 import { ImportPocketQueryDialog } from './import-pocket-query-dialog';
 import { ImportProgressCallback } from './import-dialog-shell';
 import { MoveGeocacheDialog } from './move-geocache-dialog';
@@ -92,6 +93,8 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
 
     protected zoneId?: number;
     protected zoneName?: string;
+    /** Zone dont `rows` reflète le contenu : les compteurs d'état s'y limitent. */
+    protected loadedZoneId?: number;
     protected rows: Geocache[] = [];
     protected loading = false;
     /**
@@ -770,33 +773,34 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
     }
 
     /**
-     * Variante de `runWithConcurrency` qui affiche une notification de
-     * progression Theia (barre + compteur « done/total ») mise à jour au fil de
-     * l'avancement. Le `worker` gère sa propre erreur : un élément en échec est
-     * tout de même compté comme traité pour faire avancer la barre.
+     * Variante de `runWithConcurrency` qui publie la progression dans le centre
+     * de tâches (compteur « done/total »). Le `worker` gère sa propre erreur :
+     * un élément en échec est tout de même compté comme traité.
      */
     private async runBulkWithProgress<T>(
         items: T[],
         worker: (item: T) => Promise<void>,
-        options: { title: string; concurrency?: number }
+        options: { title: string; concurrency?: number; errorCount: () => number }
     ): Promise<void> {
         const total = items.length;
-        // showProgress est sur MessageService, pas sur ProgressService
-        const progress = await this.messages.showProgress({
-            text: options.title,
-            options: { cancelable: false, location: 'notification' }
-        });
+        const activity = activities.start(options.title, this.zoneName);
         let done = 0;
-        progress.report({ message: `0 / ${total}`, work: { done: 0, total } });
+        activity.report(0, `0 / ${total}`);
         try {
             await this.runWithConcurrency(items, async item => {
                 await worker(item);
                 done++;
-                progress.report({ message: `${done} / ${total}`, work: { done, total } });
+                activity.report(100 * done / total, `${done} / ${total}`);
             }, options.concurrency);
-        } finally {
-            progress.cancel();
+        } catch (e) {
+            activity.finish('error', `${done} / ${total} traitées`);
+            throw e;
         }
+        const errors = options.errorCount();
+        activity.finish(
+            errors ? (errors === total ? 'error' : 'warning') : 'success',
+            `${done} traitées · ${errors} en erreur`
+        );
     }
 
     private consumeImportStream(
@@ -1193,21 +1197,32 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
         }
 
         const controller = new AbortController();
+        const activity = activities.start(
+            'Import autour d’un point',
+            this.zones.find(z => z.id === targetZoneId)?.name ?? this.zoneName,
+            () => controller.abort()
+        );
+        let errorCount = 0;
         try {
             const summary = await this.importAroundService.run(targetZoneId, request, {
-                onProgress,
-                onError: message => this.messages.error(message),
+                onProgress: (percent, message) => {
+                    activity.report(percent, message);
+                    onProgress?.(percent, message);
+                },
+                onError: message => { errorCount++; this.messages.error(message); },
                 signal: controller.signal,
             });
 
-            this.messages.info(summary || 'Import terminé');
+            activity.finish(errorCount ? 'warning' : 'success', summary || 'Import terminé');
 
             await this.refreshZoneData();
         } catch (e) {
             if ((e as any)?.name === 'AbortError') {
+                activity.finish('cancelled', 'Import interrompu');
                 return;
             }
             console.error('Import around error', e);
+            activity.finish('error', 'Erreur lors de l’import autour');
             this.messages.error('Erreur lors de l\'import autour');
             throw e;
         }
@@ -1266,6 +1281,24 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
     }
 
     /** Configure le widget avec l'ID et le nom de la zone */
+    /** État publié dans la barre d'état : compteurs masqués tant que `rows` n'est
+     * pas la zone courante (chargement ou bascule en vol). */
+    getZoneStatus(): { id: number; name: string; count?: number; selected: number } | undefined {
+        if (this.zoneId === undefined) {
+            return undefined;
+        }
+        return {
+            id: this.zoneId,
+            name: this.zoneName ?? `Zone ${this.zoneId}`,
+            count: this.loadedZoneId === this.zoneId ? this.rows.length : undefined,
+            selected: this.selectedGeocacheIds.length,
+        };
+    }
+
+    protected notifyZoneStatusChanged(): void {
+        window.dispatchEvent(new Event('geoapp-zone-status-changed'));
+    }
+
     setZone(context: { zoneId: number; zoneName?: string }): void {
         // Une suppression en attente appartient à la zone qu'on quitte : elle
         // est confirmée, on l'exécute tout de suite plutôt que de la perdre.
@@ -1276,7 +1309,11 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
         }
         this.zoneId = context.zoneId;
         this.zoneName = context.zoneName;
+        if (this.loadedZoneId !== context.zoneId) {
+            this.loadedZoneId = undefined;
+        }
         this.lastAccessTimestamp = Date.now();
+        this.notifyZoneStatusChanged();
         // Remplacement « intelligent » d'un onglet déjà visible : la visite est
         // enregistrée d'emblée (l'onglet n'aura plus d'onActivateRequest).
         if (this.isVisible) {
@@ -1322,6 +1359,7 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
             });
         }
         this.reactivateMap();
+        this.notifyZoneStatusChanged();
     }
 
     /**
@@ -1426,6 +1464,7 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
      */
     protected handleSelectionChange(geocacheIds: number[]): void {
         this.selectedGeocacheIds = geocacheIds;
+        this.notifyZoneStatusChanged();
         this.findZoneMapWidget()?.setSelectedGeocaches(geocacheIds);
         if (this.outingMode) {
             this.update();
@@ -1461,6 +1500,7 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
 
         // Nouvelle référence de tableau : le tableau en dépend pour se réaligner.
         this.selectedGeocacheIds = [...next];
+        this.notifyZoneStatusChanged();
         this.update();
     }
 
@@ -1533,8 +1573,15 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
         if (!this.zoneId) {
             return;
         }
+        const zoneId = this.zoneId;
         try {
-            this.rows = await this.zonesService.listGeocaches<Geocache>(this.zoneId);
+            const rows = await this.zonesService.listGeocaches<Geocache>(zoneId);
+            if (this.zoneId !== zoneId) {
+                return;
+            }
+            this.rows = rows;
+            this.loadedZoneId = zoneId;
+            this.notifyZoneStatusChanged();
             this.update();
         } catch (e) {
             console.error('[ZoneGeocachesWidget] reloadRows error', e);
@@ -2210,11 +2257,19 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
 
     protected async load(): Promise<void> {
         if (!this.zoneId) { return; }
+        const zoneId = this.zoneId;
         this.loading = true;
         this.update();
         try {
             // Charger les géocaches
-            this.rows = await this.zonesService.listGeocaches<Geocache>(this.zoneId);
+            const rows = await this.zonesService.listGeocaches<Geocache>(zoneId);
+            // Une bascule de zone entre-temps rend ces lignes obsolètes.
+            if (this.zoneId !== zoneId) {
+                return;
+            }
+            this.rows = rows;
+            this.loadedZoneId = zoneId;
+            this.notifyZoneStatusChanged();
 
             // « Qui a trouvé quoi » : lecture locale, sans réseau geocaching.com.
             void this.loadFriendFinds();
@@ -2290,7 +2345,7 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
         const progress = await this.messages.showProgress({
             text: ids.length === 1
                 ? 'Géocache supprimée — Annuler pour la conserver'
-                : `${ids.length} géocache(s) supprimée(s) — Annuler pour les conserver`,
+                : `${ids.length} géocache${ids.length > 1 ? 's' : ''} supprimée${ids.length > 1 ? 's' : ''} — Annuler pour les conserver`,
             actions: ['Annuler'],
             options: { cancelable: false, location: 'notification' }
         });
@@ -2361,11 +2416,11 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
                 console.error('Delete error', e);
                 errorCount++;
             }
-        }, { title: `Suppression de ${ids.length} géocache(s)…` });
+        }, { title: `Suppression · ${ids.length} cache${ids.length > 1 ? 's' : ''}`, errorCount: () => errorCount });
         this.update();
         await this.refreshZoneData();
         if (errorCount > 0) {
-            this.messages.warn(`${ids.length - errorCount} géocache(s) supprimée(s), ${errorCount} en erreur`);
+            this.messages.warn(`${ids.length - errorCount} géocache${ids.length - errorCount > 1 ? 's' : ''} supprimée${ids.length - errorCount > 1 ? 's' : ''}, ${errorCount} en erreur`);
         }
     }
 
@@ -2386,14 +2441,12 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
                 console.error('Refresh error', e);
                 errorCount++;
             }
-        }, { title: `Rafraîchissement de ${ids.length} géocache(s)…`, concurrency: 3 });
+        }, { title: `Actualisation · ${ids.length} cache${ids.length > 1 ? 's' : ''}`, concurrency: 3, errorCount: () => errorCount });
 
         await this.load();
 
-        if (errorCount === 0) {
-            this.messages.info(`${refreshedCount} géocache(s) rafraîchie(s)`);
-        } else {
-            this.messages.warn(`${refreshedCount} géocache(s) rafraîchie(s), ${errorCount} en erreur`);
+        if (errorCount > 0) {
+            this.messages.warn(`${refreshedCount} géocache${refreshedCount > 1 ? 's' : ''} rafraîchie${refreshedCount > 1 ? 's' : ''}, ${errorCount} en erreur`);
         }
     }
 
@@ -2402,13 +2455,15 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
     }
 
     protected async handleRefresh(id: number): Promise<void> {
+        const gcCode = this.rows.find(r => r.id === id)?.gc_code;
+        const activity = activities.start(`Actualisation d’une géocache${gcCode ? ` · ${gcCode}` : ''}`, this.zoneName);
         try {
-            this.messages.info('Rafraîchissement en cours...');
             await this.geocachesService.refresh(id);
-            this.messages.info('Géocache rafraîchie');
+            activity.finish('success', 'Géocache rafraîchie');
             await this.load();
         } catch (e) {
             console.error('Refresh error', e);
+            activity.finish('error', 'Erreur lors du rafraîchissement');
             this.messages.error('Erreur lors du rafraîchissement');
         }
     }
@@ -2471,7 +2526,7 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
                 console.error(`Copy error for geocache ${geocacheId}:`, e);
                 errorCount++;
             }
-        }, { title: `Copie de ${geocacheIds.length} géocache(s)…` });
+        }, { title: `Copie · ${geocacheIds.length} cache${geocacheIds.length > 1 ? 's' : ''}`, errorCount: () => errorCount });
 
         await this.refreshZoneData();
 
@@ -2521,7 +2576,7 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
             // demande explicitement via `/api/geocaches/batch?full=1`.
             const response = await this.geocachesService.getBatch<GeocacheDetailsResponse>(geocacheIds, { full: true });
             if (response.missing.length > 0) {
-                this.messages.warn(`${response.missing.length} géocache(s) introuvable(s)`);
+                this.messages.warn(`${response.missing.length} géocache${response.missing.length > 1 ? 's' : ''} introuvable${response.missing.length > 1 ? 's' : ''}`);
             }
             const selectedGeocaches = response.geocaches;
             if (selectedGeocaches.length === 0) {
@@ -2609,7 +2664,7 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
                 console.error(`Move error for geocache ${geocacheId}:`, e);
                 errorCount++;
             }
-        }, { title: `Déplacement de ${geocacheIds.length} géocache(s)…` });
+        }, { title: `Déplacement · ${geocacheIds.length} cache${geocacheIds.length > 1 ? 's' : ''}`, errorCount: () => errorCount });
 
         await this.refreshZoneData();
 
@@ -2642,6 +2697,11 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
 
         const controller = new AbortController();
         this.importAbortController = controller;
+        const activity = activities.start(
+            'Import GPX',
+            this.zones.find(z => z.id === targetZoneId)?.name ?? this.zoneName,
+            () => controller.abort()
+        );
         try {
             this.isImporting = true;
             if (onProgress) {
@@ -2649,24 +2709,33 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
             }
 
             const response = await this.geocachesService.importGpx(file, targetZoneId, updateExisting, controller.signal);
-            const { lastMessage, hadError } = await this.consumeImportStream(response, onProgress);
+            const { lastMessage, hadError } = await this.consumeImportStream(
+                response,
+                (percent, message, extra) => {
+                    activity.report(percent, message);
+                    onProgress?.(percent, message, extra);
+                }
+            );
             if (hadError) {
                 // Erreur déjà affichée : garder la dialog ouverte pour réessayer.
+                activity.finish('error', 'Import incomplet');
                 await this.refreshZoneData();
                 return;
             }
-            this.messages.info(lastMessage || 'Import terminé');
+            activity.finish('success', lastMessage || 'Import terminé');
 
             // Fermer la dialog et recharger les données
             this.showImportDialog = false;
             await this.refreshZoneData();
         } catch (e) {
             if ((e as { name?: string })?.name === 'AbortError') {
+                activity.finish('cancelled', 'Import interrompu');
                 this.messages.info('Import interrompu');
                 onProgress?.(0, 'Import interrompu');
                 await this.refreshZoneData();
             } else {
                 console.error('Import GPX error', e);
+                activity.finish('error', 'Erreur lors de l’import');
                 this.messages.error(getErrorMessage(e, 'Erreur lors de l\'import du fichier GPX'));
                 onProgress?.(0, 'Erreur lors de l\'import');
             }
@@ -2688,27 +2757,41 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
 
         const controller = new AbortController();
         this.importAbortController = controller;
+        const activity = activities.start(
+            'Import Bookmark List',
+            this.zones.find(z => z.id === targetZoneId)?.name ?? this.zoneName,
+            () => controller.abort()
+        );
         this.isImporting = true;
         this.update();
 
         try {
             const response = await this.geocachesService.importBookmarkList(bookmarkCode, targetZoneId, updateExisting, controller.signal);
-            const { lastMessage, hadError } = await this.consumeImportStream(response, onProgress);
+            const { lastMessage, hadError } = await this.consumeImportStream(
+                response,
+                (percent, message, extra) => {
+                    activity.report(percent, message);
+                    onProgress?.(percent, message, extra);
+                }
+            );
             if (hadError) {
+                activity.finish('error', 'Import incomplet');
                 await this.refreshZoneData();
                 return;
             }
-            this.messages.info(lastMessage || 'Import terminé');
+            activity.finish('success', lastMessage || 'Import terminé');
 
             this.showBookmarkListDialog = false;
             await this.refreshZoneData();
         } catch (e) {
             if ((e as { name?: string })?.name === 'AbortError') {
+                activity.finish('cancelled', 'Import interrompu');
                 this.messages.info('Import interrompu');
                 onProgress?.(0, 'Import interrompu');
                 await this.refreshZoneData();
             } else {
                 console.error('Import bookmark list error', e);
+                activity.finish('error', 'Erreur lors de l’import');
                 this.messages.error(getErrorMessage(e, 'Erreur lors de l\'import de la liste de favoris'));
                 onProgress?.(0, 'Erreur lors de l\'import');
             }
@@ -2726,27 +2809,41 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
 
         const controller = new AbortController();
         this.importAbortController = controller;
+        const activity = activities.start(
+            'Import Pocket Query',
+            this.zones.find(z => z.id === targetZoneId)?.name ?? this.zoneName,
+            () => controller.abort()
+        );
         this.isImporting = true;
         this.update();
 
         try {
             const response = await this.geocachesService.importPocketQuery(pqCode, targetZoneId, updateExisting, controller.signal);
-            const { lastMessage, hadError } = await this.consumeImportStream(response, onProgress);
+            const { lastMessage, hadError } = await this.consumeImportStream(
+                response,
+                (percent, message, extra) => {
+                    activity.report(percent, message);
+                    onProgress?.(percent, message, extra);
+                }
+            );
             if (hadError) {
+                activity.finish('error', 'Import incomplet');
                 await this.refreshZoneData();
                 return;
             }
-            this.messages.info(lastMessage || 'Import terminé');
+            activity.finish('success', lastMessage || 'Import terminé');
 
             this.showPocketQueryDialog = false;
             await this.refreshZoneData();
         } catch (e) {
             if ((e as { name?: string })?.name === 'AbortError') {
+                activity.finish('cancelled', 'Import interrompu');
                 this.messages.info('Import interrompu');
                 onProgress?.(0, 'Import interrompu');
                 await this.refreshZoneData();
             } else {
                 console.error('Import pocket query error', e);
+                activity.finish('error', 'Erreur lors de l’import');
                 this.messages.error(getErrorMessage(e, 'Erreur lors de l\'import de la pocket query'));
                 onProgress?.(0, 'Erreur lors de l\'import');
             }
