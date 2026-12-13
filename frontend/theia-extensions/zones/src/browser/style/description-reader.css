@@ -1,0 +1,303 @@
+/* Lecteur de description (modes Original / Lecture / Analyse, zoom, recherche, agrandissement). */
+
+.geo-desc {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 900px;
+    min-width: 0;
+}
+
+.geo-desc[aria-busy='true'] .geo-desc__content {
+    opacity: 0.55;
+    transition: opacity var(--geoapp-motion, 0.15s) ease;
+}
+
+.geo-desc__controls {
+    position: sticky;
+    top: calc(var(--gcd-toolbar-height, 0px));
+    z-index: 2;
+    background: var(--theia-editor-background, var(--theia-editorWidget-background));
+    border-bottom: 1px solid var(--theia-editorGroup-border, var(--theia-contrastBorder, transparent));
+    padding: 2px 0 4px;
+}
+
+.geo-desc__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 8px;
+}
+
+.geo-desc__modes,
+.geo-desc__tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+}
+
+.geo-desc__mode-btn {
+    font-size: 12px;
+    padding: 2px 8px;
+    min-height: 26px;
+    border-radius: 4px;
+    color: var(--theia-descriptionForeground, var(--theia-foreground));
+}
+
+.geo-desc__mode-btn--active {
+    color: var(--theia-foreground);
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 0 var(--theia-focusBorder, #007fd4);
+}
+
+.geo-desc__tools .geo-ui-button,
+.geo-desc__find .geo-ui-button {
+    padding-inline: 4px;
+    min-width: 26px;
+}
+
+.geo-desc__sep {
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: var(--theia-editorGroup-border, var(--theia-contrastBorder));
+    opacity: 0.6;
+}
+
+.geo-desc__icon-btn,
+.geo-desc__zoom-reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 26px;
+    min-width: 26px;
+    padding: 0 5px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--theia-foreground);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+}
+
+.geo-desc__icon-btn:hover,
+.geo-desc__zoom-reset:hover {
+    background: var(--theia-toolbar-hoverBackground, var(--theia-list-hoverBackground));
+}
+
+.geo-desc__icon-btn--active {
+    background: var(--theia-list-activeSelectionBackground, rgba(4, 57, 94, 0.31));
+    color: var(--theia-list-activeSelectionForeground, var(--theia-foreground));
+}
+
+.geo-desc__find {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+}
+
+.geo-desc__find .geo-ui-field {
+    flex: 1 1 180px;
+    min-width: 0;
+    font-size: 12px;
+    padding: 3px 8px;
+}
+
+.geo-desc__find-count {
+    font-size: 11px;
+    color: var(--theia-descriptionForeground);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.geo-desc__status {
+    font-size: 11px;
+    color: var(--theia-descriptionForeground);
+}
+
+.geo-desc__content {
+    min-width: 0;
+}
+
+.geo-desc__surface {
+    max-width: 900px;
+    overflow-x: auto;
+    line-height: 1.55;
+}
+
+/* --- Mode Lecture : typographie uniforme, sans toucher au HTML injecté --- */
+
+.geo-desc--mode-reading .geo-desc__surface {
+    max-width: 74ch;
+    margin-inline: auto;
+    font-family: var(--theia-ui-font-family);
+    font-size: 16px;
+    line-height: 1.7;
+    color: var(--theia-foreground);
+}
+
+.geo-desc--mode-reading .geo-desc__listing :is(p, span, div, li, td, th, blockquote, font, center, b, strong, i, em, u, a) {
+    color: inherit !important;
+    background-color: transparent !important;
+    font-family: inherit !important;
+    font-size: inherit !important;
+}
+
+.geo-desc--mode-reading .geo-desc__listing h1,
+.geo-desc--mode-reading .geo-desc__listing h2,
+.geo-desc--mode-reading .geo-desc__listing h3,
+.geo-desc--mode-reading .geo-desc__listing h4,
+.geo-desc--mode-reading .geo-desc__listing h5,
+.geo-desc--mode-reading .geo-desc__listing h6 {
+    color: var(--theia-foreground) !important;
+    font-family: inherit !important;
+    line-height: 1.3;
+    margin: 0.8em 0 0.4em;
+}
+
+.geo-desc--mode-reading .geo-desc__listing h1 { font-size: 1.5em !important; }
+.geo-desc--mode-reading .geo-desc__listing h2 { font-size: 1.3em !important; }
+.geo-desc--mode-reading .geo-desc__listing h3 { font-size: 1.15em !important; }
+
+.geo-desc--mode-reading .geo-desc__listing a {
+    color: var(--theia-textLink-foreground, #3794ff) !important;
+}
+
+.geo-desc--mode-reading .geo-desc__listing pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.geo-desc--mode-reading .geo-desc__listing img {
+    max-width: 100%;
+    height: auto;
+}
+
+.geo-desc--mode-reading .geo-desc__listing td,
+.geo-desc--mode-reading .geo-desc__listing th {
+    padding: 4px 8px;
+}
+
+/* --- Mode Analyse : rapport heuristique au-dessus du listing --- */
+
+.geo-desc-analysis {
+    border: 1px solid var(--theia-editorGroup-border, var(--theia-contrastBorder));
+    border-radius: 4px;
+    padding: 8px 10px;
+    font-size: 12px;
+    max-width: 900px;
+}
+
+.geo-desc-analysis__hint {
+    font-weight: 600;
+    margin-bottom: 6px;
+    color: var(--theia-descriptionForeground, var(--theia-foreground));
+}
+
+.geo-desc-analysis__empty {
+    margin: 4px 0;
+    color: var(--theia-descriptionForeground);
+}
+
+.geo-desc-analysis__cat {
+    margin: 4px 0;
+}
+
+.geo-desc-analysis__cat summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.geo-desc-analysis__cat ul {
+    margin: 4px 0 4px 18px;
+    padding: 0;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.geo-desc-analysis__cat li {
+    margin: 2px 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    font-family: var(--theia-ui-font-family);
+}
+
+/* --- Recherche : surbrillance via l'API CSS Custom Highlight --- */
+
+::highlight(geo-desc-current) {
+    background-color: var(--theia-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33));
+    color: var(--theia-editor-foreground, inherit);
+}
+
+/* --- Boîte de dialogue agrandie --- */
+
+.geo-desc__dialog {
+    width: min(1100px, 92vw);
+    height: 88vh;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    border: 1px solid var(--theia-contrastBorder, transparent);
+    border-radius: 6px;
+    background: var(--theia-editor-background, var(--theia-editorWidget-background));
+    color: var(--theia-foreground);
+}
+
+.geo-desc__dialog::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.geo-desc--dialog {
+    height: 100%;
+    max-width: none;
+    padding: 10px 14px;
+    box-sizing: border-box;
+    overflow-y: auto;
+}
+
+.geo-desc--dialog .geo-desc__controls {
+    top: 0;
+}
+
+.geo-desc--dialog .geo-desc__surface,
+.geo-desc--dialog .geo-desc-analysis {
+    max-width: none;
+}
+
+.geo-desc--dialog.geo-desc--mode-reading .geo-desc__surface {
+    max-width: 74ch;
+    margin-inline: auto;
+}
+
+
+/* Focus visible commun */
+
+.geo-desc :is(button, select, input, summary, a):focus-visible {
+    outline: 2px solid var(--theia-focusBorder, #007fd4);
+    outline-offset: -1px;
+}
+
+/* Conteneurs étroits */
+
+@container (max-width: 430px) {
+    .geo-desc__toolbar {
+        gap: 2px 4px;
+    }
+
+    .geo-desc__mode-btn {
+        padding: 2px 5px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .geo-desc[aria-busy='true'] .geo-desc__content {
+        transition: none;
+    }
+}

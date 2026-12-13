@@ -7,6 +7,7 @@ import { TranslationProgress, TranslationPhaseStatus } from './geocache-details-
 import { GeoAppAiExecutionRecord } from '@mysterai/theia-plugins/lib/common/ai-model-contract';
 import { handleMenuArrowKeys } from './context-menu';
 import { GeocacheSection } from './geocache-section';
+import { DescriptionReader } from './description-reader';
 import '../../src/browser/style/geocache-details-header.css';
 
 export interface DescriptionEditorProps {
@@ -66,10 +67,7 @@ const mutedChipStyle: React.CSSProperties = {
     color: 'var(--theia-descriptionForeground, var(--theia-foreground))',
     opacity: 0.6
 };
-const descBoxStyle: React.CSSProperties = {
-    maxWidth: 900,
-    transition: 'opacity 0.15s ease'
-};
+
 const translateBannerStyle: React.CSSProperties = {
     display: 'flex',
     alignItems: 'center',
@@ -277,7 +275,6 @@ export const DescriptionEditor: React.FC<DescriptionEditorProps> = ({
     const [variant, setVariant] = React.useState<DescriptionVariant>(defaultVariant);
     const [isEditing, setIsEditing] = React.useState(false);
     const [isTranslateMenuOpen, setIsTranslateMenuOpen] = React.useState(false);
-    const descriptionRef = React.useRef<HTMLDivElement>(null);
     const translateMenuRef = React.useRef<HTMLDivElement>(null);
     const editorRef = React.useRef<HTMLDivElement>(null);
     const savedSelectionRef = React.useRef<Range | null>(null);
@@ -454,36 +451,6 @@ export const DescriptionEditor: React.FC<DescriptionEditorProps> = ({
     };
 
     const effectiveHtml = getEffectiveDescriptionHtml(geocacheData, variant);
-    // Le HTML provient de geocaching.com (contenu tiers non maîtrisé) : on le nettoie avant
-    // injection pour neutraliser tout script/handler. Mémoïsé pour éviter de re-sanitiser à
-    // chaque render quand le HTML n'a pas changé.
-    const sanitizedHtml = React.useMemo(() => DOMPurify.sanitize(effectiveHtml), [effectiveHtml]);
-
-    React.useEffect(() => {
-        const handleLinkClick = (e: MouseEvent) => {
-            const target = e.target as HTMLElement;
-            const link = target.closest('a');
-            if (link && link.href && (link.href.startsWith('http://') || link.href.startsWith('https://'))) {
-                e.preventDefault();
-                e.stopPropagation();
-
-                if (onOpenExternalUrl) {
-                    onOpenExternalUrl(link.href);
-                } else {
-                    window.open(link.href, '_blank', 'noopener,noreferrer');
-                }
-            }
-        };
-
-        const descElement = descriptionRef.current;
-        if (descElement) {
-            descElement.addEventListener('click', handleLinkClick);
-            return () => {
-                descElement.removeEventListener('click', handleLinkClick);
-            };
-        }
-        return undefined;
-    }, [onOpenExternalUrl, effectiveHtml]);
 
     const versionControls = (
         <>
@@ -654,10 +621,11 @@ export const DescriptionEditor: React.FC<DescriptionEditorProps> = ({
             ) : undefined}
 
             {!isEditing ? (
-                <div
-                    ref={descriptionRef}
-                    style={{ ...descBoxStyle, opacity: isAnyTranslating ? 0.55 : 1 }}
-                    dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
+                <DescriptionReader
+                    key={geocacheId}
+                    html={effectiveHtml}
+                    busy={!!isAnyTranslating}
+                    onOpenExternalUrl={onOpenExternalUrl}
                 />
             ) : (
                 <div style={{ display: 'grid', gap: 8, maxWidth: 900 }}>
