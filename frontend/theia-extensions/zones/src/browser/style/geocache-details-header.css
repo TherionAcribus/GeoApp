@@ -271,12 +271,16 @@
     opacity: 0.7;
 }
 
+.geoapp-gcd-section__toggle:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--theia-focusBorder) 12%, transparent);
+}
+
 .geoapp-gcd-section__toggle:hover:not(:disabled) .codicon {
     opacity: 1;
 }
 
 .geoapp-gcd-section__toggle:focus-visible {
-    outline: 1px solid var(--theia-focusBorder);
+    outline: 2px solid var(--theia-focusBorder);
     outline-offset: 1px;
 }
 
@@ -416,8 +420,10 @@
     overflow-x: clip;
 }
 
-.geoapp-gcd-content {
-    transition: opacity var(--geoapp-motion, 120ms) ease;
+@media (prefers-reduced-motion: no-preference) {
+    .geoapp-gcd-content {
+        transition: opacity var(--geoapp-motion, 120ms) ease;
+    }
 }
 
 /* ── Identité : icône de type + nom de la cache ── */
@@ -525,5 +531,35 @@
 
     .geoapp-gcd-jump {
         max-width: 130px;
+    }
+}
+
+/* ── Accès direct aux sections ─────────────────────────────── */
+.geoapp-gcd-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+.geoapp-gcd-nav__link {
+    min-height: var(--geoapp-control-height, 28px);
+    padding: 0 8px;
+    font-size: 12px;
+    gap: 5px;
+    white-space: nowrap;
+}
+
+.geoapp-gcd-nav .theia-button.geoapp-gcd-nav__link.is-current {
+    border-color: var(--theia-focusBorder);
+    color: var(--theia-textLink-foreground, var(--theia-focusBorder));
+    background: color-mix(in srgb, var(--theia-focusBorder) 12%, var(--theia-button-secondaryBackground));
+}
+
+/* Raccourcis seulement quand la barre a de la place : le <select>
+   « Sommaire » complet reste l'accès universel sur panneau étroit. */
+@container gcd-toolbar (max-width: 1100px) {
+    .geoapp-gcd-nav__link {
+        display: none;
     }
 }

@@ -11,6 +11,10 @@ body {
     --geoapp-space-lg: 16px;
     --geoapp-space-xl: 24px;
     --geoapp-radius-sm: 4px;
+    /* Hauteur des contrôles : 28px standard, 24px dans les zones denses
+     * (barres d'outils, badges, compteurs). */
+    --geoapp-control-height: 28px;
+    --geoapp-control-compact: 24px;
     --geoapp-radius-md: 6px;
     --geoapp-motion: 120ms;
 
@@ -30,7 +34,7 @@ body {
     align-items: center;
     justify-content: center;
     gap: var(--geoapp-space-xs);
-    min-height: 28px;
+    min-height: var(--geoapp-control-height);
     padding: 0 var(--geoapp-space-md);
     font: inherit;
     border: 1px solid transparent;
@@ -93,7 +97,7 @@ body {
 /* ── Champ de saisie ──────────────────────────────────────── */
 .geo-ui-field {
     min-width: 0;
-    min-height: 28px;
+    min-height: var(--geoapp-control-height);
     padding: 0 var(--geoapp-space-sm);
     font: inherit;
     color: var(--theia-input-foreground);
@@ -285,4 +289,44 @@ body {
         border-color: Highlight;
         outline: 1px solid Highlight;
     }
+}
+
+/* ── Alignement des contrôles dans les surfaces GeoApp ───────
+ * Mêmes hauteur, rayon et contour de focus pour les boutons Theia
+ * et les champs dans les surfaces produit. Portée limitée : le
+ * contenu HTML des descriptions n'est jamais visé. */
+:is(.geoapp-gcd-sheet, .geoapp-logs-panel, .geo-carnet, .geoapp-map-toolbar, .theia-zones-tree-widget, .geoapp-dashboard)
+    .theia-button.secondary,
+:is(.geoapp-gcd-sheet, .geoapp-logs-panel, .geo-carnet, .geoapp-map-toolbar, .theia-zones-tree-widget, .geoapp-dashboard)
+    button.geoapp-logs-panel__button,
+:is(.geoapp-gcd-sheet, .geoapp-logs-panel, .geo-carnet, .geoapp-map-toolbar, .theia-zones-tree-widget, .geoapp-dashboard)
+    button.geoapp-log-card__action {
+    min-height: var(--geoapp-control-height);
+    border-radius: var(--geoapp-radius-sm);
+    font: inherit;
+}
+
+:is(.geoapp-gcd-sheet, .geoapp-logs-panel, .geo-carnet, .geoapp-map-toolbar, .theia-zones-tree-widget, .geoapp-dashboard)
+    .theia-button.secondary:where(:not([aria-pressed=true], .is-active, .active)) {
+    background: var(--theia-button-secondaryBackground);
+    color: var(--theia-button-secondaryForeground);
+    border: 1px solid var(--theia-panel-border);
+}
+
+:is(.geoapp-gcd-sheet, .geoapp-logs-panel, .geo-carnet, .geoapp-map-toolbar, .theia-zones-tree-widget, .geoapp-dashboard)
+    .theia-button.secondary:where(:not([aria-pressed=true], .is-active, .active)):hover {
+    background: var(--theia-button-secondaryHoverBackground);
+}
+
+:is(.geoapp-gcd-sheet, .geoapp-logs-panel, .geo-carnet, .geoapp-map-toolbar, .theia-zones-tree-widget, .geoapp-dashboard)
+    :is(input.theia-input, select.theia-input, select.geo-ui-field, input[type='text'], input[type='number']) {
+    min-height: var(--geoapp-control-height);
+    border-radius: var(--geoapp-radius-sm);
+    border-color: var(--theia-input-border, transparent);
+}
+
+:is(.geoapp-gcd-sheet, .geoapp-logs-panel, .geo-carnet, .geoapp-map-toolbar, .theia-zones-tree-widget, .geoapp-dashboard)
+    :is(button, input, select, [tabindex]):focus-visible {
+    outline: 2px solid var(--theia-focusBorder);
+    outline-offset: -1px;
 }

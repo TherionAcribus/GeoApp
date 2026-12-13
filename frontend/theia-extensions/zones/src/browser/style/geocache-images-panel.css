@@ -838,3 +838,10 @@ button.geoapp-images-thumbnail-cancel:hover {
 .geoapp-gif-frame-viewer-loading .codicon {
     font-size: 24px;
 }
+
+/* Pas d'image du tout : un libellé sobre, pas de boîte vide imbriquée. */
+.geoapp-images-empty--bare {
+    border: none;
+    background: none;
+    padding: 4px 0;
+}

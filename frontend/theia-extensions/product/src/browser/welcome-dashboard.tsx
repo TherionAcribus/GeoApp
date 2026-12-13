@@ -132,7 +132,13 @@ export const WelcomeDashboard: React.FC<DashboardProps> = props => {
 
     const sectionBody = <T,>(state: SectionState<T>, emptyLabel: React.ReactNode, onRetry: () => void, render: (item: T) => React.ReactNode, items: T[]): React.ReactNode => {
         if (state.status === 'loading') {
-            return <p className='geoapp-welcome-muted' role='status'>Chargement…</p>;
+            return (
+                <div className='geoapp-welcome-skeleton' role='status'>
+                    <span className='geoapp-welcome-skeleton__line' aria-hidden='true' />
+                    <span className='geoapp-welcome-skeleton__line' aria-hidden='true' />
+                    <span className='geoapp-welcome-muted'>Chargement…</span>
+                </div>
+            );
         }
         if (state.status === 'error') {
             return (
@@ -145,7 +151,17 @@ export const WelcomeDashboard: React.FC<DashboardProps> = props => {
         if (items.length === 0) {
             return <p className='geoapp-welcome-muted'>{emptyLabel}</p>;
         }
-        return <ul className='geoapp-welcome-list'>{items.map(render)}</ul>;
+        return (
+            <div aria-busy={state.refreshing || undefined}>
+                {state.refreshError ? (
+                    <p className='geoapp-welcome-inline-error' role='status'>
+                        <span>Actualisation impossible.</span>
+                        <Button variant='ghost' onClick={onRetry}>Réessayer</Button>
+                    </p>
+                ) : undefined}
+                <ul className='geoapp-welcome-list'>{items.map(render)}</ul>
+            </div>
+        );
     };
 
     return (

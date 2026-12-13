@@ -2451,8 +2451,11 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
     }, [selectedPreviewUrl]);
     const selectedExifText = formatExifFeatureForDisplay(getExifFeature(selectedImage));
     const hasDirtyMetadata = dirtyFields.size > 0;
-    const selectedOutsideFilter = Boolean(selectedImage && !filteredImages.some(img => img.id === selectedImage.id));
-    const chatOutOfFilterCount = selectedChatImages.filter(img => !filteredImages.some(f => f.id === img.id)).length;
+    // Les tests « dans le filtre » se font par Set : `some` par sélection
+    // coûtait O(n) par appel sur les grandes galeries.
+    const filteredIds = React.useMemo(() => new Set(filteredImages.map(img => img.id)), [filteredImages]);
+    const selectedOutsideFilter = Boolean(selectedImage && !filteredIds.has(selectedImage.id));
+    const chatOutOfFilterCount = selectedChatImages.filter(img => !filteredIds.has(img.id)).length;
 
     // Extrait prêt pour le carnet : le brouillon en cours prime sur la note
     // enregistrée quand c'est l'image sélectionnée.
@@ -2464,7 +2467,7 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
     };
 
     if (isLoading && images.length === 0) {
-        return <div className='geoapp-images-loading'>Chargement des images...</div>;
+        return <div className='geoapp-images-loading' role='status' tabIndex={-1} data-gcd-target='images'>Chargement des images...</div>;
     }
 
     return (
@@ -2498,8 +2501,8 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                         ) : undefined}
                     </div>
                     <div className='geoapp-images-stats'>
-                        <span>{images.length} image(s)</span>
-                        {hiddenImagesCount > 0 && <span>{hiddenImagesCount} masquée(s)</span>}
+                        {images.length > 0 && <span>{images.length} image{images.length > 1 ? 's' : ''}</span>}
+                        {hiddenImagesCount > 0 && <span>{hiddenImagesCount} masquée{hiddenImagesCount > 1 ? 's' : ''}</span>}
                     </div>
                 </div>
 
@@ -2509,7 +2512,7 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                         Ajouter
                     </button>
 
-                    {onAnalyzeImages ? (
+                    {onAnalyzeImages && images.length > 0 ? (
                         <>
                             <button
                                 className='theia-button geoapp-images-icon-button'
@@ -2536,6 +2539,7 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                         </>
                     ) : undefined}
 
+                    {images.length > 0 ? (
                     <div className='geoapp-images-size-group' aria-label='Taille des vignettes'>
                         <button
                             className={sizeButtonClassName('small')}
@@ -2565,12 +2569,15 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                             L
                         </button>
                     </div>
+                    ) : undefined}
 
+                    {images.length > 0 ? (
                     <button className='theia-button secondary geoapp-images-icon-button' onClick={storeAll} disabled={isSaving || visiblePendingStoreCount <= 0} type='button'
                         title='Stocke localement toutes les images visibles (domaines), quel que soit le filtre de la galerie'>
                         <span className='codicon codicon-cloud-download' />
                         Stocker visibles
                     </button>
+                    ) : undefined}
                 </div>
             </header>
 
@@ -2598,7 +2605,8 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                 </div>
             )}
 
-            {onHiddenDomainsTextChange && (
+            {onHiddenDomainsTextChange && (images.length > 0
+                || Boolean((hiddenDomainsText ?? '').trim()) || Boolean(hiddenDomainsDraft.trim())) && (
                 <details className='geoapp-images-hidden-config'>
                     <summary>
                         Domaines masqués
@@ -2676,8 +2684,8 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
             )}
 
             {!visibleImages.length ? (
-                <div className='geoapp-images-empty'>
-                    {images.length > 0 ? 'Toutes les images sont masquées.' : 'Aucune image'}
+                <div className={`geoapp-images-empty${images.length === 0 ? ' geoapp-images-empty--bare' : ''}`}>
+                    {images.length > 0 ? 'Toutes les images sont masquées.' : 'Aucune image pour cette géocache.'}
                 </div>
             ) : (
                 <div className='geoapp-images-body'>
@@ -2965,7 +2973,7 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                     image={viewerImage}
                     // La navigation suit le filtre ; une image agrandie hors
                     // filtre reste ouvrable sans perdre l'index courant.
-                    images={filteredImages.some(i => i.id === viewerImage.id) ? filteredImages : [viewerImage, ...filteredImages]}
+                    images={filteredIds.has(viewerImage.id) ? filteredImages : [viewerImage, ...filteredImages]}
                     available={visibleImages}
                     resolveImageUrl={resolveImageUrl}
                     isMissing={isMissingLocalImage}

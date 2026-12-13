@@ -84,6 +84,14 @@ export class GeoAppMenuCleanupContribution implements FrontendApplicationContrib
             activate: () => document.documentElement.classList.add('geoapp-expedition'),
             deactivate: () => document.documentElement.classList.remove('geoapp-expedition'),
         });
+        this.themes.register({
+            id: 'geoapp-expedition-light',
+            label: 'GeoApp — Expédition claire',
+            type: 'light',
+            editorTheme: 'light-theia',
+            activate: () => document.documentElement.classList.add('geoapp-expedition-light'),
+            deactivate: () => document.documentElement.classList.remove('geoapp-expedition-light'),
+        });
     }
 
     onStart(): void {
