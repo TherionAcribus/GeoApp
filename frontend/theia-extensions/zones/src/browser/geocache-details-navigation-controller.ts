@@ -63,12 +63,13 @@ export class GeocacheDetailsNavigationController {
         }));
     }
 
-    openNotes(target: GeocacheLogTarget): void {
+    openNotes(target: GeocacheLogTarget, excerpt?: string): void {
         window.dispatchEvent(new CustomEvent('open-geocache-notes', {
             detail: {
                 geocacheId: target.geocacheId,
                 gcCode: target.gcCode,
-                name: target.name
+                name: target.name,
+                excerpt
             }
         }));
     }

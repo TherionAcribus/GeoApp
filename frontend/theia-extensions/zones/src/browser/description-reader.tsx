@@ -2,6 +2,7 @@ import * as React from 'react';
 import DOMPurify from '@theia/core/shared/dompurify';
 import { Button, IconButton, SearchInput } from 'geoapp-ui';
 import { DescriptionAnalysis } from './description-analysis';
+import { DescriptionSelection, SelectionAction } from './description-selection';
 import { useDescriptionFind } from './use-description-find';
 import '../../src/browser/style/description-reader.css';
 
@@ -25,9 +26,11 @@ export interface DescriptionReaderProps {
     html: string;
     busy?: boolean;
     onOpenExternalUrl?: (url: string) => void;
+    /** Actions contextuelles sur la sélection texte (résolution de Mystery). */
+    onSelectionAction?: (action: SelectionAction, text: string) => void | Promise<void>;
 }
 
-export const DescriptionReader: React.FC<DescriptionReaderProps> = ({ html, busy, onOpenExternalUrl }) => {
+export const DescriptionReader: React.FC<DescriptionReaderProps> = ({ html, busy, onOpenExternalUrl, onSelectionAction }) => {
     const [mode, setMode] = React.useState<Mode>('original');
     const [zoom, setZoom] = React.useState(100);
     const [findOpen, setFindOpen] = React.useState(false);
@@ -93,12 +96,29 @@ export const DescriptionReader: React.FC<DescriptionReaderProps> = ({ html, busy
         }
     }, [showStatus]);
 
+    const suppressFocusRestore = React.useRef(false);
     const closeDialog = React.useCallback(() => {
         setExpanded(false);
         // Le bouton d'agrandissement est démonté tant que la boîte est ouverte :
-        // on attend le re-rendu pour lui rendre le focus.
-        requestAnimationFrame(() => expandBtnRef.current?.focus({ preventScroll: true }));
+        // on attend le re-rendu pour lui rendre le focus (sauf handoff externe).
+        requestAnimationFrame(() => {
+            if (!suppressFocusRestore.current) {
+                expandBtnRef.current?.focus({ preventScroll: true });
+            }
+            suppressFocusRestore.current = false;
+        });
     }, []);
+
+    // Les actions de sélection ouvrent des vues externes : la boîte se ferme
+    // d'abord, sans voler le focus vers le bouton d'agrandissement.
+    const handleSelectionAction = React.useCallback(async (action: SelectionAction, text: string) => {
+        if (expanded) {
+            suppressFocusRestore.current = true;
+            dialogRef.current?.close();
+            setExpanded(false);
+        }
+        await onSelectionAction?.(action, text);
+    }, [expanded, onSelectionAction]);
 
     React.useLayoutEffect(() => {
         const dlg = dialogRef.current;
@@ -159,7 +179,14 @@ export const DescriptionReader: React.FC<DescriptionReaderProps> = ({ html, busy
                         aria-label={expanded ? 'Réduire la description' : 'Agrandir la description'}
                         title={expanded ? 'Réduire la description' : 'Agrandir la description'}
                         autoFocus={expanded}
-                        onClick={() => (expanded ? closeDialog() : setExpanded(true))}>
+                        onClick={() => {
+                            if (expanded) {
+                                closeDialog();
+                            } else {
+                                suppressFocusRestore.current = false;
+                                setExpanded(true);
+                            }
+                        }}>
                         <span className={`codicon codicon-${expanded ? 'screen-normal' : 'screen-full'}`} aria-hidden='true' />
                     </button>
                 </div>
@@ -206,8 +233,16 @@ export const DescriptionReader: React.FC<DescriptionReaderProps> = ({ html, busy
             {/* L'analyse porte sur le HTML brut injecté dans un <template> inerte :
                 DOMPurify supprime les commentaires, qui sont justement des indices. */}
             {mode === 'analysis' ? <DescriptionAnalysis html={html} /> : undefined}
+            {onSelectionAction && !busy && !findOpen ? (
+                <DescriptionSelection
+                    key={`${mode}|${expanded}`}
+                    surface={listingWrapRef}
+                    source={html}
+                    onAction={handleSelectionAction}
+                />
+            ) : undefined}
             <div className='geo-desc__content' style={{ zoom: zoom / 100 } as React.CSSProperties}>
-                <div ref={listingWrapRef} className='geo-desc__surface' onClick={handleListingClick}>
+                <div ref={listingWrapRef} className='geo-desc__surface' tabIndex={-1} onClick={handleListingClick}>
                     <Listing html={sanitizedHtml} />
                 </div>
             </div>

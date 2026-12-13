@@ -124,9 +124,17 @@ export class GeocacheNotesWidget extends ReactWidget {
         this.addClass('theia-geocache-notes-widget');
     }
 
-    async setGeocache(params: { geocacheId: number; gcCode?: string; name?: string }): Promise<void> {
-        // Même géocache : rien à faire (évite de recharger/perdre le brouillon pour rien).
+    /** Ajoute un extrait au brouillon de nouvelle note (sans écraser le texte existant, sans sauvegarder). */
+    private appendExcerpt(text?: string): void {
+        if (text?.trim()) {
+            this.setNewNoteContent(this.newNoteContent ? this.newNoteContent + '\n\n' + text : text);
+        }
+    }
+
+    async setGeocache(params: { geocacheId: number; gcCode?: string; name?: string; excerpt?: string }): Promise<void> {
+        // Même géocache : pas de rechargement ; on ajoute juste l'extrait au brouillon.
         if (this.geocacheId === params.geocacheId) {
+            this.appendExcerpt(params.excerpt);
             return;
         }
 
@@ -143,6 +151,7 @@ export class GeocacheNotesWidget extends ReactWidget {
         this.geocacheName = params.name;
         this.resetWidgetState();
         this.title.label = params.gcCode ? `Notes - ${params.gcCode}` : 'Notes';
+        this.appendExcerpt(params.excerpt);
 
         // On chaîne load -> sync : si les deux tournent en parallèle et que la sync
         // (rapide) termine avant le load (qui renvoie aussi gc_personal_note depuis

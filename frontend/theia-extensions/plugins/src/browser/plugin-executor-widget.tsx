@@ -79,6 +79,8 @@ export interface GeocacheContext {
         coordinatesRaw?: string;
     };
     description?: string;
+    /** Extrait sélectionné dans la description (barre d'actions contextuelles). */
+    selectedText?: string;
     hint?: string;
     difficulty?: number;
     terrain?: number;
@@ -501,6 +503,9 @@ export class PluginExecutorWidget extends ReactWidget implements StatefulWidget 
         }
 
         return <PluginExecutorComponent
+            // La sélection peut changer sur un onglet réutilisé : on remonte le
+            // composant pour regénérer les inputs avec le nouvel extrait.
+            key={this.config.geocacheContext?.selectedText ?? 'default'}
             config={this.config}
             pluginsService={this.pluginsService}
             tasksService={this.tasksService}
@@ -924,6 +929,12 @@ const PluginExecutorComponent: React.FC<{
             const metadataInputType = details.metadata?.input_types?.[key];
             const defaultValueSource = prop.default_value_source || metadataInputType?.default_value_source;
 
+            // 0. Sélection utilisateur : prioritaire sur 'text' et les champs
+            // alimentés par la description (texte brut, jamais de HTML).
+            if (context.selectedText !== undefined && (key === 'text' || defaultValueSource === 'geocache_description')) {
+                inputs[key] = context.selectedText;
+                continue;
+            }
             // 1. Priorité aux sources explicites définies dans le plugin.json
             if (defaultValueSource) {
                 if (defaultValueSource === 'geocache_id' && context.gcCode) {
@@ -2194,6 +2205,11 @@ const PluginExecutorComponent: React.FC<{
                                     `${context.coordinates.latitude}, ${context.coordinates.longitude}`}
                             </div>
                         )}
+                        {context.selectedText ? (
+                            <div className='geocache-selection-excerpt' style={{ fontSize: '12px', opacity: 0.85, marginTop: 4 }}>
+                                Sélection : « {(context.selectedText.length > 120 ? context.selectedText.slice(0, 120) + '…' : context.selectedText).replace(/\s+/g, ' ')} »
+                            </div>
+                        ) : undefined}
                     </div>
                 </div>
             )}

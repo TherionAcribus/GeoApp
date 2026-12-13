@@ -167,7 +167,7 @@ export class ZonesFrontendContribution implements FrontendApplicationContributio
                 }
 
                 const widget = await this.widgetManager.getOrCreateWidget(GeocacheNotesWidget.ID) as GeocacheNotesWidget;
-                widget.setGeocache({ geocacheId, gcCode, name });
+                widget.setGeocache({ geocacheId, gcCode, name, excerpt: typeof detail.excerpt === 'string' ? detail.excerpt : undefined });
                 if (!widget.isAttached) {
                     app.shell.addWidget(widget, { area: 'right' });
                 }

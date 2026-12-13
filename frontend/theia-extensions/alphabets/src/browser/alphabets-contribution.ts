@@ -122,6 +122,15 @@ export class AlphabetsListContribution
         registry.registerCommand(AlphabetsCommands.OPEN_CISTERCIAN, {
             execute: async () => this.openCistercianTool()
         });
+
+        // Commande interne (pas de menu/palette) : recherche la sélection de la description.
+        registry.registerCommand({ id: 'alphabets.searchSelection' }, {
+            execute: async (value: string) => {
+                if (typeof value === 'string' && value.trim()) {
+                    (await this.openView({ activate: true })).searchSelection(value);
+                }
+            }
+        });
     }
     
     /**

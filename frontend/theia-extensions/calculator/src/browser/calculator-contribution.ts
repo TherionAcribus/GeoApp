@@ -9,6 +9,7 @@ export namespace CalculatorCommands {
         id: 'geoapp.calculator.open',
         label: 'Calculatrice',
     };
+    export const INSERT_SELECTION = 'geoapp.calculator.insertSelection';
 }
 
 @injectable()
@@ -34,6 +35,14 @@ export class CalculatorContribution
 
     registerCommands(registry: CommandRegistry): void {
         super.registerCommands(registry);
+        // Commande interne (pas de menu/palette) : insère la sélection dans l'expression.
+        registry.registerCommand({ id: CalculatorCommands.INSERT_SELECTION }, {
+            execute: async (value: string) => {
+                if (typeof value === 'string' && value.trim()) {
+                    (await this.openView({ activate: true })).insertSelection(value);
+                }
+            }
+        });
     }
 
     registerMenus(menus: MenuModelRegistry): void {

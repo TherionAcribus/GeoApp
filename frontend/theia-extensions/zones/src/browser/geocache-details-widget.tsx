@@ -70,6 +70,8 @@ import { FreeChatDialog, FreeChatDialogResult } from './geocache-free-chat-dialo
 import { GeocacheDetailsHeaderAction, GeocacheDetailsHeaderActionRegistry } from './geocache-details-header-actions';
 import { MapWidgetFactory } from './map/map-widget-factory';
 import type { MapSearchTarget } from './map/map-geocoding';
+import { readPosition } from './coordinate-display';
+import { SelectionAction } from './description-selection';
 
 interface PluginAddWaypointDetail {
     gcCoords: string;
@@ -775,6 +777,13 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
     }
 
     setGeocache(context: { geocacheId: number; name?: string }): void {
+        // Navigation vers une autre fiche : on referme un éventuel brouillon de
+        // chat IA préparé pour l'ancienne géocache (sélection de texte incluse).
+        if (this.geocacheId !== context.geocacheId) {
+            this.isFreeChatDialogOpen = false;
+            this.freeChatDialogDraft = '';
+            this.freeChatDialogImageUrls = [];
+        }
         this.geocacheId = context.geocacheId;
         this.pendingName = context.name;
         // Remplacement « intelligent » d'un onglet déjà visible : la visite est
@@ -1116,6 +1125,65 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
     private readonly showCoordinateTarget = async (target: MapSearchTarget): Promise<void> => {
         const widget = await this.mapFactory.openGeneralMap();
         widget.showSearchTarget(target);
+    };
+
+    /**
+     * Actions contextuelles sur la sélection texte de la description : ouvre
+     * l'outil cible avec l'extrait capturé, sans modifier les données sauvegardées.
+     */
+    private readonly handleSelectionAction = async (action: SelectionAction, text: string): Promise<void> => {
+        const data = this.data;
+        if (!data || data.id !== this.geocacheId || !text.trim()) {
+            return;
+        }
+        try {
+            switch (action) {
+                case 'map': {
+                    const p = readPosition(undefined, undefined, text.trim());
+                    if (p) {
+                        await this.showCoordinateTarget({
+                            latitude: p.lat,
+                            longitude: p.lon,
+                            label: `${data.gc_code || 'Position'} · Sélection`
+                        });
+                    }
+                    break;
+                }
+                case 'chat':
+                    this.freeChatDialogDraft = 'Aide-moi à analyser cet extrait de l’énigme ' + (data.gc_code || data.name) + ' :\n\n' + text;
+                    this.freeChatDialogImageUrls = [];
+                    this.isFreeChatDialogOpen = true;
+                    this.update();
+                    break;
+                case 'notes':
+                    this.navigationController.openNotes({
+                        geocacheId: data.id,
+                        gcCode: data.gc_code,
+                        name: data.name
+                    }, text);
+                    break;
+                case 'plugins': {
+                    const ctx = this.buildPluginExecutorContext();
+                    if (ctx) {
+                        await this.pluginExecutorContribution.openWithContext(
+                            { ...ctx, description: undefined, selectedText: text },
+                            undefined,
+                            false,
+                            false
+                        );
+                    }
+                    break;
+                }
+                case 'alphabets':
+                    await this.commandService.executeCommand('alphabets.searchSelection', text.trim());
+                    break;
+                case 'calculator':
+                    await this.commandService.executeCommand('geoapp.calculator.insertSelection', text);
+                    break;
+            }
+        } catch (error) {
+            this.messages.error('Impossible d’ouvrir l’outil : ' + getErrorMessage(error, 'erreur inconnue'));
+        }
     };
 
     protected openExternalLink = (url: string): void => {
@@ -1826,6 +1894,7 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
                         : undefined,
                     targetLanguage: this.preferencesController.getTranslationTargetLanguage(),
                     onOpenExternalUrl: this.openExternalLink,
+                    onSelectionAction: this.handleSelectionAction,
                 }}
                 displayedHints={displayedHints}
                 displayDecodedHints={displayDecodedHints}

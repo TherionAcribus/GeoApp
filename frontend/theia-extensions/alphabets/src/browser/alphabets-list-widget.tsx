@@ -723,6 +723,11 @@ export class AlphabetsListWidget extends ReactWidget {
         this.update();
     }
 
+    /** Pré-remplit la recherche depuis une sélection externe (ex. barre d'actions de description). */
+    public searchSelection(value: string): void {
+        this.handleSearchQueryChange(value);
+    }
+
     private readonly handleSearchQueryChange = (value: string): void => {
         this.searchQuery = value;
         this.update();

@@ -83,7 +83,11 @@ export class PluginTabsManager implements Disposable {
 
     async openForGeocache(options: OpenPluginForGeocacheOptions): Promise<PluginExecutorWidget> {
         const { context, pluginName, autoExecute, forceDuplicate } = options;
-        const contextKey = `geocache:${context.gcCode}`;
+        // Les ouvertures depuis une sélection de texte ont des onglets dédiés :
+        // jamais de remplacement d'un contexte complet existant.
+        const contextKey = context.selectedText !== undefined
+            ? `geocache-selection:${context.gcCode}`
+            : `geocache:${context.gcCode}`;
         const resolution = await this.resolveTargetEntry(contextKey, forceDuplicate);
         const widget = resolution.entry.widget;
 
@@ -106,6 +110,8 @@ export class PluginTabsManager implements Disposable {
     protected async resolveTargetEntry(contextKey: string, forceDuplicate?: boolean): Promise<PluginTabResolution> {
         this.cleanupDisposed();
 
+        const isSelectionKey = contextKey.startsWith('geocache-selection:');
+
         if (!forceDuplicate) {
             const existing = this.tabs.find(entry => entry.contextKey === contextKey && !entry.widget.isDisposed);
             if (existing) {
@@ -114,17 +120,20 @@ export class PluginTabsManager implements Disposable {
         }
 
         const mode = this.getMode();
-        const aliveTabs = this.tabs.filter(entry => !entry.widget.isDisposed);
+        // Les onglets de sélection ne sont jamais cibles de remplacement.
+        const aliveTabs = this.tabs.filter(entry => !entry.widget.isDisposed && !entry.contextKey?.startsWith('geocache-selection:'));
 
         let targetEntry: PluginTabEntry | undefined;
 
-        if (mode === 'always-replace') {
-            targetEntry = aliveTabs[aliveTabs.length - 1];
-        } else if (mode === 'smart-replace') {
-            const previewTabs = aliveTabs.filter(entry => !entry.isPinned);
-            targetEntry = previewTabs[previewTabs.length - 1];
-        } else {
-            targetEntry = undefined;
+        if (!isSelectionKey) {
+            if (mode === 'always-replace') {
+                targetEntry = aliveTabs[aliveTabs.length - 1];
+            } else if (mode === 'smart-replace') {
+                const previewTabs = aliveTabs.filter(entry => !entry.isPinned);
+                targetEntry = previewTabs[previewTabs.length - 1];
+            } else {
+                targetEntry = undefined;
+            }
         }
 
         if (!targetEntry) {

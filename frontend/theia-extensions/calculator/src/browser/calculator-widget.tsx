@@ -97,11 +97,12 @@ const BUTTON_ROWS: CalcBtn[][] = [
 
 interface CalculatorAppProps {
     service: CalculatorService;
+    insertion?: { text: string };
 }
 
 let _historyCounter = 0;
 
-function CalculatorApp({ service }: CalculatorAppProps): React.ReactElement {
+function CalculatorApp({ service, insertion }: CalculatorAppProps): React.ReactElement {
     const [expr, setExpr] = useState('');
     const [liveResult, setLiveResult] = useState('');
     const [hasError, setHasError] = useState(false);
@@ -148,6 +149,17 @@ function CalculatorApp({ service }: CalculatorAppProps): React.ReactElement {
             input.setSelectionRange(pos, pos);
         });
     }, [expr]);
+
+    // Insertion externe (sélection de la description) : insérée au curseur.
+    // L'aperçu en direct existant s'applique comme pour toute saisie,
+    // mais rien n'est ajouté à l'historique ni évalué automatiquement.
+    const handledInsertion = useRef<{ text: string } | undefined>(undefined);
+    useEffect(() => {
+        if (insertion && insertion !== handledInsertion.current) {
+            handledInsertion.current = insertion;
+            insertAtCursor(insertion.text);
+        }
+    }, [insertion, insertAtCursor]);
 
     // Evaluate the current expression
     const evaluate = useCallback(() => {
@@ -398,7 +410,15 @@ export class CalculatorWidget extends ReactWidget {
         this.update();
     }
 
+    private insertion?: { text: string };
+
+    /** Insère un texte externe dans l'expression (sélection de la description). */
+    public insertSelection(text: string): void {
+        this.insertion = { text };
+        this.update();
+    }
+
     protected render(): React.ReactNode {
-        return <CalculatorApp service={this.calculatorService} />;
+        return <CalculatorApp service={this.calculatorService} insertion={this.insertion} />;
     }
 }

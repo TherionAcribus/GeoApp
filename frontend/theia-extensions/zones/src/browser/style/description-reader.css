@@ -301,3 +301,54 @@
         transition: none;
     }
 }
+
+/* --- Barre d'actions sur la sélection (top layer via popover natif) --- */
+
+.geo-sel-popover {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    box-sizing: border-box;
+    width: max-content;
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+    padding: 4px;
+    border: 1px solid var(--theia-contrastBorder, var(--theia-editorGroup-border, transparent));
+    border-radius: 6px;
+    background: var(--theia-editorWidget-background, var(--theia-editor-background));
+    color: var(--theia-foreground);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    max-width: calc(100vw - 16px);
+    z-index: 1000;
+}
+
+.geo-sel-popover .geo-ui-button {
+    min-height: 26px;
+    padding: 2px 7px;
+    font-size: 12px;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+
+.geo-sel-popover__status {
+    flex-basis: 100%;
+    font-size: 11px;
+    color: var(--theia-descriptionForeground);
+    padding: 0 4px 2px;
+}
+
+.geo-sel-popover :is(button):focus-visible {
+    outline: 2px solid var(--theia-focusBorder, #007fd4);
+    outline-offset: -1px;
+}
+
+@container (max-width: 320px) {
+    .geo-sel-popover .geo-ui-button {
+        padding: 2px 5px;
+        font-size: 11px;
+    }
+}

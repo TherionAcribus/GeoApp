@@ -8,6 +8,7 @@ import { GeoAppAiExecutionRecord } from '@mysterai/theia-plugins/lib/common/ai-m
 import { handleMenuArrowKeys } from './context-menu';
 import { GeocacheSection } from './geocache-section';
 import { DescriptionReader } from './description-reader';
+import { SelectionAction } from './description-selection';
 import '../../src/browser/style/geocache-details-header.css';
 
 export interface DescriptionEditorProps {
@@ -28,6 +29,8 @@ export interface DescriptionEditorProps {
     targetLanguage: string;
     /** Ouverture des liens externes de la description (mini-browser ou fenêtre externe selon la préférence). */
     onOpenExternalUrl?: (url: string) => void;
+    /** Actions contextuelles sur la sélection texte de la description (résolution de Mystery). */
+    onSelectionAction?: (action: SelectionAction, text: string) => void | Promise<void>;
     /** Section repliée (persisté en préférence par le widget parent). */
     collapsed?: boolean;
     onSectionCollapsedChange?: (sectionId: string, collapsed: boolean) => void;
@@ -269,6 +272,7 @@ export const DescriptionEditor: React.FC<DescriptionEditorProps> = ({
     latestTranslationExecution,
     targetLanguage,
     onOpenExternalUrl,
+    onSelectionAction,
     collapsed,
     onSectionCollapsedChange
 }) => {
@@ -626,6 +630,7 @@ export const DescriptionEditor: React.FC<DescriptionEditorProps> = ({
                     html={effectiveHtml}
                     busy={!!isAnyTranslating}
                     onOpenExternalUrl={onOpenExternalUrl}
+                    onSelectionAction={onSelectionAction}
                 />
             ) : (
                 <div style={{ display: 'grid', gap: 8, maxWidth: 900 }}>
