@@ -15,6 +15,10 @@ import {
 } from './geocache-details-utils';
 import { ContextMenu, ContextMenuItem } from './context-menu';
 import { GeocacheSection } from './geocache-section';
+import { readPosition } from './coordinate-display';
+import { waypointFormula, waypointPosition } from './waypoint-display';
+import { WaypointListView } from './waypoint-list';
+import type { MapSearchTarget } from './map/map-geocoding';
 
 interface WaypointsEditorProps {
     waypoints?: GeocacheWaypoint[];
@@ -24,6 +28,12 @@ interface WaypointsEditorProps {
     onDeleteWaypoint: (id: number, name: string) => Promise<void>;
     onSetAsCorrectedCoords: (waypointId: number, waypointName: string) => Promise<void>;
     onPushWaypointToGeocaching: (waypointId: number, waypointName: string) => Promise<void>;
+    /** Affiche un point (ou un groupe de waypoints) sur la carte générale. */
+    onShowTarget: (target: MapSearchTarget) => Promise<void>;
+    /** Pré-remplit le Formula Solver avec la formule du waypoint. */
+    onSolveFormula: (formula: string) => Promise<void>;
+    /** Ajoute un extrait au brouillon du carnet de résolution (jamais sauvegardé ici). */
+    onAddToNotebook: (excerpt: string) => void;
     /** Section repliée (persisté en préférence par le widget parent). */
     collapsed?: boolean;
     onSectionCollapsedChange?: (sectionId: string, collapsed: boolean) => void;
@@ -73,11 +83,19 @@ const WaypointsEditorWithRef: React.FC<WaypointsEditorWithRefProps> = ({ onStart
     const closeRowMenu = React.useCallback(() => setRowMenu(null), []);
     const initialEditFormRef = React.useRef<Partial<GeocacheWaypoint>>({});
 
+    // Validation stricte : raw numérique complet ou formule de coordonnées —
+    // jamais le parseur permissif ni de rejet d'une formule saisissable.
     const coordsError = React.useMemo(() => {
         const v = editForm.gc_coords?.trim();
         if (!v) { return null; }
-        return parseFlexibleGCCoords(v) ? null : 'Format attendu : N 48° 51.402 E 002° 21.048';
+        if (readPosition(undefined, undefined, v) || waypointFormula({ gc_coords: v })) { return null; }
+        return 'Format attendu : N 48° 51.402 E 002° 21.048, ou une formule';
     }, [editForm.gc_coords]);
+
+    // Une raw historique (invalide au sens strict) reste sauvegardable tant
+    // qu'elle n'est pas modifiée — éditer la note ne doit pas exiger sa correction.
+    const submitBlocked = coordsError !== null
+        && !(editingId !== 'new' && editingId !== null && editForm.gc_coords === initialEditFormRef.current.gc_coords);
 
     const startEdit = React.useCallback((waypoint?: GeocacheWaypoint, prefill?: WaypointPrefillPayload) => {
         let initialForm: Partial<GeocacheWaypoint>;
@@ -242,16 +260,10 @@ const WaypointsEditorWithRef: React.FC<WaypointsEditorWithRefProps> = ({ onStart
         }
     };
 
-    const resolveCurrentCoords = (): { lat: number; lon: number } | null => {
-        const parsed = parseFlexibleGCCoords(editForm.gc_coords);
-        if (parsed) {
-            return parsed;
-        }
-        if (editForm.latitude !== undefined && editForm.longitude !== undefined) {
-            return { lat: editForm.latitude, lon: editForm.longitude };
-        }
-        return null;
-    };
+    // Antipode/projection : uniquement un raw strictement résolu — jamais de
+    // repli sur des numériques obsolètes d'une formule ou d'un raw effacé.
+    const resolveCurrentCoords = (): { lat: number; lon: number } | null =>
+        readPosition(undefined, undefined, editForm.gc_coords) ?? null;
 
     const handleCalculateAntipode = () => {
         const coords = resolveCurrentCoords();
@@ -359,6 +371,7 @@ const WaypointsEditorWithRef: React.FC<WaypointsEditorWithRefProps> = ({ onStart
                     <option value='Trailhead' />
                     <option value='Reference Point' />
                     <option value='Question to Answer' />
+                    <option value='Personal Waypoint'>Waypoint personnel</option>
                 </datalist>
             </div>
             <div style={{ marginBottom: 8 }}>
@@ -367,7 +380,7 @@ const WaypointsEditorWithRef: React.FC<WaypointsEditorWithRefProps> = ({ onStart
                     type='text'
                     className='theia-input'
                     value={editForm.gc_coords || ''}
-                    onChange={e => setEditForm({ ...editForm, gc_coords: e.target.value })}
+                    onChange={e => { setEditForm({ ...editForm, gc_coords: e.target.value }); setCalculatedCoords(''); setCalculatedCoordsLabel(''); }}
                     placeholder='N 48° 51.402, E 002° 21.048'
                     style={{ width: '100%', borderColor: coordsError ? 'var(--theia-inputValidation-errorBorder)' : undefined }}
                 />
@@ -409,7 +422,7 @@ const WaypointsEditorWithRef: React.FC<WaypointsEditorWithRefProps> = ({ onStart
                             <button
                                 className='theia-button secondary'
                                 onClick={handleCalculateAntipode}
-                                disabled={!!coordsError || !editForm.gc_coords}
+                                disabled={!resolveCurrentCoords()}
                                 style={{ minWidth: 110 }}
                             >
                                 Antipode
@@ -455,7 +468,7 @@ const WaypointsEditorWithRef: React.FC<WaypointsEditorWithRefProps> = ({ onStart
                             <button
                                 className='theia-button secondary'
                                 onClick={handleCalculateProjection}
-                                disabled={!!coordsError || !editForm.gc_coords}
+                                disabled={!resolveCurrentCoords()}
                                 style={{ minWidth: 110 }}
                             >
                                 Projeter
@@ -489,7 +502,7 @@ const WaypointsEditorWithRef: React.FC<WaypointsEditorWithRefProps> = ({ onStart
             </div>
 
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                <button className='theia-button' onClick={() => { void saveWaypoint(); }} disabled={isSubmitting}>
+                <button className='theia-button' onClick={() => { void saveWaypoint(); }} disabled={isSubmitting || submitBlocked}>
                     {isSubmitting ? 'Sauvegarde...' : 'Sauvegarder'}
                 </button>
                 <button className='theia-button secondary' onClick={() => { void cancelEdit(); }} disabled={isSubmitting}>Annuler</button>
@@ -510,6 +523,8 @@ const WaypointsEditorWithRef: React.FC<WaypointsEditorWithRefProps> = ({ onStart
         {
             label: 'Envoyer vers Geocaching.com',
             iconClass: 'codicon codicon-cloud-upload',
+            // Le backend exige des coordonnées résolues : formule/raw invalide = pas d'envoi.
+            disabled: !waypointPosition(rowMenuWaypoint),
             action: () => { void pushWaypointToGeocaching(rowMenuWaypoint); }
         },
         { separator: true },
@@ -549,86 +564,22 @@ const WaypointsEditorWithRef: React.FC<WaypointsEditorWithRefProps> = ({ onStart
             ) : undefined}
 
             {waypoints && waypoints.length > 0 ? (
-                <table className='theia-table' style={{ width: '100%' }}>
-                    <thead>
-                        <tr>
-                            <th>Préfixe</th>
-                            <th>Nom</th>
-                            <th>Type</th>
-                            <th>Coordonnées</th>
-                            <th>Note</th>
-                            <th style={{ width: 1, whiteSpace: 'nowrap' }}>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {waypoints.map((w, i) => {
-                            const note = w.note_override ?? w.note ?? '';
-                            const noteDisplay = note.length > 80 ? note.slice(0, 80) + '…' : note;
-                            const rowPending = w.id ? pendingAction?.waypointId === w.id ? pendingAction.action : null : null;
-                            const isRowBusy = rowPending !== null;
-                            const isGlobalBusy = editingId !== null || (pendingAction !== null && !isRowBusy);
-                            const isEditedRow = isEditingExistingRow && w.id === editingId;
-                            return (
-                                <React.Fragment key={w.id ?? i}>
-                                <tr>
-                                    <td>{w.prefix || ''}</td>
-                                    <td>{w.name || ''}</td>
-                                    <td>{w.type || ''}</td>
-                                    <td style={{ fontFamily: 'monospace' }}>{w.gc_coords || ''}</td>
-                                    <td style={{ whiteSpace: 'pre-wrap', maxWidth: 200 }} title={note.length > 80 ? note : undefined}>{noteDisplay}</td>
-                                    <td>
-                                        <div style={{ display: 'flex', gap: 4 }}>
-                                            <button
-                                                className='theia-button secondary'
-                                                onClick={() => startEdit(w)}
-                                                disabled={editingId !== null || isRowBusy || isGlobalBusy}
-                                                style={{ padding: '2px 8px', fontSize: 11 }}
-                                                title='Éditer'
-                                                aria-label='Éditer'
-                                            >
-                                                <span className='codicon codicon-edit' aria-hidden='true' />
-                                            </button>
-                                            <button
-                                                className='theia-button secondary'
-                                                onClick={() => { void setAsCorrectedCoords(w); }}
-                                                disabled={!w.id || isRowBusy || isGlobalBusy}
-                                                style={{ padding: '2px 8px', fontSize: 11 }}
-                                                title='Utiliser comme coordonnées corrigées'
-                                                aria-label='Utiliser comme coordonnées corrigées'
-                                            >
-                                                {rowPending === 'correct'
-                                                    ? <span className='codicon codicon-loading codicon-modifier-spin' aria-hidden='true' />
-                                                    : <span className='codicon codicon-target' aria-hidden='true' />}
-                                            </button>
-                                            <button
-                                                className='theia-button secondary'
-                                                onClick={(e) => { if (w.id) { openRowMenu(e, w.id); } }}
-                                                disabled={!w.id || isRowBusy || isGlobalBusy}
-                                                style={{ padding: '2px 8px', fontSize: 11 }}
-                                                title={rowPending === 'push' ? 'Envoi vers Geocaching.com en cours…'
-                                                    : rowPending === 'delete' ? 'Suppression en cours…'
-                                                    : 'Plus d\'actions : dupliquer, envoyer vers Geocaching.com, supprimer'}
-                                                aria-label="Plus d'actions"
-                                                aria-haspopup='menu'
-                                                aria-expanded={rowMenu?.waypointId === w.id}
-                                            >
-                                                {rowPending === 'push' || rowPending === 'delete'
-                                                    ? <span className='codicon codicon-loading codicon-modifier-spin' aria-hidden='true' />
-                                                    : <span className='codicon codicon-ellipsis' aria-hidden='true' />}
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                                {isEditedRow ? (
-                                    <tr>
-                                        <td colSpan={6} style={{ padding: '4px 0 12px' }}>{editFormPanel}</td>
-                                    </tr>
-                                ) : undefined}
-                                </React.Fragment>
-                            );
-                        })}
-                    </tbody>
-                </table>
+                <WaypointListView
+                    waypoints={waypoints}
+                    geocacheData={geocacheData}
+                    editingId={editingId}
+                    pendingAction={pendingAction}
+                    editFormPanel={editFormPanel}
+                    isEditingExistingRow={isEditingExistingRow}
+                    messages={messages}
+                    onShowTarget={props.onShowTarget}
+                    onSolveFormula={props.onSolveFormula}
+                    onAddToNotebook={props.onAddToNotebook}
+                    startEdit={startEdit}
+                    setAsCorrectedCoords={(w) => { void setAsCorrectedCoords(w); }}
+                    openRowMenu={openRowMenu}
+                    rowMenuOpenId={rowMenu?.waypointId}
+                />
             ) : undefined}
 
             {rowMenu && rowMenuItems.length > 0 ? (

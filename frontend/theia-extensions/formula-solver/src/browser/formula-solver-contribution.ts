@@ -59,11 +59,11 @@ export class FormulaSolverContribution
 
         // Commande pour résoudre depuis une geocache
         commands.registerCommand(FormulaSolverSolveFromGeocacheCommand, {
-            execute: async (geocacheId: number) => {
+            execute: async (geocacheId: number, waypointFormula?: string) => {
                 console.log(`[FORMULA-SOLVER] Ouverture depuis geocache ${geocacheId}`);
                 const widget = await this.openView({ activate: true, reveal: true });
                 if (widget instanceof FormulaSolverWidget) {
-                    await widget.loadFromGeocache(geocacheId);
+                    await widget.loadFromGeocache(geocacheId, waypointFormula);
                 }
             }
         });

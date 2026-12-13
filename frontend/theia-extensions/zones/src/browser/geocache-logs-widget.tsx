@@ -43,6 +43,15 @@ import {
 import { buildLogsAnalysisPrompt, describeAnalysisScope } from './geocache-logs-analysis-prompt';
 import { LogsAnalysisPanel } from './geocache-logs-analysis-view';
 import { VirtualizedList } from './virtualized-list';
+import { translateLogWithAi } from './log-editor/log-translator';
+import {
+    isOwnerLog,
+    journalSummary,
+    logTypeLabel,
+    matchesJournal,
+    JournalFilter
+} from './log-journal';
+import { LogJournalControls } from './log-journal-controls';
 
 /**
  * Props pour le composant LogItem
@@ -60,6 +69,14 @@ interface LogItemProps {
      */
     expanded: boolean;
     onToggleExpand: () => void;
+    /** Log signé par le propriétaire de la cache. */
+    isOwner: boolean;
+    /** Envoi du log au Carnet, s'il a du texte à y copier. */
+    onCarnet?: () => void;
+    /** Traduction IA à la demande de ce log seul. */
+    translation?: { status: 'loading' | 'error' | 'done'; text?: string; visible?: boolean };
+    onTranslate?: () => void;
+    onToggleTranslation?: () => void;
 }
 
 /**
@@ -105,7 +122,8 @@ const COLLAPSED_TEXT_MASK = 'linear-gradient(to bottom, black calc(100% - 20px),
  * Composant pour afficher un seul log
  */
 const LogItem: React.FC<LogItemProps> = ({
-    log, resolveUrl, onDownloadImages, isDownloadingImages, expanded, onToggleExpand
+    log, resolveUrl, onDownloadImages, isDownloadingImages, expanded, onToggleExpand,
+    isOwner, onCarnet, translation, onTranslate, onToggleTranslation
 }) => {
     const color = getLogTypeColor(log.log_type);
     const icon = getLogTypeIcon(log.log_type);
@@ -147,7 +165,7 @@ const LogItem: React.FC<LogItemProps> = ({
 
     return (
         <div
-            className={`geoapp-log-card${log.is_own_log ? ' geoapp-log-card--own' : ''}`}
+            className={`geoapp-log-card${log.is_own_log ? ' geoapp-log-card--own' : ''}${log.is_friend_log ? ' geoapp-log-card--friend' : ''}`}
             // Couleur issue du type de log : une donnée, pas un choix de design.
             style={{ ['--geoapp-log-color' as any]: color }}
         >
@@ -162,7 +180,7 @@ const LogItem: React.FC<LogItemProps> = ({
                     {/* Type et auteur */}
                     <div>
                         <div className='geoapp-log-card__type'>
-                            {log.log_type}
+                            {logTypeLabel(log.log_type)}
                             {log.is_favorite && (
                                 <span className='geoapp-log-card__favorite' title='Favori'>
                                     <i className='fa fa-star' />
@@ -187,6 +205,15 @@ const LogItem: React.FC<LogItemProps> = ({
                                 >
                                     <i className='fa fa-users' />
                                     ami
+                                </span>
+                            )}
+                            {isOwner && (
+                                <span
+                                    className='geoapp-log-card__owner-badge'
+                                    title='Log écrit par le propriétaire de la géocache'
+                                >
+                                    <i className='fa fa-key' />
+                                    propriétaire
                                 </span>
                             )}
                         </div>
@@ -236,6 +263,59 @@ const LogItem: React.FC<LogItemProps> = ({
                     />
                 </div>
             )}
+
+            {/* Traduction demandée explicitement : affichée sous l'original,
+                jamais à sa place. */}
+            {translation?.status === 'done' && translation.visible && translation.text && (
+                <div className='geoapp-log-card__translation'>
+                    <div className='geoapp-log-card__translation-label'>
+                        <i className='fa fa-language' />
+                        Traduction IA
+                    </div>
+                    <div className='geoapp-log-card__translation-text'>{translation.text}</div>
+                </div>
+            )}
+
+            {(onCarnet || onTranslate) && (
+                <div className='geoapp-log-card__footer'>
+                    {onCarnet && (
+                        <button
+                            type='button'
+                            className='geoapp-log-card__action'
+                            title='Copier ce log dans le Carnet de la géocache'
+                            onClick={onCarnet}
+                        >
+                            <i className='fa fa-book' />
+                            Carnet
+                        </button>
+                    )}
+                    {onTranslate && translation?.status !== 'done' && (
+                        <button
+                            type='button'
+                            className='geoapp-log-card__action'
+                            title="Traduire le texte de ce log avec l'IA configurée (seul ce log est envoyé)"
+                            onClick={onTranslate}
+                            disabled={translation?.status === 'loading'}
+                        >
+                            <i className={`fa ${translation?.status === 'loading' ? 'fa-spinner fa-spin' : 'fa-language'}`} />
+                            {translation?.status === 'loading' ? 'Traduction…'
+                                : translation?.status === 'error' ? 'Réessayer la traduction'
+                                : 'Traduire (IA)'}
+                        </button>
+                    )}
+                    {translation?.status === 'done' && translation.text && (
+                        <button
+                            type='button'
+                            className='geoapp-log-card__action'
+                            title={translation.visible ? 'Masquer la traduction' : 'Afficher la traduction'}
+                            onClick={onToggleTranslation}
+                        >
+                            <i className={`fa ${translation.visible ? 'fa-eye-slash' : 'fa-eye'}`} />
+                            {translation.visible ? 'Masquer' : 'Afficher'}
+                        </button>
+                    )}
+                </div>
+            )}
         </div>
     );
 };
@@ -246,6 +326,9 @@ const LogItem: React.FC<LogItemProps> = ({
 interface LogsListProps {
     logs: GeocacheLogDto[];
     isLoading: boolean;
+    /** Dernier chargement local en échec — réessai local, pas Geocaching.com. */
+    loadError: boolean;
+    onRetryLoad?: () => void;
     onLoadMore?: () => void;
     hasMore: boolean;
     resolveUrl: (url: string) => string;
@@ -255,17 +338,74 @@ interface LogsListProps {
     /** Récupération sur Geocaching.com, proposée quand rien n'est stocké. */
     onRefresh: () => void;
     isRefreshing: boolean;
+    /** Propriétaire de la cache, pour le badge et le filtre dédié. */
+    owner?: string | null;
+    ownerGuid?: string | null;
+    /** Périmètre serveur courant, nommé dans le bandeau d'activité. */
+    scopeLabel: string;
+    /** Logs stockés en local dans ce scope (denominateur du bandeau). */
+    storedCount: number;
+    onCarnet: (log: GeocacheLogDto) => void;
+    onTranslate: (log: GeocacheLogDto) => Promise<string | undefined>;
+}
+
+/** Traduction mise en cache par log et par texte source. */
+interface LogTranslationState {
+    status: 'loading' | 'error' | 'done';
+    text?: string;
+    visible?: boolean;
 }
 
 /**
  * Composant pour afficher la liste des logs
  */
 const LogsList: React.FC<LogsListProps> = ({
-    logs, isLoading, onLoadMore, hasMore, resolveUrl, onDownloadImages, downloadingImageLogIds,
-    onRefresh, isRefreshing
+    logs, isLoading, loadError, onRetryLoad, onLoadMore, hasMore, resolveUrl, onDownloadImages,
+    downloadingImageLogIds, onRefresh, isRefreshing, owner, ownerGuid, scopeLabel, storedCount,
+    onCarnet, onTranslate
 }) => {
     // Cartes dépliées : hors de `LogItem`, dont le montage dépend du défilement.
     const [expandedLogIds, setExpandedLogIds] = React.useState<ReadonlySet<number>>(new Set());
+    // Recherche et filtre locaux : la liste déjà chargée seule est filtrée,
+    // sans jamais requêter à nouveau le serveur.
+    const [query, setQuery] = React.useState('');
+    const [filter, setFilter] = React.useState<JournalFilter>('all');
+    // Traductions à la demande : la clé lie le log à son texte, une modification
+    // ultérieure ne réutilise donc pas une traduction périmée.
+    const [translations, setTranslations] = React.useState<Map<string, LogTranslationState>>(new Map());
+
+    const summary = React.useMemo(() => journalSummary(logs, owner, ownerGuid), [logs, owner, ownerGuid]);
+    const filtered = React.useMemo(
+        () => logs.filter(l => matchesJournal(l, filter, query, owner, ownerGuid)),
+        [logs, filter, query, owner, ownerGuid]
+    );
+
+    const requestTranslation = (log: GeocacheLogDto): void => {
+        const key = `${log.id}:${log.text}`;
+        const existing = translations.get(key);
+        if (existing?.status === 'loading') {
+            return;
+        }
+        if (existing?.status === 'done') {
+            setTranslations(prev => new Map(prev).set(key, { ...existing, visible: true }));
+            return;
+        }
+        setTranslations(prev => new Map(prev).set(key, { status: 'loading' }));
+        void onTranslate(log).then(text => {
+            setTranslations(prev => new Map(prev).set(key,
+                text ? { status: 'done', text, visible: true } : { status: 'error' }));
+        }).catch(() => {
+            setTranslations(prev => new Map(prev).set(key, { status: 'error' }));
+        });
+    };
+
+    const toggleTranslation = (log: GeocacheLogDto): void => {
+        const key = `${log.id}:${log.text}`;
+        const existing = translations.get(key);
+        if (existing?.status === 'done') {
+            setTranslations(prev => new Map(prev).set(key, { ...existing, visible: !existing.visible }));
+        }
+    };
 
     if (isLoading && logs.length === 0) {
         return <LoadingState message='Chargement des logs…' />;
@@ -275,10 +415,27 @@ const LogsList: React.FC<LogsListProps> = ({
         // « Aucun log » tout court laissait croire à une géocache jamais loguée.
         // Le plus souvent, rien n'a encore été récupéré depuis Geocaching.com :
         // c'est ce qu'il faut dire, avec le bouton qui le fait.
+        if (loadError) {
+            return (
+                <EmptyState
+                    icon='fa-exclamation-triangle'
+                    title='Chargement des logs impossible'
+                    description='La lecture locale a échoué — réessayez sans toucher à Geocaching.com.'
+                    action={
+                        <button className='geoapp-logs-panel__button' onClick={onRetryLoad}>
+                            <i className='fa fa-refresh' />
+                            Réessayer
+                        </button>
+                    }
+                />
+            );
+        }
         return (
             <EmptyState
                 icon='fa-comments'
-                title='Aucun log stocké pour cette géocache'
+                title={scopeLabel === 'Tous les logs'
+                    ? 'Aucun log stocké pour cette géocache'
+                    : `Aucun log stocké dans « ${scopeLabel} »`}
                 description={
                     'Les logs sont lus dans la base locale de GeoApp. '
                     + '« Rafraîchir » va les chercher sur Geocaching.com — '
@@ -300,8 +457,27 @@ const LogsList: React.FC<LogsListProps> = ({
 
     return (
         <div>
+            <LogJournalControls
+                summary={summary}
+                storedCount={storedCount}
+                scopeLabel={scopeLabel}
+                query={query}
+                onQueryChange={setQuery}
+                filter={filter}
+                onFilterChange={setFilter}
+                filteredCount={filtered.length}
+            />
+
+            {filtered.length === 0 && (
+                <EmptyState
+                    icon='fa-search'
+                    title='Aucun log chargé ne correspond'
+                    description='La recherche et les filtres ne portent que sur les logs déjà chargés.'
+                />
+            )}
+
             <VirtualizedList
-                items={logs}
+                items={filtered}
                 itemKey={log => log.id}
                 // Carte repliée typique : en-tête, six lignes de texte, marges.
                 estimatedItemHeight={200}
@@ -322,9 +498,24 @@ const LogsList: React.FC<LogsListProps> = ({
                             }
                             return next;
                         })}
+                        isOwner={isOwnerLog(log, owner, ownerGuid)}
+                        onCarnet={log.text?.trim() ? () => onCarnet(log) : undefined}
+                        translation={translations.get(`${log.id}:${log.text}`)}
+                        onTranslate={log.text?.trim() ? () => requestTranslation(log) : undefined}
+                        onToggleTranslation={() => toggleTranslation(log)}
                     />
                 )}
             />
+
+            {loadError && (
+                <div className='geoapp-logs-load-error' role='alert'>
+                    Chargement impossible —{' '}
+                    <button className='geoapp-logs-load-more' onClick={onRetryLoad}>
+                        <i className='fa fa-refresh' />
+                        Réessayer
+                    </button>
+                </div>
+            )}
 
             {hasMore && (
                 <button
@@ -439,6 +630,18 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
     protected ownCount = 0;
     protected ownOnly = false;
     protected isLoading = false;
+    /** Échec du dernier chargement local : retry inline, pas de refresh distant. */
+    protected logsLoadError = false;
+    /** Propriétaire de la cache affichée, pour le badge et le filtre dédié. */
+    protected owner?: string | null;
+    protected ownerGuid?: string | null;
+    /**
+     * Numéros de requête : un chargement dépassé (geocache changée, rechargement)
+     * ne doit ni écraser `logs` ni repasser `isLoading` à faux sur la réponse
+     * d'une requête plus récente.
+     */
+    private logsRequest = 0;
+    private summaryRequest = 0;
     protected isRefreshing = false;
     protected isAnalyzing = false;
     /** Analyse IA stockée pour cette géocache, `undefined` si elle n'en a pas. */
@@ -655,6 +858,12 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
         this.summaryEntries = [];
         this.summaryTotalCount = 0;
         this.downloadingImageLogIds.clear();
+        this.logsLoadError = false;
+        this.owner = undefined;
+        this.ownerGuid = undefined;
+        // Invalide les réponses de chargements encore en vol.
+        this.logsRequest++;
+        this.summaryRequest++;
 
         this.title.label = params.gcCode ? `Logs - ${params.gcCode}` : 'Logs';
 
@@ -708,6 +917,11 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
         if (this.geocacheId !== geocacheId) {
             return;
         }
+        // Un échec de lecture locale ne doit pas déclencher une récupération
+        // Geocaching.com : la base n'est pas vide, elle est juste illisible.
+        if (this.logsLoadError) {
+            return;
+        }
         await this.autoFetchIfNeeded();
     }
 
@@ -729,16 +943,18 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
      * Charge le résumé des logs récents depuis le backend
      */
     protected async loadSummary(): Promise<void> {
-        if (!this.geocacheId) {
+        const geocacheId = this.geocacheId;
+        if (!geocacheId) {
             return;
         }
+        const request = ++this.summaryRequest;
 
         this.isSummaryLoading = true;
         this.update();
 
         try {
             const count = this.preferenceService.get<number>('geoApp.logs.recentSummaryCount', 5);
-            const url = `${this.getBackendBaseUrl()}/api/geocaches/${this.geocacheId}/logs/recent-summary?count=${count}`;
+            const url = `${this.getBackendBaseUrl()}/api/geocaches/${geocacheId}/logs/recent-summary?count=${count}`;
             const response = await fetch(url);
 
             if (!response.ok) {
@@ -746,13 +962,20 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
             }
 
             const data: LogsRecentSummaryApiResponse = await response.json();
+            if (request !== this.summaryRequest || this.geocacheId !== geocacheId) {
+                return;
+            }
             this.summaryEntries = data.entries;
             this.summaryTotalCount = data.total_count;
         } catch (error) {
-            console.error('[GeocacheLogsWidget] Failed to load logs summary:', error);
+            if (request === this.summaryRequest) {
+                console.error('[GeocacheLogsWidget] Failed to load logs summary:', error);
+            }
         } finally {
-            this.isSummaryLoading = false;
-            this.update();
+            if (request === this.summaryRequest && this.geocacheId === geocacheId) {
+                this.isSummaryLoading = false;
+                this.update();
+            }
         }
     }
 
@@ -760,9 +983,15 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
      * Charge les logs depuis le backend
      */
     protected async loadLogs(): Promise<void> {
-        if (!this.geocacheId || this.isLoading) {
+        const geocacheId = this.geocacheId;
+        if (!geocacheId) {
             return;
         }
+        // Chaque appel supplante le précédent : un changement de géocache ou un
+        // rechargement ne doit pas être bloqué par une requête obsolète, dont la
+        // réponse serait de toute façon ignorée ci-dessous.
+        const request = ++this.logsRequest;
+        const offset = this.offset;
 
         this.isLoading = true;
         this.update();
@@ -770,8 +999,8 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
         try {
             const friendsParam = this.friendsOnly ? '&friends_only=true' : '';
             const ownParam = this.ownOnly ? '&own_only=true' : '';
-            const url = `${this.getBackendBaseUrl()}/api/geocaches/${this.geocacheId}/logs`
-                + `?limit=${this.limit}&offset=${this.offset}${friendsParam}${ownParam}`;
+            const url = `${this.getBackendBaseUrl()}/api/geocaches/${geocacheId}/logs`
+                + `?limit=${this.limit}&offset=${offset}${friendsParam}${ownParam}`;
             const response = await fetch(url);
 
             if (!response.ok) {
@@ -780,9 +1009,15 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
 
             const data: LogsApiResponse = await response.json();
 
-            if (this.offset === 0) {
+            if (request !== this.logsRequest || this.geocacheId !== geocacheId) {
+                return;
+            }
+
+            if (offset === 0) {
                 this.logs = data.logs;
             } else {
+                // Seules les pages réussies s'ajoutent : l'offset n'avance pas
+                // sur un échec, « Charger plus » retente donc la même page.
                 this.logs = [...this.logs, ...data.logs];
             }
 
@@ -797,15 +1032,23 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
             this.friendsFindersCount = data.friends_distinct_count ?? this.friendsCount;
             this.ownCount = data.own_count ?? 0;
             this.geocacheCode = data.gc_code;
+            this.owner = data.owner ?? undefined;
+            this.ownerGuid = data.owner_guid ?? undefined;
+            this.logsLoadError = false;
 
             void this.autoDownloadImages();
-            
+
         } catch (error) {
-            console.error('[GeocacheLogsWidget] Failed to load logs:', error);
-            this.messages.error('Impossible de charger les logs');
+            if (request === this.logsRequest && this.geocacheId === geocacheId) {
+                console.error('[GeocacheLogsWidget] Failed to load logs:', error);
+                this.logsLoadError = true;
+                this.messages.error('Impossible de charger les logs');
+            }
         } finally {
-            this.isLoading = false;
-            this.update();
+            if (request === this.logsRequest && this.geocacheId === geocacheId) {
+                this.isLoading = false;
+                this.update();
+            }
         }
     }
 
@@ -821,6 +1064,7 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
         }
         this.offset = 0;
         this.logs = [];
+        this.logsLoadError = false;
         this.loadLogs();
     };
 
@@ -835,6 +1079,7 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
         }
         this.offset = 0;
         this.logs = [];
+        this.logsLoadError = false;
         this.loadLogs();
     };
 
@@ -842,7 +1087,12 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
      * Charge plus de logs (pagination)
      */
     protected loadMore = (): void => {
-        this.offset += this.limit;
+        if (this.isLoading) {
+            return;
+        }
+        // La longueur réelle, pas un incrément : après un échec de page,
+        // l'offset calculé retombe sur la page qui n'a pas abouti.
+        this.offset = this.logs.length;
         this.loadLogs();
     };
 
@@ -967,6 +1217,45 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
      */
     protected downloadLogImages = (log: GeocacheLogDto): void => {
         void this.runImagesDownload(log, { auto: false });
+    };
+
+    /**
+     * Copie un log dans le Carnet : l'extrait est préparé, rien n'est
+     * enregistré sans action de l'utilisateur.
+     */
+    protected handleLogNotebook = (log: GeocacheLogDto): void => {
+        if (!this.geocacheId || !log.text?.trim()) {
+            return;
+        }
+        const excerpt = [log.author, formatDate(log.date), logTypeLabel(log.log_type)]
+            .filter(Boolean).join(' · ') + '\n' + log.text;
+        window.dispatchEvent(new CustomEvent('open-geocache-notes', {
+            detail: {
+                geocacheId: this.geocacheId,
+                gcCode: this.geocacheCode,
+                name: this.geocacheName,
+                excerpt
+            }
+        }));
+    };
+
+    /**
+     * Traduit le texte d'un seul log, uniquement sur demande explicite.
+     */
+    protected translateLog = async (log: GeocacheLogDto): Promise<string | undefined> => {
+        const result = await translateLogWithAi(
+            this.aiExecutionService,
+            log.text,
+            this.preferenceService.get<string>('geoApp.translation.targetLanguage', 'francais'),
+            new Set<string>(),
+            'replace',
+            '',
+            false,
+            '',
+            [],
+            `geocache-${this.geocacheId}-log-${log.id}`
+        );
+        return result?.text;
     };
 
     /**
@@ -1284,9 +1573,9 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
                     <div>
                         <h3 className='geoapp-logs-panel__title'>
                             {this.geocacheCode ? (
-                                <>Logs - {this.geocacheCode}</>
+                                <>Journal de la géocache — {this.geocacheCode}</>
                             ) : (
-                                <>Logs</>
+                                <>Journal de la géocache</>
                             )}
                         </h3>
                         {this.geocacheName && (
@@ -1414,8 +1703,11 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
                         {/* Liste des logs */}
                         <div className='geoapp-logs-panel__list'>
                             <LogsList
+                                key={this.geocacheId}
                                 logs={this.logs}
                                 isLoading={this.isLoading}
+                                loadError={this.logsLoadError}
+                                onRetryLoad={() => void this.loadLogs()}
                                 onLoadMore={this.loadMore}
                                 hasMore={hasMore}
                                 resolveUrl={this.resolveUrl}
@@ -1423,6 +1715,12 @@ export class GeocacheLogsWidget extends ReactWidget implements StatefulWidget {
                                 downloadingImageLogIds={this.downloadingImageLogIds}
                                 onRefresh={() => void this.refreshLogs()}
                                 isRefreshing={this.isRefreshing}
+                                owner={this.owner}
+                                ownerGuid={this.ownerGuid}
+                                scopeLabel={this.friendsOnly ? 'Amis' : this.ownOnly ? 'Mes logs' : 'Tous les logs'}
+                                storedCount={this.totalCount}
+                                onCarnet={this.handleLogNotebook}
+                                onTranslate={this.translateLog}
                             />
                         </div>
                     </>

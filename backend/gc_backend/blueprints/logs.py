@@ -170,8 +170,8 @@ def get_geocache_logs(geocache_id: int):
             geocache_id=geocache_id, is_own_log=True
         ).count()
         
-        # Appliquer tri et pagination
-        logs = query.order_by(GeocacheLog.date.desc()) \
+        # Tri stable : même date → id décroissant, pages déterministes.
+        logs = query.order_by(GeocacheLog.date.desc(), GeocacheLog.id.desc()) \
                     .offset(offset) \
                     .limit(limit) \
                     .all()
@@ -181,6 +181,8 @@ def get_geocache_logs(geocache_id: int):
         return jsonify({
             'geocache_id': geocache_id,
             'gc_code': geocache.gc_code,
+            'owner': geocache.owner,
+            'owner_guid': geocache.owner_guid,
             'total_count': total_count,
             # Ce que la cache compte sur Geocaching.com (None si inconnu), à ne
             # pas confondre avec `total_count` qui ne parle que du stock local :
@@ -1347,7 +1349,7 @@ def get_recent_logs_summary(geocache_id: int):
         count = min(request.args.get('count', 5, type=int), 20)
 
         logs = GeocacheLog.query.filter_by(geocache_id=geocache_id) \
-                                .order_by(GeocacheLog.date.desc()) \
+                                .order_by(GeocacheLog.date.desc(), GeocacheLog.id.desc()) \
                                 .limit(count) \
                                 .all()
 

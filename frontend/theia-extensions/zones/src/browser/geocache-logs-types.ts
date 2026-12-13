@@ -90,6 +90,9 @@ export interface LogsApiResponse {
     /** Nombre d'**amis distincts** ayant loggé, comparable au bandeau de la fiche. */
     friends_distinct_count?: number;
     own_count?: number;
+    /** Propriétaire de la cache, pour repérer ses logs dans la liste. */
+    owner?: string | null;
+    owner_guid?: string | null;
     offset: number;
     limit: number;
     logs: GeocacheLogDto[];

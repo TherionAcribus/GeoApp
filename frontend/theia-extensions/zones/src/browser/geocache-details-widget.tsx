@@ -1439,7 +1439,7 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
      * Bouton « Carnet » de la galerie : préremplit le brouillon du carnet de
      * résolution via le flux stage 5 (appendExcerpt) — jamais enregistré ici.
      */
-    private readonly handleImageObservation = (excerpt: string): void => {
+    private readonly handleNotebookExcerpt = (excerpt: string): void => {
         const data = this.data;
         if (!data || this.geocacheId !== data.id) {
             return;
@@ -1449,6 +1449,24 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
             gcCode: data.gc_code,
             name: data.name
         }, excerpt);
+    };
+
+    /** Pré-remplit le Formula Solver avec la formule d'un waypoint. */
+    private readonly solveWaypointFormula = async (formula: string): Promise<void> => {
+        if (!this.geocacheId) {
+            this.messages.warn('Aucune géocache chargée');
+            return;
+        }
+        try {
+            await this.commandService.executeCommand(
+                FormulaSolverSolveFromGeocacheCommand.id,
+                this.geocacheId,
+                formula
+            );
+        } catch (error) {
+            console.error('Erreur lors de l\'ouverture du Formula Solver:', error);
+            this.messages.error('Impossible d\'ouvrir le Formula Solver');
+        }
     };
 
     private applyArchiveState(state: { status: GeocacheArchiveStatus; updatedAt?: string }): void {
@@ -1933,7 +1951,7 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
                     ocrOpenRouterModel: this.preferencesController.getOcrOpenRouterModel(),
                     maxChatImages: this.preferencesController.getChatImagesRecommendedLimit(),
                     onAnalyzeImages: this.openSelectedImagesChat,
-                    onObserveImage: this.handleImageObservation,
+                    onObserveImage: this.handleNotebookExcerpt,
                     messages: this.messages,
                     languageModelRegistry: this.languageModelRegistry,
                     aiExecutionService: this.aiExecutionService,
@@ -1947,6 +1965,9 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
                     onDeleteWaypoint: this.deleteWaypoint,
                     onSetAsCorrectedCoords: this.setAsCorrectedCoords,
                     onPushWaypointToGeocaching: this.pushWaypointToGeocaching,
+                    onShowTarget: this.showCoordinateTarget,
+                    onSolveFormula: this.solveWaypointFormula,
+                    onAddToNotebook: this.handleNotebookExcerpt,
                     onRegisterCallback: this.handleRegisterWaypointCallback,
                 }}
                 onRefresh={this.refreshGeocache}
@@ -1960,6 +1981,7 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
                 onOpenNotes={this.openNotes}
                 checkerLinkOpenMode={this.preferencesController.getCheckerLinkOpenMode()}
                 onOpenCheckerUrl={this.openCheckerUrl}
+                onAddCheckerToNotebook={this.handleNotebookExcerpt}
                 checkerContextMenu={this.checkerContextMenu}
                 onShowCheckerContextMenu={this.showCheckerContextMenu}
                 onCloseCheckerContextMenu={this.closeCheckerContextMenu}

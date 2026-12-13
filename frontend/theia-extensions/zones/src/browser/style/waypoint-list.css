@@ -1,0 +1,201 @@
+/********************************************************************************
+ * Waypoints — liste compacte responsive du panneau de détails.
+ ********************************************************************************/
+
+.geo-waypoints {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.geo-waypoints__filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+    min-width: 0;
+}
+
+.geo-waypoints__filters .geo-ui-button {
+    padding: 2px 8px;
+    font-size: 12px;
+    min-height: 24px;
+}
+
+.geo-waypoints__map-all {
+    margin-left: auto;
+}
+
+.geo-waypoints__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.geo-waypoint {
+    padding: 6px 2px;
+    border-top: 1px solid var(--theia-panel-border, var(--theia-editorWidget-border));
+    min-width: 0;
+}
+
+.geo-waypoint:first-child {
+    border-top: none;
+}
+
+.geo-waypoint__head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.geo-waypoint__icon {
+    color: var(--theia-descriptionForeground, var(--theia-foreground));
+    font-size: 13px;
+}
+
+.geo-waypoint__type {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--theia-descriptionForeground, var(--theia-foreground));
+}
+
+.geo-waypoint__name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+
+.geo-waypoint__prefix {
+    font-family: var(--theia-mono-font-family, monospace);
+    font-size: 0.85em;
+    color: var(--theia-descriptionForeground, var(--theia-foreground));
+    margin-right: 6px;
+}
+
+.geo-waypoint__distance {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--theia-descriptionForeground, var(--theia-foreground));
+    white-space: nowrap;
+}
+
+.geo-waypoint__coords {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    align-items: baseline;
+    margin-top: 2px;
+    min-width: 0;
+    font-size: 12px;
+}
+
+.geo-waypoint__coords code {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    /* coordonnées au premier plan — pas le rouge « code » de Theia */
+    color: inherit;
+    background: none;
+}
+
+.geo-waypoints__ref {
+    font-size: 11px;
+    color: var(--theia-descriptionForeground, var(--theia-foreground));
+    flex-basis: 100%;
+}
+
+.geo-waypoint__copied-status {
+    font-size: 11px;
+    color: var(--theia-charts-green, var(--theia-descriptionForeground));
+    align-self: center;
+}
+
+.geo-waypoint__coords--empty code {
+    color: var(--theia-descriptionForeground, var(--theia-foreground));
+    font-style: italic;
+    font-family: inherit;
+}
+
+.geo-waypoint__raw {
+    color: var(--theia-descriptionForeground, var(--theia-foreground));
+}
+
+.geo-waypoint__flag {
+    font-weight: 600;
+}
+
+.geo-waypoint__flag--error {
+    color: var(--theia-inputValidation-errorForeground, var(--theia-errorForeground));
+}
+
+.geo-waypoint__note {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--theia-descriptionForeground, var(--theia-foreground));
+    min-width: 0;
+}
+
+.geo-waypoint__note-toggle {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    font-size: 11px;
+    color: var(--theia-descriptionForeground, var(--theia-foreground));
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.geo-waypoint__note-toggle:focus-visible {
+    outline: 1px solid var(--theia-focusBorder);
+}
+
+.geo-waypoint__note-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.geo-waypoint__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+}
+
+.geo-waypoint__actions .geo-ui-button {
+    padding: 1px 6px;
+    min-height: 22px;
+    font-size: 12px;
+}
+
+.geo-waypoint__solve {
+    font-size: 12px;
+}
+
+.geo-waypoint__edit {
+    margin-top: 8px;
+}
+
+.geo-waypoints__empty {
+    font-style: italic;
+    opacity: 0.7;
+    font-size: 12px;
+}
+
+.geo-waypoints__clear {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    color: var(--theia-textLink-foreground);
+    cursor: pointer;
+    text-decoration: underline;
+}

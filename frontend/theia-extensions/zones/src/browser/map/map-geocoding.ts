@@ -27,6 +27,8 @@ export interface GeocodingResult {
 export type MapSearchTarget = Pick<GeocodingResult, 'latitude' | 'longitude' | 'label' | 'bbox'> & {
     /** Point secondaire à comparer (ex. coordonnées publiées face aux corrigées). */
     comparison?: Pick<GeocodingResult, 'latitude' | 'longitude' | 'label'>;
+    /** Points supplémentaires affichés avec les mêmes propriétés (ex. autres waypoints du filtre). */
+    additional?: Array<Pick<GeocodingResult, 'latitude' | 'longitude' | 'label'>>;
 };
 
 /** Configuration de géocodage, dérivée des préférences GeoApp. */

@@ -7,15 +7,18 @@
  * même si le thème actif ne les définit pas, au lieu de couleurs hexadécimales figées.
  */
 
+import { logKind } from './log-journal';
+
 export function getLogTypeColor(logType: string): string {
     const type = logType.toLowerCase();
-    if (type === 'found' || type.includes('found')) {
+    const kind = logKind(logType);
+    if (kind === 'found') {
         return 'var(--theia-charts-green, #22c55e)';
     }
-    if (type === 'did not find' || type === 'dnf' || type === 'needs archived') {
+    if (kind === 'dnf' || type === 'needs archived') {
         return 'var(--theia-charts-red, #ef4444)';
     }
-    if (type === 'note' || type === 'write note' || type === 'attended' || type === 'will attend') {
+    if (kind === 'note' || type === 'will attend') {
         return 'var(--theia-charts-blue, #3b82f6)';
     }
     if (type.includes('owner') || type.includes('maintenance')) {
@@ -32,13 +35,14 @@ export function getLogTypeColor(logType: string): string {
 
 export function getLogTypeIcon(logType: string): string {
     const type = logType.toLowerCase();
-    if (type === 'found' || type.includes('found')) {
+    const kind = logKind(logType);
+    if (kind === 'found') {
         return 'fa-check';
     }
-    if (type === 'did not find' || type === 'dnf') {
+    if (kind === 'dnf') {
         return 'fa-times';
     }
-    if (type === 'note' || type === 'write note') {
+    if (kind === 'note') {
         return 'fa-sticky-note';
     }
     if (type.includes('owner') || type === 'owner maintenance') {

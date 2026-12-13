@@ -1134,7 +1134,7 @@ export class MapLayerManager {
      * Affiche un marqueur temporaire pour un résultat de recherche d'adresse.
      * Remplace le marqueur précédent.
      */
-    showSearchResult(lon: number, lat: number, label?: string, comparison?: MapSearchTarget['comparison']): void {
+    showSearchResult(lon: number, lat: number, label?: string, comparison?: MapSearchTarget['comparison'], additional?: MapSearchTarget['additional']): void {
         this.searchResultSource.clear();
 
         if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
@@ -1160,6 +1160,21 @@ export class MapLayerManager {
                 searchLabel: comparison.label || ''
             });
             this.searchResultSource.addFeature(secondary);
+        }
+
+        for (const extra of additional ?? []) {
+            if (!Number.isFinite(extra.longitude) || !Number.isFinite(extra.latitude)) {
+                continue;
+            }
+            const feature2 = new Feature({
+                geometry: new Point(lonLatToMapCoordinate(extra.longitude, extra.latitude))
+            });
+            feature2.setProperties({
+                isSearchResult: true,
+                isSearchComparison: true,
+                searchLabel: extra.label || ''
+            });
+            this.searchResultSource.addFeature(feature2);
         }
     }
 

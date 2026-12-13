@@ -781,3 +781,304 @@
     color: var(--theia-foreground);
     font-size: 12px;
 }
+
+/* ============ Journal de la géocache (Stage 8) ============ */
+
+.geo-log-journal {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    margin-bottom: 8px;
+    border: 1px solid var(--theia-panel-border);
+    border-radius: 6px;
+    background: var(--theia-editorWidget-background, var(--theia-editor-background));
+    container-type: inline-size;
+}
+
+.geo-log-journal__scope {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--theia-descriptionForeground, var(--theia-foreground));
+    opacity: 0.85;
+}
+
+.geo-log-journal__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin-top: 4px;
+    font-size: 12px;
+}
+
+.geo-log-journal__fact {
+    color: var(--theia-foreground);
+    opacity: 0.9;
+}
+
+.geo-log-journal__filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.geo-log-journal__filter {
+    padding: 3px 8px;
+    border: 1px solid var(--theia-panel-border);
+    border-radius: 10px;
+    background: var(--theia-button-secondaryBackground, var(--theia-editorWidget-background));
+    color: var(--theia-button-secondaryForeground, var(--theia-foreground));
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.geo-log-journal__filter:hover {
+    background: var(--theia-button-secondaryHoverBackground, var(--theia-toolbar-hoverBackground));
+}
+
+.geo-log-journal__filter--active,
+.geo-log-journal__filter[aria-pressed='true'] {
+    background: var(--theia-button-background);
+    color: var(--theia-button-foreground);
+    border-color: var(--theia-button-background);
+}
+
+.geo-log-journal__filter:focus-visible,
+.geoapp-log-card__action:focus-visible,
+.geoapp-logs-panel__button:focus-visible {
+    outline: 2px solid var(--theia-focusBorder);
+    outline-offset: 1px;
+}
+
+.geo-log-journal__result {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--theia-descriptionForeground, var(--theia-foreground));
+}
+
+/* Panneau étroit : les faits et les filtres se resserrent sans déborder. */
+@container (max-width: 260px) {
+    .geo-log-journal__filter {
+        flex: 1 1 calc(50% - 4px);
+        text-align: center;
+    }
+}
+
+/* Badge propriétaire, distinct de « ami » et de « vous ». */
+.geoapp-log-card__owner-badge {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 8px;
+    font-size: 11px;
+    background: var(--theia-charts-orange, #f59e0b);
+    color: var(--theia-editor-background, #000);
+}
+
+.geoapp-log-card__owner-badge > .fa {
+    margin-right: 4px;
+}
+
+/* Log d'ami : léger rappel d'accent à gauche. */
+.geoapp-log-card--friend {
+    border-left: 3px solid var(--theia-charts-blue, #3b82f6);
+    padding-left: 8px;
+}
+
+.geoapp-log-card__footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--theia-panel-border);
+}
+
+.geoapp-log-card__action {
+    padding: 2px 8px;
+    border: 1px solid var(--theia-panel-border);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--theia-foreground);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.geoapp-log-card__action:hover {
+    background: var(--theia-toolbar-hoverBackground);
+}
+
+.geoapp-log-card__action > .fa {
+    margin-right: 5px;
+}
+
+.geoapp-log-card__action:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.geoapp-log-card__translation {
+    margin-top: 8px;
+    padding: 8px;
+    border-left: 3px solid var(--theia-charts-purple, #8b5cf6);
+    background: var(--theia-editorWidget-background, var(--theia-editor-background));
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.geoapp-log-card__translation-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    opacity: 0.7;
+    margin-bottom: 4px;
+}
+
+.geoapp-log-card__translation-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.geoapp-logs-load-error {
+    padding: 8px;
+    font-size: 12px;
+    color: var(--theia-errorForeground, var(--theia-foreground));
+    text-align: center;
+}
+
+@media (forced-colors: active) {
+    .geoapp-log-card--friend {
+        border-left-color: Highlight;
+    }
+
+    .geoapp-log-card__owner-badge,
+    .geoapp-log-card__friend-badge,
+    .geoapp-log-card__own-badge {
+        border: 1px solid ButtonText;
+        background: ButtonFace;
+        color: ButtonText;
+    }
+}
+
+/* Panneau très étroit (dock réduit) : tout se replie, rien ne déborde. */
+.geoapp-logs-panel__header > div {
+    min-width: 0;
+}
+
+.geoapp-logs-panel__title,
+.geoapp-logs-panel__subtitle {
+    overflow-wrap: anywhere;
+}
+
+.geoapp-logs-panel__list {
+    min-width: 0;
+}
+
+.geoapp-log-card {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.geoapp-log-card__header {
+    flex-wrap: wrap;
+}
+
+.geoapp-log-card__identity {
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.geoapp-log-card__author,
+.geoapp-log-card__type {
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+
+.geoapp-log-card__date {
+    white-space: normal;
+}
+
+.geo-log-journal {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.geoapp-logs-panel__actions .geoapp-logs-panel__button {
+    padding: 6px 10px;
+}
+
+@container (max-width: 160px) {
+    .geo-log-journal {
+        padding: 6px;
+    }
+
+    .geo-log-journal__filter {
+        flex: 1 1 100%;
+    }
+}
+
+.geo-log-journal__filter {
+    min-width: 0;
+    white-space: normal;
+}
+
+.geo-log-journal__facts,
+.geo-log-journal__fact {
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+
+/* Le dock peut tomber sous 120 px : marges et boutons se resserrent. */
+@media (max-width: 480px) {
+    .geoapp-logs-panel {
+        padding: 8px;
+    }
+
+    .geoapp-logs-panel__header {
+        gap: 6px;
+        margin-bottom: 8px;
+    }
+
+    .geoapp-logs-panel__actions {
+        gap: 4px;
+    }
+
+    .geoapp-logs-panel__actions .geoapp-logs-panel__button {
+        padding: 4px 6px;
+        font-size: 12px;
+        gap: 4px;
+    }
+}
+
+@container (max-width: 160px) {
+    .geo-log-journal__filter {
+        padding: 2px 4px;
+        font-size: 11px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+/* Bandeau « Activité » replié en <details> : la liste reste prioritaire. */
+.geo-log-journal__health[open] {
+    padding-bottom: 4px;
+}
+
+summary.geo-log-journal__scope {
+    cursor: pointer;
+    list-style: none;
+}
+
+summary.geo-log-journal__scope::before {
+    content: '▸ ';
+    font-size: 10px;
+}
+
+.geo-log-journal__health[open] > summary.geo-log-journal__scope::before {
+    content: '▾ ';
+}

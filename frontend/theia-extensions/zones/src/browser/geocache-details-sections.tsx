@@ -17,6 +17,7 @@ import { buildOwnerMessageUrl, buildOwnerProfileUrl, openExternalUrl } from './g
 import { GeocacheDetailsHeaderAction } from './geocache-details-header-actions';
 import { LogsRecentSummary, LogSummaryEntry } from './geocache-logs-summary';
 import { GeocacheIcon } from './geocache-icon';
+import { IconButton } from 'geoapp-ui';
 import '../../src/browser/style/geocache-details-header.css';
 
 type ArchiveStatus = 'synced' | 'needs_sync' | 'none' | 'loading';
@@ -1002,21 +1003,49 @@ interface GeocacheCheckersSectionProps extends CollapsibleSectionProps {
     checkers?: GeocacheChecker[];
     linkOpenMode?: CheckerLinkOpenMode;
     onOpenUrl?: (url: string, mode: CheckerLinkOpenMode) => void;
+    /** Ajoute nom+URL du vérificateur au brouillon du carnet. */
+    onAddToNotebook?: (excerpt: string) => void;
     contextMenu?: { x: number; y: number; url: string } | null;
     onShowContextMenu?: (x: number, y: number, url: string) => void;
     onCloseContextMenu?: () => void;
+}
+
+/** URL absolue http(s) sûre uniquement — le reste n'est pas navigable. */
+function checkerUrl(url?: string): { url: string; host: string } | undefined {
+    if (!url) {
+        return undefined;
+    }
+    try {
+        const parsed = new URL(url);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+            return undefined;
+        }
+        return { url, host: parsed.hostname.toLowerCase() };
+    } catch {
+        return undefined;
+    }
+}
+
+/** GeoCheck seul a un captcha incompatible avec le mini-navigateur. */
+function isGeocheckHost(host: string): boolean {
+    return host === 'geocheck.org' || host.endsWith('.geocheck.org');
 }
 
 export const GeocacheCheckersSection: React.FC<GeocacheCheckersSectionProps> = ({
     checkers,
     linkOpenMode = 'same-group',
     onOpenUrl,
+    onAddToNotebook,
     contextMenu,
     onShowContextMenu,
     onCloseContextMenu,
     collapsed,
     onSectionCollapsedChange
 }) => {
+    // Véridique : coche sur succès, croix sur échec — jamais les deux.
+    const [copyState, setCopyState] = React.useState<{ url: string; ok: boolean } | null>(null);
+    const copyTimerRef = React.useRef<number | undefined>(undefined);
+    React.useEffect(() => () => window.clearTimeout(copyTimerRef.current), []);
     if (!checkers || checkers.length === 0) {
         return undefined;
     }
@@ -1037,6 +1066,32 @@ export const GeocacheCheckersSection: React.FC<GeocacheCheckersSectionProps> = (
         if (onShowContextMenu) {
             onShowContextMenu(e.clientX, e.clientY, url);
         }
+    };
+
+    // Bouton « Options » : ancré sur le bouton, accessible au clavier.
+    const showOptions = (e: React.MouseEvent<HTMLButtonElement>, url: string): void => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        onShowContextMenu?.(rect.left, rect.bottom + 2, url);
+    };
+
+    // L'icône externe ouvre explicitement en fenêtre externe — jamais le mode par défaut.
+    const openExternal = (url: string): void => {
+        if (onOpenUrl) {
+            onOpenUrl(url, 'external-window');
+        } else {
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+    };
+
+    const copyLink = async (url: string): Promise<void> => {
+        try {
+            await navigator.clipboard.writeText(url);
+            setCopyState({ url, ok: true });
+        } catch {
+            setCopyState({ url, ok: false });
+        }
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => setCopyState(s => (s?.url === url ? null : s)), 1500);
     };
 
     const buildContextMenuItems = (url: string): ContextMenuItem[] => [
@@ -1063,52 +1118,84 @@ export const GeocacheCheckersSection: React.FC<GeocacheCheckersSectionProps> = (
         }
     ];
 
-    const isGeocheckUrl = (url: string): boolean => {
-        try { return new URL(url).hostname.includes('geocheck.org'); } catch { return false; }
-    };
-
     return (
         <GeocacheSection
-            title='Checkers'
+            title={`Vérificateurs (${checkers.length})`}
             sectionId='checkers'
             collapsed={collapsed}
             onSectionCollapsedChange={onSectionCollapsedChange}
         >
-            <ul style={{ margin: 0, paddingLeft: 18 }}>
-                {checkers.map((checker, index) => (
-                    <li key={checker.id ?? index} style={{ marginBottom: 4 }}>
-                        {checker.url ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                <a
-                                    href={checker.url}
-                                    onClick={(e) => handleClick(e, checker.url!)}
-                                    onContextMenu={(e) => handleContextMenu(e, checker.url!)}
-                                    style={{ cursor: 'pointer' }}
-                                    rel='noreferrer'
-                                >
-                                    {checker.name || checker.url}
-                                </a>
-                                {isGeocheckUrl(checker.url) && (
-                                    <span
-                                        title="GeoCheck utilise un captcha dynamique qui ne s'affiche pas dans le mini-navigateur intégré. Utilisez « Ouvrir dans une fenêtre externe » (clic droit) pour accéder au captcha."
-                                        style={{
-                                            fontSize: '0.75em',
-                                            color: 'var(--theia-warningForeground, #d4a017)',
-                                            border: '1px solid var(--theia-warningForeground, #d4a017)',
-                                            borderRadius: 3,
-                                            padding: '0 4px',
-                                            cursor: 'help',
-                                            whiteSpace: 'nowrap',
-                                            opacity: 0.85,
-                                        }}
+            <ul className='geo-checkers' style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                {checkers.map((checker, index) => {
+                    const resolved = checkerUrl(checker.url);
+                    return (
+                        <li key={checker.id ?? index} className='geo-checkers__row' style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
+                            {resolved ? (
+                                <>
+                                    <a
+                                        href={resolved.url}
+                                        onClick={(e) => handleClick(e, resolved.url)}
+                                        onContextMenu={(e) => handleContextMenu(e, resolved.url)}
+                                        style={{ cursor: 'pointer', overflowWrap: 'anywhere', minWidth: 0 }}
+                                        rel='noreferrer'
                                     >
-                                        <span className='codicon codicon-warning' aria-hidden='true' /> captcha → fenêtre externe
+                                        {checker.name || resolved.host}
+                                    </a>
+                                    {checker.name ? (
+                                        <span style={{ fontSize: '0.8em', color: 'var(--theia-descriptionForeground)', overflowWrap: 'anywhere', minWidth: 0 }}>{resolved.host}</span>
+                                    ) : undefined}
+                                    <span style={{ display: 'inline-flex', gap: 2, flexWrap: 'wrap', minWidth: 0 }}>
+                                        <IconButton
+                                            icon='codicon-link-external'
+                                            label={`Ouvrir ${checker.name || resolved.host} dans une fenêtre externe`}
+                                            onClick={() => openExternal(resolved.url)}
+                                        />
+                                        <IconButton
+                                            icon={copyState?.url === resolved.url ? (copyState.ok ? 'codicon-check' : 'codicon-error') : 'codicon-copy'}
+                                            label={`Copier le lien ${checker.name || resolved.host}`}
+                                            onClick={() => void copyLink(resolved.url)}
+                                        />
+                                        <button
+                                            type='button'
+                                            className='geo-ui-button geo-ui-button--ghost'
+                                            title="Options d'ouverture"
+                                            aria-label={`Options d'ouverture pour ${checker.name || resolved.host}`}
+                                            aria-haspopup='menu'
+                                            onClick={(e) => showOptions(e, resolved.url)}
+                                        >
+                                            <span className='codicon codicon-ellipsis' aria-hidden='true' />
+                                        </button>
+                                        {onAddToNotebook ? (
+                                            <IconButton
+                                                icon='codicon-book'
+                                                label={`Ajouter ${checker.name || resolved.host} au carnet`}
+                                                onClick={() => onAddToNotebook(`Vérificateur : ${checker.name || resolved.host} — ${resolved.url}`)}
+                                            />
+                                        ) : undefined}
                                     </span>
-                                )}
-                            </span>
-                        ) : (checker.name || '')}
-                    </li>
-                ))}
+                                    {copyState?.url === resolved.url ? (
+                                        <span role='status' style={{ fontSize: 11, color: 'var(--theia-descriptionForeground)' }}>
+                                            {copyState.ok ? 'Copié' : 'Copie impossible'}
+                                        </span>
+                                    ) : undefined}
+                                    {isGeocheckHost(resolved.host) && (
+                                        <span
+                                            title="GeoCheck utilise un captcha dynamique qui ne s'affiche pas dans le mini-navigateur intégré. Utilisez « Ouvrir dans une fenêtre externe » (clic droit) pour accéder au captcha."
+                                            style={{ fontSize: '0.8em', color: 'var(--theia-foreground)', whiteSpace: 'nowrap' }}
+                                        >
+                                            <span className='codicon codicon-warning' aria-hidden='true' style={{ color: 'var(--theia-warningForeground, #d4a017)' }} /> captcha → fenêtre externe
+                                        </span>
+                                    )}
+                                </>
+                            ) : (
+                                <span style={{ overflowWrap: 'anywhere' }}>
+                                    {checker.name || 'Vérificateur'}
+                                    <span style={{ marginLeft: 6, fontSize: '0.8em', color: 'var(--theia-descriptionForeground)', fontStyle: 'italic' }}>Lien indisponible</span>
+                                </span>
+                            )}
+                        </li>
+                    );
+                })}
             </ul>
             {contextMenu && onCloseContextMenu && (
                 <ContextMenu

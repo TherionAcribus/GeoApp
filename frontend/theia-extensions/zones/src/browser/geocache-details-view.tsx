@@ -59,6 +59,8 @@ interface GeocacheDetailsViewProps {
     onOpenNotes?: () => void;
     checkerLinkOpenMode?: 'same-group' | 'new-group' | 'external-window';
     onOpenCheckerUrl?: (url: string, mode: 'same-group' | 'new-group' | 'external-window') => void;
+    /** Ajoute nom+URL d'un vérificateur au brouillon du carnet. */
+    onAddCheckerToNotebook?: (excerpt: string) => void;
     checkerContextMenu?: { x: number; y: number; url: string } | null;
     onShowCheckerContextMenu?: (x: number, y: number, url: string) => void;
     onCloseCheckerContextMenu?: () => void;
@@ -91,6 +93,7 @@ export const GeocacheDetailsView: React.FC<GeocacheDetailsViewProps> = ({
     onOpenNotes,
     checkerLinkOpenMode,
     onOpenCheckerUrl,
+    onAddCheckerToNotebook,
     checkerContextMenu,
     onShowCheckerContextMenu,
     onCloseCheckerContextMenu,
@@ -242,6 +245,7 @@ export const GeocacheDetailsView: React.FC<GeocacheDetailsViewProps> = ({
                 ) : undefined}
 
                 <MemoWaypointsEditorWrapper
+                    key={geocacheData?.id}
                     {...waypointsEditorProps}
                     collapsed={collapsedSections?.has('waypoints')}
                     onSectionCollapsedChange={onSectionCollapsedChange}
@@ -251,6 +255,7 @@ export const GeocacheDetailsView: React.FC<GeocacheDetailsViewProps> = ({
                     checkers={geocacheData.checkers}
                     linkOpenMode={checkerLinkOpenMode}
                     onOpenUrl={onOpenCheckerUrl}
+                    onAddToNotebook={onAddCheckerToNotebook}
                     contextMenu={checkerContextMenu}
                     onShowContextMenu={onShowCheckerContextMenu}
                     onCloseContextMenu={onCloseCheckerContextMenu}

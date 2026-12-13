@@ -2460,6 +2460,52 @@ def import_pocket_query():
 # ENDPOINTS CRUD POUR LES WAYPOINTS
 # ============================================================================
 
+def _parse_waypoint_position(raw: str | None) -> tuple[float | None, float | None]:
+    """Parse strict d'un gc_coords de waypoint vers (latitude, longitude).
+
+    Accepte le format sexagésimal « N 48° 51.123' E 002° 21.456' » (O = Ouest)
+    et le format décimal « 48.852, 2.357 ». Un raw de formule, incomplet ou
+    invalide renvoie (None, None) — jamais d'exception ni de parse partiel.
+    """
+    if not raw or not isinstance(raw, str):
+        return None, None
+    text = raw.strip()
+    if not text:
+        return None, None
+
+    dmm = re.fullmatch(
+        r"([NS])\s*([0-9]{1,2})\s*°\s*([0-9]{1,2}(?:[.,][0-9]+)?)\s*['′]?\s*,?\s*"
+        r"([EWO])\s*([0-9]{1,3})\s*°\s*([0-9]{1,2}(?:[.,][0-9]+)?)\s*['′]?",
+        text,
+        re.IGNORECASE,
+    )
+    if dmm:
+        ns, lat_deg, lat_min, ewo, lon_deg, lon_min = dmm.groups()
+        lat_minutes = float(lat_min.replace(',', '.'))
+        lon_minutes = float(lon_min.replace(',', '.'))
+        lat = float(lat_deg) + lat_minutes / 60.0
+        lon = float(lon_deg) + lon_minutes / 60.0
+        if lat_minutes >= 60 or lon_minutes >= 60 or lat > 90 or lon > 180:
+            return None, None
+        if ns.upper() == 'S':
+            lat = -lat
+        if ewo.upper() in ('W', 'O'):
+            lon = -lon
+        return lat, lon
+
+    dec = re.fullmatch(
+        r'([+-]?[0-9]{1,3}(?:\.[0-9]+)?)\s*[,; ]\s*([+-]?[0-9]{1,3}(?:\.[0-9]+)?)',
+        text,
+    )
+    if dec:
+        lat, lon = float(dec.group(1)), float(dec.group(2))
+        if abs(lat) > 90 or abs(lon) > 180:
+            return None, None
+        return lat, lon
+
+    return None, None
+
+
 @bp.post('/api/geocaches/<int:geocache_id>/waypoints')
 def create_waypoint(geocache_id: int):
     """Crée un nouveau waypoint pour une géocache."""
@@ -2477,43 +2523,13 @@ def create_waypoint(geocache_id: int):
         logger.info(f"[CREATE WAYPOINT] Données reçues: {data}")
         logger.info(f"[CREATE WAYPOINT] gc_coords reçu: {data.get('gc_coords')}")
         
-        # ✅ PARSER les coordonnées GC pour calculer lat/lon
-        latitude = None
-        longitude = None
+        # ✅ PARSER les coordonnées GC pour calculer lat/lon (raw conservé tel quel)
         gc_coords = data.get('gc_coords')
-        
-        if gc_coords:
-            import re
-            # Gérer avec ou sans virgule : "N 48° 38.204, E 006° 07.000" OU "N 48° 38.204 E 006° 07.000"
-            parts = gc_coords.split(',') if ',' in gc_coords else None
-            if not parts or len(parts) != 2:
-                # Pas de virgule, séparer par regex
-                match = re.match(r'^([NS][^EW]+)\s+([EW].+)$', gc_coords)
-                if match:
-                    parts = [match.group(1), match.group(2)]
-            
-            if parts and len(parts) == 2:
-                lat_str = parts[0].strip()
-                lon_str = parts[1].strip()
-                
-                # Parser latitude
-                lat_match = re.match(r'([NS])\s*(\d+)°\s*([\d.]+)', lat_str)
-                lon_match = re.match(r'([EW])\s*(\d+)°\s*([\d.]+)', lon_str)
-                
-                if lat_match and lon_match:
-                    lat = (int(lat_match.group(2)) + float(lat_match.group(3)) / 60)
-                    if lat_match.group(1) == 'S':
-                        lat = -lat
-                    
-                    lon = (int(lon_match.group(2)) + float(lon_match.group(3)) / 60)
-                    if lon_match.group(1) == 'W':
-                        lon = -lon
-                    
-                    latitude = lat
-                    longitude = lon
-                    logger.info(f"[CREATE WAYPOINT] ✅ Coordonnées parsées: {gc_coords} → lat={latitude}, lon={longitude}")
-                else:
-                    logger.warning(f"[CREATE WAYPOINT] ⚠️ Impossible de parser: {gc_coords}")
+        if gc_coords is not None and not isinstance(gc_coords, str):
+            return jsonify({'error': 'gc_coords doit être une chaîne'}), 400
+        latitude, longitude = _parse_waypoint_position(gc_coords)
+        if gc_coords and latitude is None:
+            logger.warning(f"[CREATE WAYPOINT] ⚠️ Impossible de parser: {gc_coords}")
         
         waypoint = GeocacheWaypoint(
             geocache_id=geocache_id,
@@ -2579,6 +2595,10 @@ def update_waypoint(geocache_id: int, waypoint_id: int):
         logger.info(f"[UPDATE WAYPOINT] Avant - waypoint.latitude: {waypoint.latitude}")
         logger.info(f"[UPDATE WAYPOINT] Avant - waypoint.longitude: {waypoint.longitude}")
         
+        # Rejet de type avant toute mutation.
+        if 'gc_coords' in data and data['gc_coords'] is not None and not isinstance(data['gc_coords'], str):
+            return jsonify({'error': 'gc_coords doit être une chaîne'}), 400
+
         waypoint.prefix = data.get('prefix', waypoint.prefix)
         waypoint.lookup = data.get('lookup', waypoint.lookup)
         waypoint.name = data.get('name', waypoint.name)
@@ -2590,40 +2610,18 @@ def update_waypoint(geocache_id: int, waypoint_id: int):
             waypoint.note_override = str(note_override)
             waypoint.note_override_updated_at = datetime.now(timezone.utc)
         
-        # ✅ Si gc_coords a changé, recalculer lat/lon
-        new_gc_coords = data.get('gc_coords')
-        if new_gc_coords and new_gc_coords != waypoint.gc_coords:
-            import re
-            # Gérer avec ou sans virgule
-            parts = new_gc_coords.split(',') if ',' in new_gc_coords else None
-            if not parts or len(parts) != 2:
-                match = re.match(r'^([NS][^EW]+)\s+([EW].+)$', new_gc_coords)
-                if match:
-                    parts = [match.group(1), match.group(2)]
-            
-            if parts and len(parts) == 2:
-                lat_str = parts[0].strip()
-                lon_str = parts[1].strip()
-                
-                lat_match = re.match(r'([NS])\s*(\d+)°\s*([\d.]+)', lat_str)
-                lon_match = re.match(r'([EW])\s*(\d+)°\s*([\d.]+)', lon_str)
-                
-                if lat_match and lon_match:
-                    lat = (int(lat_match.group(2)) + float(lat_match.group(3)) / 60)
-                    if lat_match.group(1) == 'S':
-                        lat = -lat
-                    
-                    lon = (int(lon_match.group(2)) + float(lon_match.group(3)) / 60)
-                    if lon_match.group(1) == 'W':
-                        lon = -lon
-                    
-                    waypoint.latitude = lat
-                    waypoint.longitude = lon
-                    logger.info(f"[UPDATE WAYPOINT] ✅ Coordonnées parsées: {new_gc_coords} → lat={lat}, lon={lon}")
-                else:
-                    logger.warning(f"[UPDATE WAYPOINT] ⚠️ Impossible de parser: {new_gc_coords}")
-            
+        # ✅ Si gc_coords change (incl. passage à une formule ou effacement),
+        # stocker le raw tel quel ET recalculer la paire — y compris vers NULL.
+        if 'gc_coords' in data and data['gc_coords'] != waypoint.gc_coords:
+            new_gc_coords = data['gc_coords']
+            lat, lon = _parse_waypoint_position(new_gc_coords)
+            waypoint.latitude = lat
+            waypoint.longitude = lon
             waypoint.gc_coords = new_gc_coords
+            if new_gc_coords and lat is None:
+                logger.warning(f"[UPDATE WAYPOINT] ⚠️ Impossible de parser: {new_gc_coords}")
+            elif lat is not None:
+                logger.info(f"[UPDATE WAYPOINT] ✅ Coordonnées parsées: {new_gc_coords} → lat={lat}, lon={lon}")
         
         # 🔍 LOG DÉTAILLÉ : Après modification, avant commit
         logger.info(f"[UPDATE WAYPOINT] Après modif - waypoint.gc_coords: {waypoint.gc_coords}")
@@ -2738,11 +2736,14 @@ def set_corrected_coords_from_waypoint(geocache_id: int, waypoint_id: int):
         if not waypoint:
             return jsonify({'error': 'Waypoint not found'}), 404
         
-        if not waypoint.latitude or not waypoint.longitude:
-            return jsonify({'error': 'Waypoint has no coordinates'}), 400
-        
         if not waypoint.gc_coords:
             return jsonify({'error': 'Waypoint has no gc_coords'}), 400
+
+        # Re-parse le raw : une formule non résolue rejette même si des valeurs
+        # numériques obsolètes traînent encore en base.
+        parsed_lat, parsed_lon = _parse_waypoint_position(waypoint.gc_coords)
+        if parsed_lat is None or parsed_lon is None:
+            return jsonify({'error': 'Waypoint has no resolvable coordinates'}), 400
         
         logger.info(f"[SET CORRECTED COORDS] Geocache {geocache_id} - Waypoint {waypoint_id}")
         logger.info(f"[SET CORRECTED COORDS] Anciennes coords: {geocache.coordinates_raw} (lat={geocache.latitude}, lon={geocache.longitude})")
@@ -2755,10 +2756,11 @@ def set_corrected_coords_from_waypoint(geocache_id: int, waypoint_id: int):
             geocache.original_coordinates_raw = geocache.coordinates_raw
             logger.info(f"[SET CORRECTED COORDS] Sauvegarde des coordonnées originales: {geocache.original_coordinates_raw}")
         
-        # Mettre à jour avec les coordonnées du waypoint (format raw + décimales)
+        # Mettre à jour avec les coordonnées du waypoint (format raw + décimales
+        # re-parsées — les valeurs stockées peuvent être obsolètes)
         geocache.coordinates_raw = waypoint.gc_coords
-        geocache.latitude = waypoint.latitude
-        geocache.longitude = waypoint.longitude
+        geocache.latitude = parsed_lat
+        geocache.longitude = parsed_lon
         geocache.is_corrected = True
         
         db.session.commit()
@@ -3068,7 +3070,14 @@ def push_waypoint_coordinates(geocache_id: int, waypoint_id: int):
         if not waypoint:
             return jsonify({'error': 'Waypoint not found'}), 404
 
-        if waypoint.latitude is None or waypoint.longitude is None:
+        # Un raw non résolvable (formule…) rejette même avec des numériques
+        # obsolètes ; sans raw, les numériques seuls restent valides.
+        if waypoint.gc_coords:
+            push_lat, push_lon = _parse_waypoint_position(waypoint.gc_coords)
+        else:
+            push_lat, push_lon = waypoint.latitude, waypoint.longitude
+        if push_lat is None or push_lon is None \
+                or not (-90 <= push_lat <= 90) or not (-180 <= push_lon <= 180):
             return jsonify({'error': 'Ce waypoint n\'a pas de coordonnées valides'}), 400
 
         auth_service = get_auth_service()
@@ -3078,8 +3087,8 @@ def push_waypoint_coordinates(geocache_id: int, waypoint_id: int):
         client = GeocachingPushCoordinatesClient()
         result = client.push_corrected_coordinates(
             gc_code=geocache.gc_code,
-            latitude=waypoint.latitude,
-            longitude=waypoint.longitude,
+            latitude=push_lat,
+            longitude=push_lon,
         )
 
         if not result.get('ok'):
@@ -3090,7 +3099,7 @@ def push_waypoint_coordinates(geocache_id: int, waypoint_id: int):
                 return jsonify({'error': error_msg}), 401
             return jsonify({'error': error_msg}), 502
 
-        coords_display = waypoint.gc_coords or f"{waypoint.latitude:.6f}, {waypoint.longitude:.6f}"
+        coords_display = waypoint.gc_coords or f"{push_lat:.6f}, {push_lon:.6f}"
         logger.info(f"Waypoint {waypoint_id} coordinates pushed to Geocaching.com for {geocache.gc_code}")
         return jsonify({
             'success': True,
@@ -3098,8 +3107,8 @@ def push_waypoint_coordinates(geocache_id: int, waypoint_id: int):
             'gc_code': geocache.gc_code,
             'waypoint_id': waypoint_id,
             'waypoint_name': waypoint.name,
-            'latitude': waypoint.latitude,
-            'longitude': waypoint.longitude,
+            'latitude': push_lat,
+            'longitude': push_lon,
             'coordinates_display': coords_display,
         })
 

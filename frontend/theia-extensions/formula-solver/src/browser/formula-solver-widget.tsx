@@ -6,6 +6,7 @@
 import * as React from '@theia/core/shared/react';
 import { injectable, inject, postConstruct } from '@theia/core/shared/inversify';
 import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
+import { ConfirmDialog, Dialog } from '@theia/core/lib/browser';
 import { MessageService } from '@theia/core/lib/common/message-service';
 import { PreferenceService } from '@theia/core/lib/common/preferences/preference-service';
 import { PreferenceScope } from '@theia/core/lib/common/preferences/preference-scope';
@@ -164,6 +165,14 @@ export class FormulaSolverWidget extends ReactWidget {
     protected manualNorth: string = '';
     protected manualEast: string = '';
     protected manualFormulaOpen: boolean = false;
+    /** One-shot : focus sur le champ Nord manuel à son prochain montage. */
+    protected focusManualNorthPending = false;
+    protected readonly manualNorthInputRef = (el: HTMLInputElement | null): void => {
+        if (el && this.focusManualNorthPending) {
+            this.focusManualNorthPending = false;
+            el.focus();
+        }
+    };
 
     // Gestion des sessions sauvegardées
     // Sauvegarde automatique : après une pause dans les modifications
@@ -543,13 +552,37 @@ export class FormulaSolverWidget extends ReactWidget {
     /**
      * Charge le Formula Solver depuis une geocache
      */
-    async loadFromGeocache(geocacheId: number): Promise<void> {
+    async loadFromGeocache(geocacheId: number, waypointFormula?: string): Promise<void> {
         // Enregistrer le travail en cours avant de passer à une autre géocache
         this.flushAutosave();
 
         // Rafraîchir l'index des sessions
         this.savedSessionsIndex = FormulaSessionManager.listSessions();
-        
+
+        // Formule de waypoint explicite : segmenter « N… E… » en deux axes.
+        // Une saisie manuelle non sauvegardée différente demande confirmation.
+        let explicitNorth: string | undefined;
+        let explicitEast = '';
+        if (waypointFormula !== undefined) {
+            const trimmed = waypointFormula.trim();
+            const parts = trimmed.match(/^([NS].+?)\s*,?\s+([EWO]\s*\d.*)$/i);
+            explicitNorth = parts?.[1] ?? trimmed;
+            explicitEast = parts?.[2] ?? '';
+            const existing = `${this.manualNorth} ${this.manualEast}`.trim();
+            const incoming = `${explicitNorth} ${explicitEast}`.trim();
+            if (existing && existing !== incoming) {
+                const confirmed = await new ConfirmDialog({
+                    title: 'Remplacer la formule manuelle',
+                    msg: 'La formule manuelle en cours sera remplacée par celle du waypoint. Continuer ?',
+                    ok: 'Remplacer',
+                    cancel: Dialog.CANCEL
+                }).open();
+                if (!confirmed) {
+                    return;
+                }
+            }
+        }
+
         try {
             // Clear overlay preview (nouvelle géocache)
             this.updateMapPreviewOverlay(new Map());
@@ -579,6 +612,16 @@ export class FormulaSolverWidget extends ReactWidget {
             
             // Récupérer les données de la geocache
             const geocache = await this.formulaSolverService.getGeocache(geocacheId);
+
+            // Pré-remplir les champs manuels avant tout retour anticipé
+            // (session sauvegardée) : la formule demandée doit être visible.
+            if (explicitNorth !== undefined) {
+                this.manualNorth = explicitNorth;
+                this.manualEast = explicitEast;
+                this.manualFormulaOpen = true;
+                // Le champ sera focusé à son montage via sa ref (one-shot).
+                this.focusManualNorthPending = true;
+            }
 
             // Vérifier s'il existe une session sauvegardée pour cette geocache
             if (FormulaSessionManager.hasSavedSession(geocache.id)) {
@@ -612,12 +655,14 @@ export class FormulaSolverWidget extends ReactWidget {
                 originLon: geocache.longitude
             });
             
-            // Détecter automatiquement les formules
-            if (geocache.description) {
+            // Détecter automatiquement les formules — sauf pré-remplissage
+            // explicite (le champ manuel est déjà prêt, pas d'exécution auto).
+            if (explicitNorth === undefined && geocache.description) {
                 await this.detectFormulasFromText(geocache.description);
             } else {
                 this.updateState({ loading: false });
             }
+
             
             this.messageService.info(`Formula Solver chargé pour ${geocache.gc_code} - ${geocache.name}`);
             
@@ -2605,6 +2650,8 @@ export class FormulaSolverWidget extends ReactWidget {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
                             <input
                                 type="text"
+                                ref={this.manualNorthInputRef}
+                                className="fs-manual-north"
                                 placeholder="Nord (ex: N48°45.B(A+E)(D+C)) ou collez 2 lignes N... puis E..."
                                 value={this.manualNorth}
                                 onChange={e => {
