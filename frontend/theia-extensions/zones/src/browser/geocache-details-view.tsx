@@ -234,6 +234,7 @@ export const GeocacheDetailsView: React.FC<GeocacheDetailsViewProps> = ({
 
                 {imagesPanelProps ? (
                     <MemoGeocacheImagesPanel
+                        key={imagesPanelProps.geocacheId}
                         {...imagesPanelProps}
                         collapsed={collapsedSections?.has('images')}
                         onSectionCollapsedChange={onSectionCollapsedChange}

@@ -1,8 +1,12 @@
 .geoapp-images-panel {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     position: relative;
     color: var(--theia-foreground);
+    /* Les colonnes ci-dessous réagissent à la largeur du panneau, pas du
+       viewport : le panneau vit dans une zone redimensionnable. */
+    container-type: inline-size;
 }
 
 .geoapp-images-header {
@@ -14,7 +18,9 @@
 }
 
 .geoapp-images-title-block {
-    min-width: 180px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
 }
 
 /* Le titre lui-même vient de la carte commune (.geoapp-gcd-section__title). */
@@ -117,16 +123,94 @@
     min-width: 0;
 }
 
+/* Groupe segmenté Toutes / Originales / Dérivées / Analysées : grille de 4
+   cellules égales qui se replie sur 2 puis 1 colonne selon le navigateur. */
+.geoapp-images-browser {
+    container-type: inline-size;
+}
+
+.geoapp-images-filter {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 8px;
+    border: 1px solid var(--theia-panel-border);
+    border-radius: 5px;
+    overflow: hidden;
+}
+
+.geoapp-images-filter-option {
+    min-height: 26px;
+    padding: 3px 10px;
+    border: none;
+    border-right: 1px solid var(--theia-panel-border);
+    background: var(--theia-button-secondaryBackground, var(--theia-editorWidget-background));
+    color: var(--theia-button-secondaryForeground, var(--theia-foreground));
+    font-size: 12px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.geoapp-images-filter-option:last-child {
+    border-right: none;
+}
+
+.geoapp-images-filter-option:hover {
+    background: var(--theia-button-secondaryHoverBackground, var(--theia-toolbar-hoverBackground));
+}
+
+.geoapp-images-filter-option.is-active {
+    background: var(--theia-button-background);
+    color: var(--theia-button-foreground);
+}
+
+.geoapp-images-filter-option:focus-visible {
+    outline: 1px solid var(--theia-focusBorder);
+    outline-offset: -1px;
+}
+
+@container (max-width: 480px) {
+    .geoapp-images-filter {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .geoapp-images-filter-option:nth-child(-n+2) {
+        border-bottom: 1px solid var(--theia-panel-border);
+    }
+}
+
+@container (max-width: 210px) {
+    .geoapp-images-filter {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .geoapp-images-filter-option {
+        border-right: none;
+        border-bottom: 1px solid var(--theia-panel-border);
+    }
+
+    .geoapp-images-filter-option:last-child {
+        border-bottom: none;
+    }
+}
+
 .geoapp-images-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--thumb-min, 106px)), 1fr));
     gap: 8px;
     max-height: 560px;
     overflow: auto;
     padding-right: 2px;
 }
 
+/* La taille S/M/L pilote la largeur réelle des pistes, pas juste l'image. */
+.geoapp-images-grid--small { --thumb-min: 106px; }
+.geoapp-images-grid--medium { --thumb-min: 140px; }
+.geoapp-images-grid--large { --thumb-min: 192px; }
+
 .geoapp-images-thumbnail {
+    position: relative;
     display: grid;
     gap: 6px;
     text-align: left;
@@ -135,7 +219,24 @@
     border-radius: 4px;
     background: var(--theia-editorWidget-background);
     color: var(--theia-foreground);
+}
+
+/* Le bouton de sélection couvre toute la vignette ; les autres actions sont
+   des boutons frères au-dessus (pas de boutons imbriqués). */
+.geoapp-images-thumbnail-select {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border: none;
+    border-radius: inherit;
+    background: transparent;
     cursor: pointer;
+    padding: 0;
+}
+
+.geoapp-images-thumbnail-select:focus-visible {
+    outline: 2px solid var(--theia-focusBorder);
+    outline-offset: -2px;
 }
 
 .geoapp-images-thumbnail:hover {
@@ -144,7 +245,7 @@
 
 .geoapp-images-thumbnail.is-selected {
     border-color: var(--theia-focusBorder);
-    box-shadow: inset 0 0 0 1px var(--theia-focusBorder);
+    box-shadow: inset 0 0 0 1px var(--theia-focusBorder), 0 0 0 1px var(--theia-focusBorder);
 }
 
 .geoapp-images-thumbnail.is-hidden-domain {
@@ -156,32 +257,61 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 54px;
+    aspect-ratio: 4 / 3;
     border-radius: 4px;
-    background: var(--theia-editor-background);
     overflow: hidden;
+    /* Damier discret derrière les images à transparence */
+    background-image:
+        linear-gradient(45deg, var(--theia-sideBar-background) 25%, transparent 25%),
+        linear-gradient(-45deg, var(--theia-sideBar-background) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, var(--theia-sideBar-background) 75%),
+        linear-gradient(-45deg, transparent 75%, var(--theia-sideBar-background) 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    background-color: var(--theia-editor-background);
+    border: 1px solid var(--theia-panel-border);
 }
 
 .geoapp-images-thumbnail-image {
     display: block;
-    object-fit: cover;
-    border-radius: 3px;
-    background: var(--theia-editor-background);
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
 }
 
-.geoapp-images-thumbnail-image--small {
-    width: 64px;
-    height: 48px;
-}
-
-.geoapp-images-thumbnail-image--medium {
-    width: 96px;
-    height: 64px;
-}
-
+.geoapp-images-thumbnail-image--small,
+.geoapp-images-thumbnail-image--medium,
 .geoapp-images-thumbnail-image--large {
-    width: 144px;
-    height: 96px;
+    width: 100%;
+    height: 100%;
+}
+
+/* Loupe en coin : action indépendante au-dessus du bouton plein cadre. */
+.geoapp-images-thumbnail-zoom {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 4px;
+    border: 1px solid var(--theia-panel-border);
+    background: var(--theia-editorWidget-background);
+    color: var(--theia-foreground);
+    cursor: pointer;
+    opacity: 0;
+}
+
+.geoapp-images-thumbnail:hover .geoapp-images-thumbnail-zoom,
+.geoapp-images-thumbnail-zoom:focus-visible {
+    opacity: 1;
+}
+
+.geoapp-images-thumbnail-zoom:hover {
+    background: var(--theia-toolbar-hoverBackground);
 }
 
 .geoapp-images-thumbnail-image.is-busy {
@@ -192,8 +322,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 72px;
-    height: 54px;
+    width: 100%;
+    height: 100%;
+    min-height: 40px;
     color: var(--theia-inputValidation-warningForeground);
 }
 
@@ -232,6 +363,7 @@
     position: absolute;
     top: 4px;
     right: 4px;
+    z-index: 2;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -260,6 +392,8 @@
 }
 
 .geoapp-images-badges {
+    position: relative;
+    z-index: 2;
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
@@ -412,6 +546,24 @@ button.geoapp-images-thumbnail-cancel:hover {
     object-fit: contain;
 }
 
+/* Cliquer l'aperçu ouvre la visionneuse : bouton plein cadre sans chrome. */
+.geoapp-images-preview-open {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: zoom-in;
+    max-width: 100%;
+    max-height: inherit;
+}
+
+.geoapp-images-preview-open:focus-visible {
+    outline: 2px solid var(--theia-focusBorder);
+    outline-offset: -2px;
+}
+
 .geoapp-images-preview-placeholder {
     display: grid;
     justify-items: center;
@@ -523,6 +675,13 @@ button.geoapp-images-thumbnail-cancel:hover {
     color: var(--theia-descriptionForeground);
 }
 
+.geoapp-images-browser .geoapp-images-empty {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
 .geoapp-images-refresh-indicator {
     margin-left: 6px;
     font-size: 12px;
@@ -530,9 +689,11 @@ button.geoapp-images-thumbnail-cancel:hover {
     opacity: 0.7;
 }
 
-@media (max-width: 1180px) {
+/* Container queries : le panneau vit dans une zone redimensionnable, le
+   viewport du navigateur ne reflète pas la largeur réelle disponible. */
+@container (max-width: 930px) {
     .geoapp-images-body {
-        grid-template-columns: minmax(200px, 280px) minmax(320px, 1fr);
+        grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
     }
 
     .geoapp-images-inspector {
@@ -540,9 +701,9 @@ button.geoapp-images-thumbnail-cancel:hover {
     }
 }
 
-@media (max-width: 760px) {
+@container (max-width: 600px) {
     .geoapp-images-body {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .geoapp-images-grid {
@@ -552,6 +713,29 @@ button.geoapp-images-thumbnail-cancel:hover {
     .geoapp-images-preview-frame,
     .geoapp-images-preview-frame img {
         max-height: 360px;
+    }
+
+    /* Panneau très étroit : tout doit se replier au lieu de dépasser. */
+    .geoapp-images-hidden-strip,
+    .geoapp-images-toolbar,
+    .geoapp-images-action-bar {
+        min-width: 0;
+    }
+}
+
+@container (max-width: 350px) {
+    .geoapp-images-header,
+    .geoapp-images-preview-header,
+    .geoapp-images-info-list div,
+    .geoapp-images-storage-actions {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .geoapp-images-preview-header,
+    .geoapp-images-preview-header-actions,
+    .geoapp-images-selected-status {
+        flex-wrap: wrap;
+        min-width: 0;
     }
 }
 

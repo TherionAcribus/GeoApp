@@ -10,6 +10,8 @@ import { GeoAppAiExecutionService } from './geoapp-ai-execution-service';
 import { GeoAppAiExecutionRecord } from '@mysterai/theia-plugins/lib/common/ai-model-contract';
 import { PluginsService } from '@mysterai/theia-plugins/lib/common/plugin-protocol';
 import { ContextMenu, ContextMenuItem } from './context-menu';
+import { GalleryFilter, isAnalyzedImage } from './gallery-images';
+import { GalleryViewer } from './gallery-viewer';
 import { formatGeocacheVisionPluginModel } from './geocache-details-preferences-controller';
 import { SectionTitle } from './geocache-section';
 import '../../src/browser/style/geocache-images-panel.css';
@@ -81,6 +83,8 @@ export interface GeocacheImagesPanelProps {
      */
     maxChatImages?: number;
     onAnalyzeImages?: (images: GeocacheImageChatSelection[]) => Promise<void> | void;
+    /** Alimente le brouillon du carnet de résolution (jamais enregistré ici). */
+    onObserveImage?: (excerpt: string) => void;
     /** Section repliée (persisté en préférence par le widget parent). */
     collapsed?: boolean;
     onSectionCollapsedChange?: (sectionId: string, collapsed: boolean) => void;
@@ -148,17 +152,24 @@ interface ThumbnailItemProps {
     onClick: (imageId: number) => void;
     onContextMenu: (e: React.MouseEvent, imageId: number) => void;
     onToggleChat: (imageId: number) => void;
+    onOpenViewer: (imageId: number) => void;
 }
 
 const ThumbnailItem = React.memo<ThumbnailItemProps>(function ThumbnailItem({
     img, isSelected, isOcrBusy, isHiddenDomain, isMissing, isChatSelected, isBusy,
     thumbnailImageClassName, thumbnailDimensions, resolvedUrl, showChatToggle,
-    hasUsefulExifFeature, onCancelOcr, onClick, onContextMenu, onToggleChat,
+    hasUsefulExifFeature, onCancelOcr, onClick, onContextMenu, onToggleChat, onOpenViewer,
 }) {
+    const [imageBroken, setImageBroken] = React.useState(false);
+    // L'URL résolue change (re-upload, nouveau parent…) : on retente le
+    // chargement au lieu de garder un placeholder périmé.
+    React.useEffect(() => {
+        setImageBroken(false);
+    }, [resolvedUrl]);
     const title = (img.title || '').trim() || `Image #${img.id}`;
     const isUploaded = (img.source_url || '').startsWith('geoapp-upload://');
     const originLabel = isUploaded ? 'Photo utilisateur locale' : 'Image du listing';
-    let kindLabel = 'Image du listing';
+    let kindLabel = 'Originale';
     if (isUploaded) { kindLabel = 'Ajout manuel'; }
     else if (img.derivation_type?.startsWith('edited')) { kindLabel = 'Image éditée'; }
     else if (img.derivation_type?.startsWith('snippet')) { kindLabel = 'Sous-image'; }
@@ -178,32 +189,33 @@ const ThumbnailItem = React.memo<ThumbnailItemProps>(function ThumbnailItem({
     if (hasUsefulExifFeature(img)) { badges.push({ label: 'EXIF', tone: 'info' }); }
     if (img.parent_image_id) { badges.push({ label: 'DÉRIVÉE', tone: 'neutral' }); }
 
+    const showThumb = !isMissing && !imageBroken && Boolean(img.url);
+    // Évite le doublon « Image du listing - Image du listing ».
+    const subLabel = originLabel === kindLabel ? kindLabel : `${originLabel} · ${kindLabel}`;
+
     return (
-        <div
-            role='button'
-            tabIndex={isBusy ? -1 : 0}
-            data-image-id={img.id}
+        <article
             className={`geoapp-images-thumbnail ${isSelected ? 'is-selected' : ''} ${isHiddenDomain ? 'is-hidden-domain' : ''} ${isBusy ? 'is-disabled' : ''}`}
-            onClick={() => { if (!isBusy) { onClick(img.id); } }}
-            onContextMenu={(e) => { if (!isBusy) { onContextMenu(e, img.id); } }}
-            onKeyDown={(e) => {
-                if (isBusy) {
-                    return;
-                }
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onClick(img.id);
-                }
-            }}
             title={img.source_url}
             aria-busy={isOcrBusy}
-            aria-pressed={isSelected}
-            aria-disabled={isBusy || undefined}
         >
+            {/* Bouton plein cadre : la vignette entière est l'action de
+                sélection. Les autres actions sont des boutons frères posés
+                au-dessus — jamais de boutons imbriqués. */}
+            <button
+                type='button'
+                className='geoapp-images-thumbnail-select'
+                data-image-id={img.id}
+                aria-label={`Sélectionner : ${title}`}
+                aria-pressed={isSelected}
+                disabled={isBusy}
+                onClick={() => onClick(img.id)}
+                onContextMenu={(e) => { if (!isBusy) { onContextMenu(e, img.id); } }}
+            />
             <div className='geoapp-images-thumbnail-frame'>
-                {isMissing || !img.url ? (
+                {!showThumb ? (
                     <div className='geoapp-images-thumbnail-placeholder'>
-                        <span className='codicon codicon-warning' />
+                        <span className='codicon codicon-warning' aria-hidden='true' />
                     </div>
                 ) : (
                     <img
@@ -213,17 +225,33 @@ const ThumbnailItem = React.memo<ThumbnailItemProps>(function ThumbnailItem({
                         width={thumbnailDimensions.width}
                         height={thumbnailDimensions.height}
                         loading='lazy'
+                        onError={() => setImageBroken(true)}
                     />
                 )}
 
-                {isOcrBusy && (
+                {isOcrBusy ? (
                     <div className='geoapp-images-thumbnail-busy'>
                         <div className='geoapp-images-spinner' />
                         <span>OCR</span>
                     </div>
-                )}
+                ) : undefined}
 
-                {isOcrBusy && (
+                {/* La loupe reste disponible tant qu'il y a une URL — même si
+                    la vignette a échoué : la visionneuse permet de réessayer. */}
+                {Boolean(img.url) && !isMissing ? (
+                    <button
+                        type='button'
+                        className='geoapp-images-thumbnail-zoom'
+                        aria-label={`Agrandir : ${title}`}
+                        title='Agrandir dans la visionneuse'
+                        disabled={isBusy}
+                        onClick={(e) => { e.stopPropagation(); onOpenViewer(img.id); }}
+                    >
+                        <span className='codicon codicon-zoom-in' aria-hidden='true' />
+                    </button>
+                ) : undefined}
+
+                {isOcrBusy ? (
                     <button
                         type='button'
                         className='geoapp-images-thumbnail-cancel'
@@ -236,12 +264,12 @@ const ThumbnailItem = React.memo<ThumbnailItemProps>(function ThumbnailItem({
                     >
                         ×
                     </button>
-                )}
+                ) : undefined}
             </div>
 
             <div className='geoapp-images-thumbnail-meta'>
                 <span>{title}</span>
-                <small>{originLabel} - {kindLabel}</small>
+                <small>{subLabel}</small>
             </div>
             {(badges.length > 0 || showChatToggle) && (
                 <div className='geoapp-images-badges'>
@@ -253,15 +281,15 @@ const ThumbnailItem = React.memo<ThumbnailItemProps>(function ThumbnailItem({
                     {showChatToggle && (
                         <button
                             type='button'
-                            role='checkbox'
-                            aria-checked={isChatSelected}
+                            aria-pressed={isChatSelected}
                             className={`geoapp-images-badge geoapp-images-badge--interactive ${isChatSelected ? 'geoapp-images-badge--accent' : 'geoapp-images-badge--neutral'}`}
                             onClick={(event) => {
                                 event.preventDefault();
                                 event.stopPropagation();
                                 onToggleChat(img.id);
                             }}
-                            title='Ajouter ou retirer cette image de la sélection chat'
+                            aria-label={`${isChatSelected ? 'Retirer' : 'Sélectionner'} pour le chat : ${title}`}
+                            title='Sélection chat IA (aucun envoi automatique)'
                             disabled={isBusy}
                         >
                             CHAT
@@ -269,7 +297,7 @@ const ThumbnailItem = React.memo<ThumbnailItemProps>(function ThumbnailItem({
                     )}
                 </div>
             )}
-        </div>
+        </article>
     );
 });
 
@@ -297,6 +325,7 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
     ocrOpenRouterModel = 'openai/gpt-4o-mini',
     maxChatImages = 5,
     onAnalyzeImages,
+    onObserveImage,
     collapsed,
     onSectionCollapsedChange,
 }) => {
@@ -769,19 +798,79 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
         });
     }, [refreshOcrTheiaModelLabel]);
 
+    const getExifFeature = React.useCallback((img: GeocacheImageV2Dto | null | undefined): any => {
+        const features = img?.detected_features;
+        if (!features || typeof features !== 'object') {
+            return null;
+        }
+        return (features as Record<string, unknown>).exif_reader ?? null;
+    }, []);
+
+    const hasUsefulExifFeature = React.useCallback((img: GeocacheImageV2Dto | null | undefined): boolean => {
+        const feature = getExifFeature(img);
+        if (!feature || typeof feature !== 'object') {
+            return false;
+        }
+        const exifItems = Array.isArray(feature.exif) ? feature.exif : [];
+        const gpsItems = Array.isArray(feature.gps_coordinates) ? feature.gps_coordinates : [];
+        const hasExifTags = exifItems.some((item: any) => {
+            const tags = item?.tags && typeof item.tags === 'object' ? item.tags : {};
+            return Object.keys(tags).length > 0;
+        });
+        return hasExifTags || gpsItems.length > 0;
+    }, [getExifFeature]);
+
+    // Filtre de galerie : couche purement visuelle au-dessus de
+    // `visibleImages` (domaines). Ne touche jamais à la sélection, au
+    // brouillon, ni à la sélection chat persistée.
+    const [galleryFilter, setGalleryFilter] = React.useState<GalleryFilter>('all');
+    const galleryFilterCounts = React.useMemo(() => ({
+        all: visibleImages.length,
+        original: visibleImages.filter(img => !img.parent_image_id).length,
+        derived: visibleImages.filter(img => Boolean(img.parent_image_id)).length,
+        analyzed: visibleImages.filter(img => isAnalyzedImage(img, hasUsefulExifFeature)).length,
+    }), [visibleImages, hasUsefulExifFeature]);
+    const filteredImages = React.useMemo(() => {
+        switch (galleryFilter) {
+            case 'original':
+                return visibleImages.filter(img => !img.parent_image_id);
+            case 'derived':
+                return visibleImages.filter(img => Boolean(img.parent_image_id));
+            case 'analyzed':
+                return visibleImages.filter(img => isAnalyzedImage(img, hasUsefulExifFeature));
+            default:
+                return visibleImages;
+        }
+    }, [visibleImages, galleryFilter, hasUsefulExifFeature]);
+
+    // Visionneuse agrandie : indépendante de la sélection métadonnées, elle
+    // navigue dans les images filtrées et se ferme si l'image disparaît.
+    const [viewerId, setViewerId] = React.useState<number | null>(null);
+    const viewerImage = React.useMemo(() => {
+        if (collapsed || viewerId === null) {
+            return null;
+        }
+        return visibleImages.find(img => img.id === viewerId) ?? null;
+    }, [collapsed, viewerId, visibleImages]);
+    React.useEffect(() => {
+        if (viewerId !== null && !visibleImages.some(img => img.id === viewerId)) {
+            setViewerId(null);
+        }
+    }, [viewerId, visibleImages]);
+
     const handleGridKeyDown = React.useCallback((e: React.KeyboardEvent<HTMLDivElement>): void => {
         const isArrow = e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown';
-        if (!isArrow || !visibleImages.length) {
+        if (!isArrow || !filteredImages.length) {
             return;
         }
         e.preventDefault();
 
         const currentIndex = selectedId !== null
-            ? visibleImages.findIndex(img => img.id === selectedId)
+            ? filteredImages.findIndex(img => img.id === selectedId)
             : -1;
 
         if (currentIndex === -1) {
-            const firstId = visibleImages[0].id;
+            const firstId = filteredImages[0].id;
             void requestSelectionChangeRef.current(firstId).then(proceeded => {
                 if (proceeded) {
                     gridRef.current?.querySelector<HTMLElement>(`[data-image-id="${firstId}"]`)?.focus();
@@ -794,25 +883,25 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
         if (e.key === 'ArrowLeft') {
             nextIndex = Math.max(0, currentIndex - 1);
         } else if (e.key === 'ArrowRight') {
-            nextIndex = Math.min(visibleImages.length - 1, currentIndex + 1);
+            nextIndex = Math.min(filteredImages.length - 1, currentIndex + 1);
         } else {
             const colCount = gridRef.current
                 ? window.getComputedStyle(gridRef.current).gridTemplateColumns.split(' ').length
                 : 1;
             nextIndex = e.key === 'ArrowUp'
                 ? Math.max(0, currentIndex - colCount)
-                : Math.min(visibleImages.length - 1, currentIndex + colCount);
+                : Math.min(filteredImages.length - 1, currentIndex + colCount);
         }
 
         if (nextIndex !== currentIndex) {
-            const targetId = visibleImages[nextIndex].id;
+            const targetId = filteredImages[nextIndex].id;
             void requestSelectionChangeRef.current(targetId).then(proceeded => {
                 if (proceeded) {
                     gridRef.current?.querySelector<HTMLElement>(`[data-image-id="${targetId}"]`)?.focus();
                 }
             });
         }
-    }, [selectedId, visibleImages]);
+    }, [selectedId, filteredImages]);
 
     const isUploadedImage = React.useCallback((img: GeocacheImageV2Dto | null | undefined): boolean => {
         return Boolean((img?.source_url || '').startsWith('geoapp-upload://'));
@@ -1356,14 +1445,6 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
             .trim();
     };
 
-    const getExifFeature = React.useCallback((img: GeocacheImageV2Dto | null | undefined): any => {
-        const features = img?.detected_features;
-        if (!features || typeof features !== 'object') {
-            return null;
-        }
-        return (features as Record<string, unknown>).exif_reader ?? null;
-    }, []);
-
     const formatExifFeatureForDisplay = React.useCallback((feature: any): string => {
         if (!feature || typeof feature !== 'object') {
             return '';
@@ -1397,20 +1478,6 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
         }
         return lines.length ? lines.join('\n') : JSON.stringify(feature, null, 2);
     }, []);
-
-    const hasUsefulExifFeature = React.useCallback((img: GeocacheImageV2Dto | null | undefined): boolean => {
-        const feature = getExifFeature(img);
-        if (!feature || typeof feature !== 'object') {
-            return false;
-        }
-        const exifItems = Array.isArray(feature.exif) ? feature.exif : [];
-        const gpsItems = Array.isArray(feature.gps_coordinates) ? feature.gps_coordinates : [];
-        const hasExifTags = exifItems.some((item: any) => {
-            const tags = item?.tags && typeof item.tags === 'object' ? item.tags : {};
-            return Object.keys(tags).length > 0;
-        });
-        return hasExifTags || gpsItems.length > 0;
-    }, [getExifFeature]);
 
     const blobToBase64 = async (blob: Blob): Promise<string> => {
         return await new Promise((resolve, reject) => {
@@ -1660,9 +1727,12 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
         }
     };
 
-    const saveMetadata = async () => {
+    // Retourne false si rien n'a été persisté (pas de sélection, échec du
+    // PATCH ou exception) pour que l'appelant puisse bloquer la navigation
+    // plutôt que perdre silencieusement le brouillon.
+    const saveMetadata = async (): Promise<boolean> => {
         if (!selected) {
-            return;
+            return false;
         }
         setBusyImage(selected.id, true);
         try {
@@ -1673,12 +1743,15 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                 ocr_text: draftOcr
             };
             const updated = await patchImage(selected.id, payload);
-            if (updated) {
-                clearDirtyFields();
-                messages.info('Métadonnées enregistrées');
+            if (!updated) {
+                return false;
             }
+            clearDirtyFields();
+            messages.info('Métadonnées enregistrées');
+            return true;
         } catch (e) {
             console.error('[GeocacheImagesPanel] save metadata error', e);
+            return false;
         } finally {
             setBusyImage(selected.id, false);
         }
@@ -1688,6 +1761,11 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
     // d'enregistrer, d'abandonner ou d'annuler quand des champs sont modifiés.
     // Retourne true si le changement a eu lieu, false si l'utilisateur a annulé.
     const requestSelectionChange = async (imageId: number | null): Promise<boolean> => {
+        // Re-cliquer la vignette déjà sélectionnée ne doit jamais interroger
+        // ni risquer de perdre le brouillon en cours.
+        if (imageId !== null && imageId === selected?.id) {
+            return true;
+        }
         if (dirtyFields.size > 0 && selected) {
             const choice = await new ConfirmSaveDialog({
                 title: 'Modifications non enregistrées',
@@ -1699,8 +1777,10 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
             if (choice === undefined) {
                 return false;
             }
-            if (choice === true) {
-                await saveMetadata();
+            if (choice === true && !(await saveMetadata())) {
+                // Sauvegarde demandée mais échouée : on reste sur l'image,
+                // le brouillon est conservé.
+                return false;
             }
         }
         if (imageId === null) {
@@ -2229,9 +2309,7 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
     // afficher). Pendant un refresh (upload, duplication, suppression...), on
     // garde les images précédentes à l'écran pour éviter le flicker ; un
     // indicateur subtil dans le header signale la mise à jour en cours.
-    if (isLoading && images.length === 0) {
-        return <div className='geoapp-images-loading'>Chargement des images...</div>;
-    }
+    // NB : ce retour anticipé doit rester APRÈS tous les hooks du composant.
     const isRefreshing = isLoading && images.length > 0;
 
     const selectedImage = selected;
@@ -2349,8 +2427,6 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
         ? images.filter(img => isHiddenByDomain(img.source_url)).length
         : 0;
     const visiblePendingStoreCount = visibleImages.filter(img => canStoreImage(img)).length;
-    const derivedCount = images.filter(img => Boolean(img.parent_image_id)).length;
-    const analyzedCount = images.filter(img => Boolean((img.ocr_text || '').trim()) || Boolean((img.qr_payload || '').trim())).length;
     const selectedChatImages = chatImageIds
         .filter(id => selectableChatImageIds.has(id))
         .map(id => visibleImages.find(image => image.id === id))
@@ -2367,8 +2443,29 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
     const selectedIsMissing = isMissingLocalImage(selectedImage);
     const selectedIsAnimatedGif = isAnimatedGifImage(selectedImage);
     const selectedPreviewUrl = selectedImage && selectedImage.url ? resolveImageUrl(selectedImage.url) : '';
+    // L'aperçu agrandi échoue aussi (CORS, fichier supprimé…) : message clair
+    // au lieu d'une image cassée, la visionneuse garde son bouton Réessayer.
+    const [previewBroken, setPreviewBroken] = React.useState(false);
+    React.useEffect(() => {
+        setPreviewBroken(false);
+    }, [selectedPreviewUrl]);
     const selectedExifText = formatExifFeatureForDisplay(getExifFeature(selectedImage));
     const hasDirtyMetadata = dirtyFields.size > 0;
+    const selectedOutsideFilter = Boolean(selectedImage && !filteredImages.some(img => img.id === selectedImage.id));
+    const chatOutOfFilterCount = selectedChatImages.filter(img => !filteredImages.some(f => f.id === img.id)).length;
+
+    // Extrait prêt pour le carnet : le brouillon en cours prime sur la note
+    // enregistrée quand c'est l'image sélectionnée.
+    const observeImage = (img: GeocacheImageV2Dto): void => {
+        // Brouillon en cours quand c'est l'image sélectionnée (même vidé à
+        // dessein — ne pas ressusciter la note enregistrée), sinon la note.
+        const note = img.id === selected?.id ? (draftNote || '').trim() : (img.note || '').trim();
+        onObserveImage?.(`Image #${img.id} — ${getImageTitle(img)}\nObservation : ${note}`);
+    };
+
+    if (isLoading && images.length === 0) {
+        return <div className='geoapp-images-loading'>Chargement des images...</div>;
+    }
 
     return (
         <div className='geoapp-gcd-section geoapp-images-panel'>
@@ -2402,8 +2499,6 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                     </div>
                     <div className='geoapp-images-stats'>
                         <span>{images.length} image(s)</span>
-                        <span>{derivedCount} dérivée(s)</span>
-                        <span>{analyzedCount} analysée(s)</span>
                         {hiddenImagesCount > 0 && <span>{hiddenImagesCount} masquée(s)</span>}
                     </div>
                 </div>
@@ -2471,7 +2566,8 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                         </button>
                     </div>
 
-                    <button className='theia-button secondary geoapp-images-icon-button' onClick={storeAll} disabled={isSaving || visiblePendingStoreCount <= 0} type='button'>
+                    <button className='theia-button secondary geoapp-images-icon-button' onClick={storeAll} disabled={isSaving || visiblePendingStoreCount <= 0} type='button'
+                        title='Stocke localement toutes les images visibles (domaines), quel que soit le filtre de la galerie'>
                         <span className='codicon codicon-cloud-download' />
                         Stocker visibles
                     </button>
@@ -2485,6 +2581,7 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                     <span>
                         Sélection chat : {selectedChatUserCount} photo(s) utilisateur, {selectedChatListingCount} image(s) du listing, {selectedChatNoteCount} note(s) transmise(s).
                         {selectedChatImages.length > maxChatImages ? ` Conseil depasse (${maxChatImages}): prompt plus lourd.` : ''}
+                        {chatOutOfFilterCount > 0 ? ` ${chatOutOfFilterCount} hors filtre.` : ''}
                     </span>
                     <button className='theia-button secondary' type='button' onClick={clearChatImages} disabled={isSaving}>
                         Vider
@@ -2585,8 +2682,36 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
             ) : (
                 <div className='geoapp-images-body'>
                     <section className='geoapp-images-browser' aria-label='Images de la géocache'>
-                        <div className='geoapp-images-grid' ref={gridRef} onKeyDown={handleGridKeyDown}>
-                            {visibleImages.map(img => (
+                        <div className='geoapp-images-filter' role='group' aria-label='Filtrer les images'>
+                            <button type='button' className={`geoapp-images-filter-option${galleryFilter === 'all' ? ' is-active' : ''}`} aria-pressed={galleryFilter === 'all'} onClick={() => setGalleryFilter('all')}>
+                                Toutes ({galleryFilterCounts.all})
+                            </button>
+                            <button type='button' className={`geoapp-images-filter-option${galleryFilter === 'original' ? ' is-active' : ''}`} aria-pressed={galleryFilter === 'original'} onClick={() => setGalleryFilter('original')}
+                                title='Images sans parent, y compris les ajouts manuels'>
+                                Originales ({galleryFilterCounts.original})
+                            </button>
+                            <button type='button' className={`geoapp-images-filter-option${galleryFilter === 'derived' ? ' is-active' : ''}`} aria-pressed={galleryFilter === 'derived'} onClick={() => setGalleryFilter('derived')}>
+                                Dérivées ({galleryFilterCounts.derived})
+                            </button>
+                            <button type='button' className={`geoapp-images-filter-option${galleryFilter === 'analyzed' ? ' is-active' : ''}`} aria-pressed={galleryFilter === 'analyzed'} onClick={() => setGalleryFilter('analyzed')}
+                                title='Résultat OCR, QR ou EXIF disponible'>
+                                Analysées ({galleryFilterCounts.analyzed})
+                            </button>
+                        </div>
+                        {!filteredImages.length ? (
+                            <div className='geoapp-images-empty'>
+                                <span>Aucune image dans ce filtre.</span>
+                                <button className='theia-button secondary' type='button' onClick={() => setGalleryFilter('all')}>
+                                    Tout afficher
+                                </button>
+                            </div>
+                        ) : undefined}
+                        <div
+                            className={`geoapp-images-grid geoapp-images-grid--${effectiveThumbnailSize}`}
+                            ref={gridRef}
+                            onKeyDown={handleGridKeyDown}
+                        >
+                            {filteredImages.map(img => (
                                 <ThumbnailItem
                                     key={img.id}
                                     img={img}
@@ -2605,6 +2730,7 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                                     onClick={handleThumbnailClick}
                                     onContextMenu={openThumbnailContextMenu}
                                     onToggleChat={toggleChatImage}
+                                    onOpenViewer={setViewerId}
                                 />
                             ))}
                         </div>
@@ -2613,6 +2739,14 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                     {showDetails && selectedImage && (
                         <>
                             <section className='geoapp-images-preview'>
+                                {selectedOutsideFilter ? (
+                                    <div className='geoapp-images-hidden-strip'>
+                                        <span>Aperçu hors filtre : cette image n'est pas dans la grille filtrée.</span>
+                                        <button className='theia-button secondary' type='button' onClick={() => setGalleryFilter('all')}>
+                                            Toutes
+                                        </button>
+                                    </div>
+                                ) : undefined}
                                 <div className='geoapp-images-preview-header'>
                                     <div>
                                         <div className='geoapp-images-selected-title'>{getImageTitle(selectedImage)}</div>
@@ -2644,16 +2778,44 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                                             <strong>Fichier local indisponible</strong>
                                             <span>Cette image dérivée ne peut pas être affichée tant que son fichier n'existe plus.</span>
                                         </div>
+                                    ) : previewBroken ? (
+                                        <div className='geoapp-images-preview-placeholder'>
+                                            <span className='codicon codicon-warning' />
+                                            <strong>Impossible de charger l'aperçu</strong>
+                                            <span>L'URL ne répond pas ou le fichier n'est plus accessible — réessayez dans la visionneuse.</span>
+                                        </div>
                                     ) : (
-                                        <img src={selectedPreviewUrl} alt={getImageTitle(selectedImage)} />
+                                        <button
+                                            type='button'
+                                            className='geoapp-images-preview-open'
+                                            aria-label={`Agrandir : ${getImageTitle(selectedImage)}`}
+                                            title='Agrandir dans la visionneuse'
+                                            onClick={() => setViewerId(selectedImage.id)}
+                                        >
+                                            <img src={selectedPreviewUrl} alt={getImageTitle(selectedImage)} onError={() => setPreviewBroken(true)} />
+                                        </button>
                                     )}
                                 </div>
 
                                 <div className='geoapp-images-action-bar'>
+                                    {!selectedIsMissing && selectedPreviewUrl ? (
+                                        <button className='theia-button secondary geoapp-images-icon-button' type='button' onClick={() => setViewerId(selectedImage.id)}
+                                            aria-label={`Agrandir : ${getImageTitle(selectedImage)}`} title='Agrandir dans la visionneuse'>
+                                            <span className='codicon codicon-zoom-in' />
+                                            Agrandir
+                                        </button>
+                                    ) : undefined}
                                     <button className='theia-button geoapp-images-icon-button' type='button' onClick={() => openImageEditor(selectedImage.id)} disabled={selectedIsBusy || selectedIsMissing}>
                                         <span className='codicon codicon-edit' />
                                         Éditer
                                     </button>
+                                    {onObserveImage ? (
+                                        <button className='theia-button secondary geoapp-images-icon-button' type='button' onClick={() => observeImage(selectedImage)}
+                                            title="Envoyer cette image vers le brouillon du carnet (rien n'est enregistré)">
+                                            <span className='codicon codicon-note' />
+                                            Carnet
+                                        </button>
+                                    ) : undefined}
                                     <button className='theia-button secondary geoapp-images-icon-button' type='button' onClick={() => { void runDefaultOcrForImage(selectedImage.id); }} disabled={selectedIsBusy || selectedIsMissing}>
                                         <span className='codicon codicon-whole-word' />
                                         OCR
@@ -2677,6 +2839,8 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                                             type='button'
                                             onClick={() => toggleChatImage(selectedImage.id)}
                                             disabled={selectedIsBusy}
+                                            aria-pressed={chatImageIdsSet.has(selectedImage.id)}
+                                            aria-label={`${chatImageIdsSet.has(selectedImage.id) ? 'Retirer' : 'Sélectionner'} pour le chat : ${getImageTitle(selectedImage)}`}
                                         >
                                             <span className={chatImageIdsSet.has(selectedImage.id) ? 'codicon codicon-check' : 'codicon codicon-add'} />
                                             {chatImageIdsSet.has(selectedImage.id) ? 'Retirer chat' : 'Ajouter chat'}
@@ -2795,6 +2959,26 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                     )}
                 </div>
             )}
+
+            {viewerImage ? (
+                <GalleryViewer
+                    image={viewerImage}
+                    // La navigation suit le filtre ; une image agrandie hors
+                    // filtre reste ouvrable sans perdre l'index courant.
+                    images={filteredImages.some(i => i.id === viewerImage.id) ? filteredImages : [viewerImage, ...filteredImages]}
+                    available={visibleImages}
+                    resolveImageUrl={resolveImageUrl}
+                    isMissing={isMissingLocalImage}
+                    titleOf={getImageTitle}
+                    formatByteSize={formatByteSize}
+                    onNavigate={setViewerId}
+                    onClose={() => setViewerId(null)}
+                    onEdit={id => { setViewerId(null); openImageEditor(id); }}
+                    onObserve={onObserveImage ? img => { setViewerId(null); observeImage(img); } : undefined}
+                    isChatSelected={id => chatImageIdsSet.has(id)}
+                    onToggleChat={onAnalyzeImages ? toggleChatImage : undefined}
+                />
+            ) : undefined}
 
             {/* Modal pour le visualiseur de GIF frame par frame */}
             {gifFrameViewerOpen && (

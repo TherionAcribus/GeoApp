@@ -1435,6 +1435,22 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
         });
     };
 
+    /**
+     * Bouton « Carnet » de la galerie : préremplit le brouillon du carnet de
+     * résolution via le flux stage 5 (appendExcerpt) — jamais enregistré ici.
+     */
+    private readonly handleImageObservation = (excerpt: string): void => {
+        const data = this.data;
+        if (!data || this.geocacheId !== data.id) {
+            return;
+        }
+        this.navigationController.openNotes({
+            geocacheId: data.id,
+            gcCode: data.gc_code,
+            name: data.name
+        }, excerpt);
+    };
+
     private applyArchiveState(state: { status: GeocacheArchiveStatus; updatedAt?: string }): void {
         this.archiveStatus = state.status;
         this.archiveUpdatedAt = state.updatedAt;
@@ -1917,6 +1933,7 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
                     ocrOpenRouterModel: this.preferencesController.getOcrOpenRouterModel(),
                     maxChatImages: this.preferencesController.getChatImagesRecommendedLimit(),
                     onAnalyzeImages: this.openSelectedImagesChat,
+                    onObserveImage: this.handleImageObservation,
                     messages: this.messages,
                     languageModelRegistry: this.languageModelRegistry,
                     aiExecutionService: this.aiExecutionService,
