@@ -161,11 +161,8 @@ class Plugin(db.Model):
                 # Options comme enum
                 options = field_def.get('options', [])
                 if options:
-                    # Support des options simples ou avec label
-                    if isinstance(options[0], dict):
-                        prop['enum'] = [opt['value'] for opt in options]
-                    else:
-                        prop['enum'] = options
+                    # Options simples ou {value, label}, éventuellement mélangées
+                    prop['enum'] = [opt.get('value') if isinstance(opt, dict) else opt for opt in options]
             elif field_type == 'checkbox':
                 prop['type'] = 'boolean'
             elif field_type == 'number':

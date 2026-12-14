@@ -1,0 +1,269 @@
+{
+  "name": "hash_breaker",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Retrouve un texte (souvent des coordonnées) à partir de son empreinte MD5, SHA-1, SHA-2, SHA-3, RIPEMD ou BLAKE2. Mode masque (comme le Hash Breaker de GC Wizard : N 48° 5A.BCD… avec A=0-9, ? pour un chiffre, [A+B] calculé) ou mode zone (toutes les coordonnées dans un rayon autour des coordonnées publiées, dans les écritures courantes).",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "Coordinates",
+    "Solver",
+    "Mystery"
+  ],
+  "kinds": [
+    "solver",
+    "geo"
+  ],
+  "brute_force": true,
+  "enable_scoring": false,
+  "accept_accents": true,
+  "heavy_cpu": true,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 60,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": false
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "hash": {
+      "type": "string",
+      "label": "Empreinte (hexadécimal)",
+      "placeholder": "Ex : 5d41402abc4b2a76b9719d911017c592",
+      "required": true
+    },
+    "search": {
+      "type": "select",
+      "label": "Recherche",
+      "options": [
+        {
+          "value": "mask",
+          "label": "Masque avec inconnues"
+        },
+        {
+          "value": "zone",
+          "label": "Zone autour d'un point"
+        }
+      ],
+      "default": "mask"
+    },
+    "mask": {
+      "type": "string",
+      "label": "Masque (recherche par masque)",
+      "placeholder": "Ex : N 48° 5A.BCD E 002° 2F.GHJ  ou  N 48° 51.??? E 002° 21.???",
+      "description": "Lettres majuscules déclarées ci-dessous = inconnues ; ? = un chiffre quelconque ; [A+B] = calcul. Le reste est hashé tel quel (espaces, °, casse)."
+    },
+    "variables": {
+      "type": "string",
+      "label": "Valeurs des inconnues",
+      "placeholder": "Ex : A=0-9; B=1,3,5; C=4-6#2; D=00-59",
+      "description": "Plages (0-9), listes (1,3,5), pas (4-6#2). Les zéros de tête sont gardés (00-59 donne 07)."
+    },
+    "center": {
+      "type": "string",
+      "label": "Centre (recherche par zone)",
+      "placeholder": "N 48° 51.234 E 002° 21.456",
+      "default_value_source": "geocache_coordinates"
+    },
+    "radius_m": {
+      "type": "number",
+      "label": "Rayon en mètres (zone)",
+      "min": 1,
+      "max": 5000,
+      "default": 500,
+      "description": "500 m ≈ 400 000 points par écriture. Au-delà de ~1,5 km avec toutes les écritures, la recherche dépasse le temps imparti."
+    },
+    "zone_format": {
+      "type": "select",
+      "label": "Écriture des coordonnées (zone)",
+      "options": [
+        {
+          "value": "all",
+          "label": "Toutes les écritures ci-dessous"
+        },
+        {
+          "value": "gc",
+          "label": "N 48° 51.234 E 002° 21.456"
+        },
+        {
+          "value": "no_degree",
+          "label": "N 48 51.234 E 002 21.456"
+        },
+        {
+          "value": "compact",
+          "label": "N48 51.234 E002 21.456"
+        },
+        {
+          "value": "compact_degree",
+          "label": "N48° 51.234 E002° 21.456"
+        },
+        {
+          "value": "letters_digits",
+          "label": "N4851234E00221456"
+        },
+        {
+          "value": "digits",
+          "label": "4851234 00221456"
+        }
+      ],
+      "default": "all"
+    },
+    "algorithm": {
+      "type": "select",
+      "label": "Algorithme",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Auto (selon la longueur de l'empreinte)"
+        },
+        {
+          "value": "md5",
+          "label": "MD5"
+        },
+        {
+          "value": "sha1",
+          "label": "SHA-1"
+        },
+        {
+          "value": "ripemd160",
+          "label": "RIPEMD-160"
+        },
+        {
+          "value": "sha224",
+          "label": "SHA-224"
+        },
+        {
+          "value": "sha256",
+          "label": "SHA-256"
+        },
+        {
+          "value": "sha384",
+          "label": "SHA-384"
+        },
+        {
+          "value": "sha512",
+          "label": "SHA-512"
+        },
+        {
+          "value": "sha512_224",
+          "label": "SHA-512/224"
+        },
+        {
+          "value": "sha512_256",
+          "label": "SHA-512/256"
+        },
+        {
+          "value": "sha3_224",
+          "label": "SHA3-224"
+        },
+        {
+          "value": "sha3_256",
+          "label": "SHA3-256"
+        },
+        {
+          "value": "sha3_384",
+          "label": "SHA3-384"
+        },
+        {
+          "value": "sha3_512",
+          "label": "SHA3-512"
+        },
+        {
+          "value": "blake2b160",
+          "label": "BLAKE2b-160"
+        },
+        {
+          "value": "blake2b224",
+          "label": "BLAKE2b-224"
+        },
+        {
+          "value": "blake2b256",
+          "label": "BLAKE2b-256"
+        },
+        {
+          "value": "blake2b384",
+          "label": "BLAKE2b-384"
+        },
+        {
+          "value": "blake2b512",
+          "label": "BLAKE2b-512"
+        }
+      ],
+      "default": "auto"
+    },
+    "case": {
+      "type": "select",
+      "label": "Casse du texte hashé",
+      "options": [
+        {
+          "value": "as_is",
+          "label": "Telle quelle"
+        },
+        {
+          "value": "upper",
+          "label": "Majuscules (comme GC Wizard)"
+        },
+        {
+          "value": "lower",
+          "label": "Minuscules"
+        },
+        {
+          "value": "all",
+          "label": "Les trois"
+        }
+      ],
+      "default": "as_is"
+    },
+    "encoding": {
+      "type": "select",
+      "label": "Encodage (le ° change selon l'encodage)",
+      "options": [
+        {
+          "value": "utf-8",
+          "label": "UTF-8"
+        },
+        {
+          "value": "latin-1",
+          "label": "Latin-1"
+        },
+        {
+          "value": "both",
+          "label": "Les deux"
+        }
+      ],
+      "default": "utf-8"
+    },
+    "max_seconds": {
+      "type": "number",
+      "label": "Durée maximale (s)",
+      "min": 1,
+      "max": 55,
+      "default": 40
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte retrouvé"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "mixed",
+    "tags": [
+      "hash",
+      "coordinates",
+      "requires_mask"
+    ],
+    "priority": 10,
+    "family": "hash",
+    "requires_key": true
+  }
+}
