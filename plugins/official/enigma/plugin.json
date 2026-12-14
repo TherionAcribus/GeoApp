@@ -1,0 +1,233 @@
+{
+  "name": "enigma",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Machine Enigma : chiffre et déchiffre sur 13 modèles (I, M3, M4, Norenigma, Sondermaschine, D/K, Swiss-K, Reichsbahn, Tirpitz, Zählwerk, Abwehr G), avec double pas, bagues, tableau de connexions, réflecteur réglable ou UKW D, et clés de message (indicateur doublé, simple ou d'en-tête). Un « ? » dans les rotors, le réflecteur, les bagues ou les positions lance la recherche des réglages inconnus (le tableau de connexions doit être connu) ; un mot connu l'accélère.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "AlphabetsDecryption",
+    "ClassicCiphers",
+    "Military"
+  ],
+  "kinds": [
+    "code",
+    "solver"
+  ],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": true,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 60,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : NCZW VUSX PNYM INHZ… (les espaces, chiffres et signes sont ignorés)",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        { "value": "decode", "label": "Déchiffrer (« ? » dans un réglage = recherche)" },
+        { "value": "encode", "label": "Chiffrer" }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "model": {
+      "type": "select",
+      "label": "Modèle",
+      "options": [
+        { "value": "I", "label": "Enigma I (Heer, Luftwaffe) — rotors I à V" },
+        { "value": "M3", "label": "Enigma M3 (Kriegsmarine) — rotors I à VIII" },
+        { "value": "M4", "label": "Enigma M4 « Shark » (U-Boote) — rotor grec + I à VIII" },
+        { "value": "N", "label": "Enigma I « Norenigma »" },
+        { "value": "S", "label": "Enigma I « Sondermaschine »" },
+        { "value": "D", "label": "Enigma D / K (commerciale)" },
+        { "value": "KS", "label": "Enigma K « Swiss-K »" },
+        { "value": "KR", "label": "Enigma « Reichsbahn » (Rocket)" },
+        { "value": "T", "label": "Enigma T « Tirpitz »" },
+        { "value": "Z", "label": "Enigma Zählwerk A-865" },
+        { "value": "G111", "label": "Enigma G-111 (Abwehr)" },
+        { "value": "G312", "label": "Enigma G-312 (Abwehr)" },
+        { "value": "G260", "label": "Enigma G-260 (Abwehr)" }
+      ],
+      "default": "I"
+    },
+    "rotors": {
+      "type": "string",
+      "label": "Rotors (Walzenlage), de gauche à droite",
+      "placeholder": "Ex : I II III, 2-4-5, Beta II IV I (M4), ? ? ? = inconnus",
+      "default": "I II III",
+      "description": "Chiffres romains ou arabes. M4 : le rotor grec (Beta ou Gamma) d'abord. « ? » pour un rotor inconnu."
+    },
+    "reflector": {
+      "type": "select",
+      "label": "Réflecteur (UKW)",
+      "options": [
+        { "value": "auto", "label": "Par défaut du modèle (UKW B, ou l'unique réflecteur)" },
+        { "value": "A", "label": "UKW A (Enigma I)" },
+        { "value": "B", "label": "UKW B (B mince sur M4)" },
+        { "value": "C", "label": "UKW C (C mince sur M4)" },
+        { "value": "custom", "label": "UKW D / personnalisé (Enigma I, M3)" },
+        { "value": "?", "label": "Inconnu : les essayer tous" }
+      ],
+      "default": "auto"
+    },
+    "reflector_position": {
+      "type": "string",
+      "label": "Position du réflecteur (modèles commerciaux, T, Zählwerk, G)",
+      "placeholder": "A, 1 à 26, ou ?",
+      "default": "A",
+      "description": "Ignorée par les modèles militaires, dont le réflecteur est fixe."
+    },
+    "custom_reflector": {
+      "type": "string",
+      "label": "Câblage du réflecteur personnalisé (UKW D)",
+      "placeholder": "13 paires : AQ BW CE DT FX GR HU IZ JL KO MP NS VY",
+      "description": "Notation alphabétique (comme UKW B = AY BR CU …)."
+    },
+    "rings": {
+      "type": "string",
+      "label": "Bagues (Ringstellung)",
+      "placeholder": "Ex : A A A, 01 12 22, ? = inconnues",
+      "default": "A A A",
+      "description": "Une lettre ou un nombre de 1 à 26 par rotor, de gauche à droite."
+    },
+    "positions": {
+      "type": "string",
+      "label": "Positions de départ (Grundstellung)",
+      "placeholder": "Ex : A A A, ABC, 1 2 3, ? ? ? = inconnues",
+      "default": "A A A",
+      "description": "Lettres visibles dans les fenêtres, de gauche à droite."
+    },
+    "plugboard": {
+      "type": "string",
+      "label": "Tableau de connexions (Steckerbrett)",
+      "placeholder": "Ex : AT BL DF GJ HM NW OP QY RZ VX",
+      "description": "Paires de lettres échangées ; vide = aucune. Il doit être connu pour une recherche."
+    },
+    "indicator": {
+      "type": "select",
+      "label": "Clé de message (indicateur)",
+      "options": [
+        { "value": "auto", "label": "Détecter une clé doublée en tête (ex. GEOGEO…)" },
+        { "value": "none", "label": "Aucune : le texte commence directement" },
+        { "value": "doubled", "label": "Clé doublée en tête du texte (procédure 1930-1940)" },
+        { "value": "single", "label": "Clé chiffrée une fois en tête du texte (après 1940)" }
+      ],
+      "default": "auto",
+      "description": "La clé de message est chiffrée à la position de départ ; le reste du message est chiffré à partir de cette clé."
+    },
+    "indicator_letters": {
+      "type": "string",
+      "label": "Indicateur d'en-tête (déchiffrement)",
+      "placeholder": "Ex : SXT ou SXTKLM",
+      "description": "Clé de message chiffrée donnée à part du texte : déchiffrée à la position de départ, elle donne la position du message."
+    },
+    "message_key": {
+      "type": "string",
+      "label": "Clé de message en clair (chiffrement)",
+      "placeholder": "Ex : XYZ",
+      "description": "Le message est chiffré à partir de cette clé ; l'indicateur est placé en tête (clé doublée ou simple) ou donné à part."
+    },
+    "crib": {
+      "type": "string",
+      "label": "Mot connu du clair (recherche)",
+      "placeholder": "Ex : NORD, ou plusieurs : NORD, EST, OUEST",
+      "description": "Un réglage qui fait apparaître ce mot passe devant. Avec sa position, seuls les réglages qui l'y placent sont gardés."
+    },
+    "crib_position": {
+      "type": "number",
+      "label": "Position du mot connu (1 = première lettre)",
+      "min": 0,
+      "description": "Vide ou 0 : n'importe où. S'applique au premier mot."
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue du clair (recherche)",
+      "options": [
+        { "value": "auto", "label": "Auto (français, anglais, allemand)" },
+        { "value": "fr", "label": "Français" },
+        { "value": "en", "label": "Anglais" },
+        { "value": "de", "label": "Allemand" },
+        { "value": "nl", "label": "Néerlandais" },
+        { "value": "es", "label": "Espagnol" },
+        { "value": "it", "label": "Italien" },
+        { "value": "pt", "label": "Portugais" },
+        { "value": "pl", "label": "Polonais" },
+        { "value": "all", "label": "Toutes" }
+      ],
+      "default": "auto"
+    },
+    "prepare": {
+      "type": "select",
+      "label": "Préparation du clair (chiffrement)",
+      "options": [
+        { "value": "letters", "label": "Lettres seules (Ä = AE, accents retirés)" },
+        { "value": "military", "label": "Règles militaires (X = espace, chiffres en allemand, CH = Q)" }
+      ],
+      "default": "letters"
+    },
+    "output_format": {
+      "type": "select",
+      "label": "Présentation du résultat",
+      "options": [
+        { "value": "auto", "label": "Auto (groupes en chiffrement, lettres collées en déchiffrement)" },
+        { "value": "raw", "label": "Lettres collées" },
+        { "value": "groups", "label": "Groupes de 5 lettres (4 sur M4)" },
+        { "value": "x_space", "label": "X remplacé par une espace" }
+      ],
+      "default": "auto"
+    },
+    "keep_other_chars": {
+      "type": "boolean",
+      "label": "Garder espaces, chiffres et signes à leur place",
+      "default": false
+    },
+    "max_results": {
+      "type": "number",
+      "label": "Nombre max de résultats (recherche)",
+      "min": 1,
+      "max": 50,
+      "default": 10
+    },
+    "max_search_seconds": {
+      "type": "number",
+      "label": "Durée max de la recherche (secondes)",
+      "min": 5,
+      "max": 55,
+      "default": 40
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte transformé"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "letters",
+    "tags": ["machine", "military", "requires_key"],
+    "priority": 20,
+    "family": "machine",
+    "requires_key": true,
+    "supports_grouped_input": true
+  }
+}
