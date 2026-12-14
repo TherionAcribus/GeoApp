@@ -1,0 +1,73 @@
+{
+  "name": "rot_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Variantes ROT : ROT5 (chiffres), ROT13 (lettres), ROT18 (lettres + chiffres) et ROT47 (caractères ASCII imprimables). Encoder et décoder sont la même opération.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["Substitution", "ClassicCiphers"],
+  "kinds": ["code"],
+  "brute_force": false,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 10,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : w6==@ (@C=5P",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Décoder"},
+        {"value": "encode", "label": "Encoder"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "variant": {
+      "type": "select",
+      "label": "Variante",
+      "options": [
+        {"value": "all", "label": "Toutes (une proposition par variante)"},
+        {"value": "rot13", "label": "ROT13 (lettres)"},
+        {"value": "rot5", "label": "ROT5 (chiffres)"},
+        {"value": "rot18", "label": "ROT18 (lettres + chiffres)"},
+        {"value": "rot47", "label": "ROT47 (ASCII ! à ~)"}
+      ],
+      "default": "all"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte transformé"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "mixed",
+    "tags": ["frequent", "classic", "substitution", "no_key"],
+    "priority": 70,
+    "family": "substitution",
+    "preferred_when": ["short_input"],
+    "requires_key": false
+  }
+}

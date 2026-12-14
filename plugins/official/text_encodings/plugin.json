@@ -1,0 +1,82 @@
+{
+  "name": "text_encodings",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Encodages de texte : Base32, Base58, Base64, Ascii85, Base85, Z85, basE91, encodage URL, entités HTML, points de code Unicode, quoted-printable et uuencode. Le format « auto » essaie tous ceux qui correspondent au texte et garde les résultats lisibles.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["Conversion", "Encoder", "Decoder", "Base"],
+  "kinds": ["code", "text"],
+  "brute_force": false,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 10,
+  "capabilities": {
+    "analyze": true,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": true,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : JBSWY3DPEBLW64TMMQQQ==== ou Rendez-vous%20au%20moulin",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Décoder"},
+        {"value": "encode", "label": "Encoder"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "format": {
+      "type": "select",
+      "label": "Format",
+      "options": [
+        {"value": "auto", "label": "Auto (décodage : tous les formats compatibles)"},
+        {"value": "base64", "label": "Base64 (et Base64 URL)"},
+        {"value": "base32", "label": "Base32 (RFC 4648)"},
+        {"value": "base32hex", "label": "Base32hex"},
+        {"value": "base58", "label": "Base58 (Bitcoin)"},
+        {"value": "ascii85", "label": "Ascii85 (Adobe, <~ ~>)"},
+        {"value": "base85", "label": "Base85 (RFC 1924)"},
+        {"value": "z85", "label": "Z85 (ZeroMQ)"},
+        {"value": "base91", "label": "basE91"},
+        {"value": "url", "label": "Encodage URL (%XX)"},
+        {"value": "html", "label": "Entités HTML (&#NN; &eacute;)"},
+        {"value": "unicode", "label": "Points de code Unicode (U+XXXX, \\uXXXX)"},
+        {"value": "quoted_printable", "label": "Quoted-printable (=XX)"},
+        {"value": "uuencode", "label": "uuencode"}
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte décodé ou encodé"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "mixed",
+    "tags": ["frequent", "encoding", "no_key"],
+    "priority": 65,
+    "family": "encoding",
+    "preferred_when": ["long_input"],
+    "requires_key": false
+  }
+}

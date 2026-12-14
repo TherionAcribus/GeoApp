@@ -1,0 +1,92 @@
+{
+  "name": "ook",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Interpréteur Ook! (« Ook. Ook? »), Ook! court (. ? !) et Blub : traduit les paires de signes en Brainfuck puis exécute le programme ; encode aussi un texte.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["EsotericLanguages", "Programming", "Decoder"],
+  "kinds": ["code", "solver", "text"],
+  "brute_force": false,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {
+    "analyze": true,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": true,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Programme Ook! ou texte à encoder",
+      "placeholder": "Ex : Ook. Ook. Ook. Ook. Ook! Ook? ...",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Exécuter le programme"},
+        {"value": "encode", "label": "Encoder un texte"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "style": {
+      "type": "select",
+      "label": "Style (encodage)",
+      "options": [
+        {"value": "ook", "label": "Ook! (Ook. Ook?)"},
+        {"value": "short", "label": "Ook! court (. ? !)"},
+        {"value": "blub", "label": "Blub (Blub. Blub?)"}
+      ],
+      "default": "ook"
+    },
+    "output_format": {
+      "type": "select",
+      "label": "Sortie (décodage)",
+      "options": [
+        {"value": "text", "label": "Texte affiché par le programme"},
+        {"value": "brainfuck", "label": "Programme Brainfuck traduit"}
+      ],
+      "default": "text"
+    },
+    "input_stream": {
+      "type": "string",
+      "label": "Entrée du programme (commande « . ! »)",
+      "default": ""
+    },
+    "strict": {
+      "type": "select",
+      "label": "Mode strict",
+      "options": ["strict", "smooth"],
+      "default": "smooth"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Résultat"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "words",
+    "tags": ["esoteric", "programming", "no_key"],
+    "priority": 58,
+    "family": "esolang",
+    "preferred_when": ["words_only", "long_input"],
+    "requires_key": false,
+    "supports_grouped_input": true
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "name": "xor_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Chiffre XOR à clé répétée : décode des octets en hexadécimal, décimal, binaire, Base64 ou texte (format reconnu automatiquement), essaie les 255 clés d'un octet quand la clé est inconnue, et encode un texte.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["Binary", "Conversion", "ClassicCiphers"],
+  "kinds": ["code"],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 15,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Octets chiffrés ou texte à chiffrer",
+      "placeholder": "Ex : 1A 0F 0B 0D 47 ... ou 26 15 11 ...",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Déchiffrer (sans clé = essai des 255 clés d'un octet)"},
+        {"value": "encode", "label": "Chiffrer"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "key": {
+      "type": "string",
+      "label": "Clé (facultative en déchiffrement)",
+      "placeholder": "Ex : GEO, 0x2A ou 42"
+    },
+    "key_format": {
+      "type": "select",
+      "label": "Format de la clé",
+      "options": [
+        {"value": "text", "label": "Texte"},
+        {"value": "hex", "label": "Hexadécimal"},
+        {"value": "decimal", "label": "Décimal (0-255)"}
+      ],
+      "default": "text"
+    },
+    "input_format": {
+      "type": "select",
+      "label": "Format des octets chiffrés",
+      "options": [
+        {"value": "auto", "label": "Auto"},
+        {"value": "hex", "label": "Hexadécimal"},
+        {"value": "decimal", "label": "Décimal (0-255)"},
+        {"value": "binary", "label": "Binaire (8 bits)"},
+        {"value": "base64", "label": "Base64"},
+        {"value": "text", "label": "Texte"}
+      ],
+      "default": "auto"
+    },
+    "output_format": {
+      "type": "select",
+      "label": "Format de sortie (chiffrement)",
+      "options": [
+        {"value": "hex", "label": "Hexadécimal"},
+        {"value": "decimal", "label": "Décimal"},
+        {"value": "binary", "label": "Binaire"},
+        {"value": "base64", "label": "Base64"}
+      ],
+      "default": "hex"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Résultat"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "mixed",
+    "tags": ["binary", "no_key"],
+    "priority": 45,
+    "family": "binary",
+    "preferred_when": ["long_input"],
+    "requires_key": false
+  }
+}
