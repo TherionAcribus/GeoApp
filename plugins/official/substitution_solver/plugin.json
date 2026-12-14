@@ -1,0 +1,123 @@
+{
+  "name": "substitution_solver",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Solveur de substitution simple (cryptogramme) sans clé : retrouve l'alphabet de substitution par analyse des quadrigrammes (fr, en, de, nl, es, it, pt, pl). Accepte des correspondances et des mots connus, des symboles transcrits, et encode/décode avec un alphabet chiffré ou un mot-clé.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["AlphabetsDecryption", "Substitution", "ClassicCiphers"],
+  "kinds": ["code", "solver"],
+  "brute_force": true,
+  "enable_scoring": false,
+  "accept_accents": true,
+  "heavy_cpu": true,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte chiffré",
+      "placeholder": "Ex : PRL WAAJMAVVRRL MR PQ WQWFR... (ou des symboles séparés par des espaces)",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Déchiffrer (sans clé = résolution automatique)"},
+        {"value": "encode", "label": "Chiffrer avec la clé"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "input_format": {
+      "type": "select",
+      "label": "Format du texte chiffré",
+      "options": [
+        {"value": "letters", "label": "Lettres (espaces et ponctuation conservés)"},
+        {"value": "symbols", "label": "Symboles séparés par des espaces, « / » entre les mots"}
+      ],
+      "default": "letters"
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue du clair",
+      "options": [
+        {"value": "auto", "label": "Auto (français + anglais)"},
+        {"value": "fr", "label": "Français"},
+        {"value": "en", "label": "Anglais"},
+        {"value": "de", "label": "Allemand"},
+        {"value": "nl", "label": "Néerlandais"},
+        {"value": "es", "label": "Espagnol"},
+        {"value": "it", "label": "Italien"},
+        {"value": "pt", "label": "Portugais"},
+        {"value": "pl", "label": "Polonais"},
+        {"value": "all", "label": "Toutes (plus lent)"}
+      ],
+      "default": "auto"
+    },
+    "known_mappings": {
+      "type": "string",
+      "label": "Correspondances connues (chiffré=clair)",
+      "placeholder": "Ex : Q=E, X=N",
+      "description": "Symboles dont on connaît déjà la lettre claire ; ils restent fixés pendant la recherche."
+    },
+    "known_words": {
+      "type": "string",
+      "label": "Mots présents dans le clair",
+      "placeholder": "Ex : NORD, EST",
+      "description": "Placés sur les mots chiffrés de même motif. Nécessite que le texte chiffré garde la séparation des mots."
+    },
+    "effort": {
+      "type": "select",
+      "label": "Effort de recherche",
+      "options": [
+        {"value": "rapide", "label": "Rapide (~1,5 s)"},
+        {"value": "normal", "label": "Normal (~4 s max)"},
+        {"value": "approfondi", "label": "Approfondi (~12 s max)"}
+      ],
+      "default": "normal"
+    },
+    "key": {
+      "type": "string",
+      "label": "Clé (facultative)",
+      "placeholder": "Alphabet chiffré de 26 lettres ou mot-clé",
+      "description": "Si elle est fournie, le texte est déchiffré ou chiffré directement, sans recherche."
+    },
+    "max_results": {
+      "type": "number",
+      "label": "Nombre de propositions",
+      "min": 1,
+      "max": 20,
+      "default": 5
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte déchiffré"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": ["classic", "substitution", "no_key", "solver"],
+    "priority": 40,
+    "family": "substitution",
+    "preferred_when": ["letters_only", "long_input"],
+    "requires_key": false,
+    "supports_grouped_input": false
+  }
+}
