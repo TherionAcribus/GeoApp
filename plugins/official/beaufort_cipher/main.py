@@ -1,3 +1,10 @@
+"""Chiffre de Beaufort (classique, C = K - P) et variante allemande (C = P - K).
+
+Encode, décode avec une clé, essaie des clés candidates et casse sans clé
+(``decode`` sans clé ni clé candidate, ou mode ``crack``) avec le moteur
+partagé ``gc_backend/plugins/code_solving/periodic_cracker.py``.
+"""
+
 from __future__ import annotations
 
 import re
@@ -7,10 +14,26 @@ from typing import Any, Dict, List, Optional, Tuple
 
 try:
     from gc_backend.plugins.base import CipherPluginBase, is_alpha_strict, parse_bool, parse_mode_params, remove_diacritics
+    from gc_backend.plugins.code_solving.periodic_cracker import (
+        BEAUFORT,
+        BEAUFORT_GERMAN,
+        DEFAULT_MAX_KEY_LENGTH,
+        crack_periodic,
+        resolve_languages,
+    )
 except ImportError:
     import sys as _sys, pathlib as _pathlib
     _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[3] / "backend"))
     from gc_backend.plugins.base import CipherPluginBase, is_alpha_strict, parse_bool, parse_mode_params, remove_diacritics
+    from gc_backend.plugins.code_solving.periodic_cracker import (
+        BEAUFORT,
+        BEAUFORT_GERMAN,
+        DEFAULT_MAX_KEY_LENGTH,
+        crack_periodic,
+        resolve_languages,
+    )
+
+CRACK_MAX_RESULTS = 10
 
 try:
     from gc_backend.plugins.scoring import score_text
@@ -32,7 +55,7 @@ class BeaufortCipherPlugin(CipherPluginBase):
     def __init__(self) -> None:
         super().__init__()
         self.name = "beaufort_cipher"
-        self.version = "1.1.0"
+        self.version = "1.2.0"
         self._alphabet = string.ascii_uppercase
         self._alphabet_len = 26
 
@@ -100,6 +123,11 @@ class BeaufortCipherPlugin(CipherPluginBase):
             )
 
         clean_key = self._clean_key(key)
+        if mode == "crack" or (mode == "decode" and not clean_key):
+            try:
+                return self._crack_response(text, inputs, variant, preserve_case, candidate_keys, start_time)
+            except ValueError as exc:
+                return self._error_response(str(exc), start_time)
         if not clean_key:
             return self._error_response("La cle doit contenir au moins une lettre A-Z", start_time)
 
@@ -143,6 +171,69 @@ class BeaufortCipherPlugin(CipherPluginBase):
             "status": "ok",
             "summary": summary,
             "results": [result_item],
+            "plugin_info": self._get_plugin_info(start_time),
+        }
+
+    def crack(self, text: str, variant: str = "classic", preserve_case: bool = True, **options: Any):
+        """Cassage sans clé (voir ``crack_periodic`` pour les options) ; renvoie un CrackReport."""
+        cipher = BEAUFORT if self._canonical_variant(variant) == "classic" else BEAUFORT_GERMAN
+        return crack_periodic(
+            remove_diacritics(text),
+            cipher,
+            lambda key: self.transform(text, key, variant=variant, encode=False, preserve_case=preserve_case)[0],
+            **options,
+        )
+
+    def _crack_response(
+        self,
+        text: str,
+        inputs: Dict[str, Any],
+        variant: str,
+        preserve_case: bool,
+        candidate_keys: List[str],
+        start_time: float,
+    ) -> Dict[str, Any]:
+        try:
+            max_key_length = int(inputs.get("max_key_length") or DEFAULT_MAX_KEY_LENGTH)
+        except (TypeError, ValueError):
+            max_key_length = DEFAULT_MAX_KEY_LENGTH
+        seed = inputs.get("seed")
+        report = self.crack(
+            text,
+            variant=variant,
+            preserve_case=preserve_case,
+            languages=resolve_languages(inputs.get("language")),
+            max_key_length=max(1, min(40, max_key_length)),
+            use_dictionary=parse_bool(inputs.get("use_dictionary", True), default=True),
+            extra_keys=candidate_keys,
+            seed=int(seed) if seed not in (None, "") else None,
+        )
+        context = inputs.get("context", {})
+        context = context if isinstance(context, dict) else {}
+        limit = min(CRACK_MAX_RESULTS, max(1, int(inputs.get("max_results", 10) or 10)))
+        results: List[Dict[str, Any]] = []
+        for position, candidate in enumerate(report.candidates[:limit], 1):
+            results.append(
+                {
+                    "id": f"result_{position}",
+                    "text_output": candidate.text,
+                    "confidence": self._score_full(candidate.text, context=context, default=candidate.fitness),
+                    "parameters": {
+                        "mode": "decode",
+                        "key": candidate.key,
+                        "variant": self._canonical_variant(variant),
+                        "language": candidate.lang,
+                    },
+                    "metadata": report.metadata(candidate),
+                }
+            )
+        best = report.candidates[0] if report.candidates else None
+        return {
+            "status": "ok" if results else "error",
+            "summary": (
+                f"Clé la plus probable : {best.key} ({best.lang}, {best.method})" if best else "Aucune clé trouvée"
+            ),
+            "results": results,
             "plugin_info": self._get_plugin_info(start_time),
         }
 

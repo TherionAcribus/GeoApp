@@ -20,8 +20,11 @@ Options du cassage : `language` (`auto` = français + anglais, une langue, ou
 
 ## Cassage sans clé
 
-Budget d'environ 4 s, en sous-processus (`heavy_cpu`). Modèle de langue :
-`gc_backend/plugins/scoring/language_model.py`.
+Budget d'environ 4 s, en sous-processus (`heavy_cpu`). Le moteur est partagé
+avec `beaufort_cipher` et `gronsfeld_cipher` :
+`gc_backend/plugins/code_solving/periodic_cracker.py` (modèle de langue :
+`gc_backend/plugins/scoring/language_model.py`). Pour Gronsfeld, le
+dictionnaire est remplacé par l'essai de toutes les clés de 1 à 4 chiffres.
 
 1. **Statistique, pour chaque longueur de clé** : chaque colonne reçoit le
    décalage le plus vraisemblable d'après les fréquences des lettres, puis la
@@ -44,7 +47,7 @@ nombre de lettres` : sur un texte court sans espaces, une clé trop longue
 
 Chaque proposition donne en `metadata` : `method` (`statistique`,
 `dictionnaire`, `clé candidate`), `language`, `key_length`,
-`key_length_estimates` (longueurs classées par indice de coïncidence des
+`bulk_keys_tried`, `cipher`, `key_length_estimates` (longueurs classées par indice de coïncidence des
 colonnes, méthode de Friedman — indicatif sur un texte court),
 `index_of_coincidence`, `word_boundaries`.
 

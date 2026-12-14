@@ -1,18 +1,23 @@
 {
   "name": "beaufort_cipher",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "plugin_api_version": "2.0",
-  "description": "Chiffre de Beaufort classique (cle-texte) et variante allemande (texte-cle), variantes de Vigenere.",
+  "description": "Chiffre de Beaufort classique (C = K - P) et variante allemande (C = P - K) : encode, décode avec une clé, essaie des clés candidates, et casse sans clé (analyse statistique + mots du dictionnaire essayés comme clé).",
   "author": "MysterAI Team",
   "plugin_type": "python",
   "entry_point": "main.py",
   "dependencies": [],
-  "categories": ["AlphabetsDecryption", "ClassicCiphers"],
-  "kinds": ["code"],
+  "categories": [
+    "AlphabetsDecryption",
+    "ClassicCiphers"
+  ],
+  "kinds": [
+    "code"
+  ],
   "brute_force": true,
   "enable_scoring": true,
   "accept_accents": false,
-  "heavy_cpu": false,
+  "heavy_cpu": true,
   "needs_network": false,
   "needs_filesystem": false,
   "timeout_seconds": 30,
@@ -35,22 +40,102 @@
     "mode": {
       "type": "select",
       "label": "Mode",
-      "options": ["decode", "encode", "detect", "bruteforce"],
+      "options": [
+        {
+          "value": "decode",
+          "label": "Déchiffrer (sans clé = cassage automatique)"
+        },
+        {
+          "value": "encode",
+          "label": "Chiffrer avec la clé"
+        },
+        {
+          "value": "detect",
+          "label": "Détecter (compatibilité du texte)"
+        },
+        {
+          "value": "bruteforce",
+          "label": "Essayer les clés candidates"
+        }
+      ],
       "default": "decode",
       "required": true
     },
     "key": {
       "type": "string",
-      "label": "Cle de chiffrement",
+      "label": "Clé (vide = cassage automatique)",
       "placeholder": "Ex: CLE",
       "default": ""
     },
     "variant": {
       "type": "select",
       "label": "Variante",
-      "options": ["classic", "german"],
+      "options": [
+        "classic",
+        "german"
+      ],
       "default": "classic",
       "description": "classic = Beaufort classique cle-texte; german = variante allemande texte-cle."
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue du clair (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Auto (français + anglais)"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        },
+        {
+          "value": "pt",
+          "label": "Portugais"
+        },
+        {
+          "value": "pl",
+          "label": "Polonais"
+        },
+        {
+          "value": "all",
+          "label": "Toutes (plus lent)"
+        }
+      ],
+      "default": "auto"
+    },
+    "max_key_length": {
+      "type": "number",
+      "label": "Longueur de clé maximale (cassage)",
+      "min": 1,
+      "max": 40,
+      "default": 20,
+      "description": "Bornée aussi à un tiers du nombre de lettres du texte."
+    },
+    "use_dictionary": {
+      "type": "boolean",
+      "label": "Essayer les mots du dictionnaire comme clé (cassage)",
+      "default": true
     },
     "candidate_keys": {
       "type": "string",
@@ -77,7 +162,10 @@
     "strict": {
       "type": "select",
       "label": "Mode strict",
-      "options": ["strict", "smooth"],
+      "options": [
+        "strict",
+        "smooth"
+      ],
       "default": "smooth"
     },
     "embedded": {
@@ -105,8 +193,15 @@
     }
   },
   "text_handling": {
-    "fields": ["text", "key", "candidate_keys"],
-    "allowed_ranges": ["0041-005A", "0061-007A"],
+    "fields": [
+      "text",
+      "key",
+      "candidate_keys"
+    ],
+    "allowed_ranges": [
+      "0041-005A",
+      "0061-007A"
+    ],
     "allowed_characters": " \t\r\n.:;,_-'\"!?",
     "unknown_char_policy": "warn_keep",
     "normalize": {
@@ -118,10 +213,18 @@
   "metasolver": {
     "eligible": true,
     "input_charset": "letters",
-    "tags": ["classic", "substitution", "polyalphabetic"],
+    "tags": [
+      "classic",
+      "substitution",
+      "polyalphabetic",
+      "no_key"
+    ],
     "priority": 60,
     "family": "vigenere_variant",
-    "preferred_when": ["letters_only", "long_input"],
-    "requires_key": true
+    "preferred_when": [
+      "letters_only",
+      "long_input"
+    ],
+    "requires_key": false
   }
 }

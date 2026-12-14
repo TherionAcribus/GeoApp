@@ -432,6 +432,8 @@ API exposée :
 - **charset** : `WordCodec`, `fixed_width_tokenizer`, `whole_word_tokenizer`.
 - **digits** : `extract_digit_fragments`, `is_strict_digits`, `confidence_from_fragments`.
 
+**Cassage des chiffres à décalage périodique** (`code_solving/periodic_cracker.py`, non réexporté par `code_solving` car il dépend du scoring) : `crack_periodic(texte_normalisé, chiffre, render, languages=…)` casse sans clé Vigenère (`VIGENERE`), Beaufort (`BEAUFORT`, `BEAUFORT_GERMAN`) et Gronsfeld (`GRONSFELD`), qui ne diffèrent que par les signes de P = ±C ± K et par les valeurs de clé (A-Z ou 0-9). Analyse statistique par longueur de clé, clés essayées en bloc (mots du dictionnaire, ou toutes les clés de 1 à 4 chiffres), recherche itérée ; renvoie un `CrackReport` (candidats triés + `metadata()` standard). Le plugin fournit `render(clé)` pour garder sa présentation (casse, accents). Utilisé par `vigenere_cipher`, `beaufort_cipher` et `gronsfeld_cipher` en mode `decode` sans clé (ou `crack`).
+
 ### 7.4 Tests
 
 Chaque plugin officiel possède un `test_<nom>.py` exécutable directement (les imports gèrent le repli `sys.path`). Lancer la suite via `pytest` à la racine backend/projet.
@@ -534,7 +536,7 @@ Le scoring sert à **classer automatiquement** les multiples sorties d'un plugin
 
 Lors de l'exécution via `/<plugin_name>/execute`, la confiance « brute » du plugin est préservée dans `metadata.plugin_confidence` avant d'être remplacée par le score linguistique. Si le scoring filtre tous les résultats, la sortie brute est conservée avec un drapeau `scoring_filtered`.
 
-**Modèle de langue des solveurs** (`scoring/language_model.py`) : les plugins qui cherchent une clé (`substitution_solver`, cassage sans clé de `vigenere_cipher`) évaluent des dizaines de milliers de candidats et n'utilisent pas `score_text`, trop lent. `language_model(lang)` prépare une fois par processus la table des quadrigrammes à plat (lettres en entiers 0-25), les fréquences des lettres, les mots courants et le vocabulaire de découpage du scorer (`segment_cost`, pour un texte sans espaces). `fitness_from_logp` ramène une moyenne de quadrigrammes sur 0..1 avec la calibration du scorer.
+**Modèle de langue des solveurs** (`scoring/language_model.py`) : les plugins qui cherchent une clé (`substitution_solver`, cassage sans clé de la famille Vigenère via `code_solving/periodic_cracker.py`) évaluent des dizaines de milliers de candidats et n'utilisent pas `score_text`, trop lent. `language_model(lang)` prépare une fois par processus la table des quadrigrammes à plat (lettres en entiers 0-25), les fréquences des lettres, les mots courants et le vocabulaire de découpage du scorer (`segment_cost`, pour un texte sans espaces). `fitness_from_logp` ramène une moyenne de quadrigrammes sur 0..1 avec la calibration du scorer.
 
 Le **scoring IA** (`/ai-score`, `AIScorer`) est optionnel et s'appuie sur un LLM compatible OpenAI (provider/model/clé configurables) pour réévaluer les meilleurs candidats.
 

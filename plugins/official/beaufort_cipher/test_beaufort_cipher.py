@@ -83,3 +83,58 @@ def test_strict_rejects_unallowed_digits() -> None:
 
     assert result["status"] == "error"
     assert "strict" in result["summary"]
+
+
+# ---------------------------------------------------------------------------
+# Cassage sans clé
+# ---------------------------------------------------------------------------
+
+def _encode(text: str, key: str, variant: str = "classic") -> str:
+    plugin = load_plugin_class(__file__)()
+    return plugin.execute({"text": text, "mode": "encode", "key": key, "variant": variant})["results"][0]["text_output"]
+
+
+def test_decode_without_key_cracks_classic_beaufort() -> None:
+    plugin = load_plugin_class(__file__)()
+    plain = "Le petit prince regardait les etoiles en pensant a sa rose restee sur sa planete."
+
+    result: Dict[str, Any] = plugin.execute({"text": _encode(plain, "MYSTERIEUX"), "mode": "decode", "seed": 1})
+
+    assert result["status"] == "ok"
+    best = result["results"][0]
+    assert best["text_output"] == plain
+    assert best["parameters"] == {"mode": "decode", "key": "MYSTERIEUX", "variant": "classic", "language": "fr"}
+    assert result["summary"].startswith("Clé la plus probable : MYSTERIEUX")
+
+
+def test_crack_german_variant() -> None:
+    plugin = load_plugin_class(__file__)()
+    plain = "LOOK FOR A SMALL MAGNETIC CONTAINER BEHIND THE INFORMATION BOARD NEAR THE CAR PARK"
+
+    result: Dict[str, Any] = plugin.execute(
+        {"text": _encode(plain, "GEOCACHE", "german"), "mode": "crack", "variant": "german", "seed": 1}
+    )
+
+    best = result["results"][0]
+    assert best["text_output"] == plain
+    assert best["parameters"]["key"] == "GEOCACHE"
+    assert best["metadata"]["cipher"] == "beaufort_german"
+
+
+def test_crack_short_text_with_dictionary_key() -> None:
+    plugin = load_plugin_class(__file__)()
+    plain = "RENDEZ VOUS AU VIEUX MOULIN"
+
+    result: Dict[str, Any] = plugin.execute({"text": _encode(plain, "MYSTERIEUX"), "mode": "decode", "seed": 1})
+
+    assert result["results"][0]["text_output"] == plain
+    assert result["results"][0]["metadata"]["method"] == "dictionnaire"
+
+
+def test_crack_refuses_too_short_text() -> None:
+    plugin = load_plugin_class(__file__)()
+
+    result: Dict[str, Any] = plugin.execute({"text": "ZJQZH", "mode": "decode"})
+
+    assert result["status"] == "error"
+    assert "trop court" in result["summary"]

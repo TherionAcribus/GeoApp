@@ -142,9 +142,9 @@ def test_key_length_estimates_skip_multiples():
         "FELICITATIONS VOUS AVEZ RESOLU LE PREMIER ENIGME DE CETTE SERIE IL VOUS RESTE ENCORE TROIS ETAPES "
         "AVANT LE FINAL QUI SE TROUVE AU PIED DU GRAND CHENE PRES DE LA RIVIERE"
     )
-    _, info = module_plugin.crack(
+    report = module_plugin.crack(
         _encipher(plain, "SECRET"), languages=["fr"], max_key_length=20, use_dictionary=False, seed=1, budget=1.0
     )
-    estimates = info["key_length_estimates"]
+    estimates = report.info["key_length_estimates"]
     assert estimates[0] == 6
     assert 12 not in estimates and 18 not in estimates
