@@ -11,6 +11,7 @@ import { GeoAppAiExecutionRecord } from '@mysterai/theia-plugins/lib/common/ai-m
 import { PluginsService } from '@mysterai/theia-plugins/lib/common/plugin-protocol';
 import { ContextMenu, ContextMenuItem } from './context-menu';
 import { GalleryFilter, isAnalyzedImage } from './gallery-images';
+import { StegFinding, StegInspectorSection, buildStegFeature, getStegFeature, hasNotableStegFeature } from './geocache-images-steg';
 import { GalleryViewer } from './gallery-viewer';
 import { formatGeocacheVisionPluginModel } from './geocache-details-preferences-controller';
 import { SectionTitle } from './geocache-section';
@@ -187,6 +188,7 @@ const ThumbnailItem = React.memo<ThumbnailItemProps>(function ThumbnailItem({
     if ((img.qr_payload || '').trim()) { badges.push({ label: 'QR', tone: 'accent' }); }
     if ((img.ocr_text || '').trim()) { badges.push({ label: 'OCR', tone: 'warning' }); }
     if (hasUsefulExifFeature(img)) { badges.push({ label: 'EXIF', tone: 'info' }); }
+    if (hasNotableStegFeature(img)) { badges.push({ label: 'STEG', tone: 'accent' }); }
     if (img.parent_image_id) { badges.push({ label: 'DÉRIVÉE', tone: 'neutral' }); }
 
     const showThumb = !isMissing && !imageBroken && Boolean(img.url);
@@ -1978,6 +1980,90 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
         }
     };
 
+    // Stéganographie : le backend choisit lui-même les octets (version la plus
+    // grande des images geocaching.com, sinon le fichier stocké) — pas besoin
+    // de stocker l'image avant, contrairement à l'Exif.
+    const analyzeStegFromImage = async (imageId: number): Promise<void> => {
+        const img = images.find(i => i.id === imageId) ?? visibleImages.find(i => i.id === imageId);
+        if (!img) {
+            return;
+        }
+        setBusyImage(imageId, true);
+        const progress = await messages.showProgress(
+            { text: 'Analyse stéganographique...', options: { cancelable: false, location: 'notification' } }
+        );
+        try {
+            const res = await fetch(`${backendBaseUrl}/api/plugins/steg_image_analyzer/execute`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({
+                    inputs: {
+                        images: [{ id: imageId, url: img.url || img.source_url }],
+                        mode: 'rapide',
+                    }
+                }),
+            });
+            if (!res.ok) {
+                throw new Error(await readResponseError(res));
+            }
+            const result = await res.json() as any;
+            if (result?.status === 'error') {
+                throw new Error((result?.summary || result?.error?.message || 'Erreur inconnue du plugin stégano').toString());
+            }
+            const stegFeature = buildStegFeature(result);
+            const nextDetectedFeatures = {
+                ...((img.detected_features && typeof img.detected_features === 'object') ? img.detected_features : {}),
+                steg_image_analyzer: stegFeature,
+            };
+            setSelectedId(imageId);
+            setDetailsMode('fields');
+            await patchImage(imageId, { detected_features: nextDetectedFeatures });
+            messages.info(stegFeature.summary || 'Analyse stéganographique terminée');
+        } catch (e) {
+            console.error('[GeocacheImagesPanel] steg error', e);
+            messages.error(`Erreur analyse stégano : ${String(e)}`);
+        } finally {
+            progress.cancel();
+            setBusyImage(imageId, false);
+        }
+    };
+
+    const extractStegFinding = async (imageId: number, finding: StegFinding): Promise<void> => {
+        if (finding.offset === null) {
+            return;
+        }
+        const params = new URLSearchParams({ offset: String(finding.offset) });
+        if (finding.length !== null) {
+            params.set('length', String(finding.length));
+        }
+        try {
+            const res = await fetch(`${backendBaseUrl}/api/geocache-images/${imageId}/steg/carve?${params.toString()}`, {
+                credentials: 'include',
+            });
+            if (!res.ok) {
+                throw new Error(await readResponseError(res));
+            }
+            const disposition = res.headers.get('Content-Disposition') || '';
+            const filename = /filename="([^"]+)"/.exec(disposition)?.[1] || `image-${imageId}-octet-${finding.offset}.bin`;
+            const objectUrl = URL.createObjectURL(await res.blob());
+            try {
+                const a = document.createElement('a');
+                a.href = objectUrl;
+                a.download = filename;
+                a.rel = 'noopener';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+            } finally {
+                URL.revokeObjectURL(objectUrl);
+            }
+        } catch (e) {
+            console.error('[GeocacheImagesPanel] steg extract error', e);
+            messages.error(`Extraction impossible : ${String(e)}`);
+        }
+    };
+
     React.useEffect(() => {
         if (isLoading || autoExifInProgressRef.current || !images.length) {
             return;
@@ -2365,6 +2451,11 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
             disabled: isContextMenuImageBusy,
         },
         {
+            label: 'Analyse stégano (plugin)',
+            action: () => { void analyzeStegFromImage(contextMenu.imageId); },
+            disabled: isContextMenuImageBusy || isMissingLocalImage(contextMenuImage),
+        },
+        {
             label: `OCR (défaut: ${ocrDefaultModelLabel})`,
             action: () => { void runDefaultOcrForImage(contextMenu.imageId); },
             disabled: isContextMenuImageBusy,
@@ -2450,6 +2541,7 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
         setPreviewBroken(false);
     }, [selectedPreviewUrl]);
     const selectedExifText = formatExifFeatureForDisplay(getExifFeature(selectedImage));
+    const selectedStegFeature = getStegFeature(selectedImage);
     const hasDirtyMetadata = dirtyFields.size > 0;
     // Les tests « dans le filtre » se font par Set : `some` par sélection
     // coûtait O(n) par appel sur les grandes galeries.
@@ -2662,6 +2754,12 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                             label: 'Télécharger',
                             action: () => { void downloadImageById(selectedImage.id); },
                             disabled: selectedIsBusy || !selectedImage.stored,
+                        },
+                        { separator: true } as ContextMenuItem,
+                        {
+                            label: 'Analyse stégano',
+                            action: () => { void analyzeStegFromImage(selectedImage.id); },
+                            disabled: selectedIsBusy || selectedIsMissing,
                         },
                         ...(selectedIsAnimatedGif ? [
                             { separator: true } as ContextMenuItem,
@@ -2928,6 +3026,14 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                                                 readOnly={true}
                                             />
                                         </div>
+                                    ) : undefined}
+
+                                    {selectedStegFeature ? (
+                                        <StegInspectorSection
+                                            feature={selectedStegFeature}
+                                            disabled={selectedIsBusy}
+                                            onExtract={finding => { void extractStegFinding(selectedImage.id, finding); }}
+                                        />
                                     ) : undefined}
 
                                     <div className='geoapp-images-form-actions'>

@@ -1,17 +1,19 @@
 import type { GeocacheImageV2Dto } from './geocache-images-panel';
+import { hasNotableStegFeature } from './geocache-images-steg';
 
 /** Filtre de la grille : indépendant de `visibleImages` (domaines masqués),
  * pour ne jamais casser le brouillon, la sélection ou la sélection chat. */
 export type GalleryFilter = 'all' | 'original' | 'derived' | 'analyzed';
 
-/** « Analysée » : un résultat exploitable existe (OCR, QR ou EXIF utile). */
+/** « Analysée » : un résultat exploitable existe (OCR, QR, EXIF utile ou indice stégano). */
 export const isAnalyzedImage = (
     img: GeocacheImageV2Dto,
     hasUsefulExifFeature: (image: GeocacheImageV2Dto | null | undefined) => boolean
 ): boolean =>
     Boolean((img.ocr_text || '').trim())
     || Boolean((img.qr_payload || '').trim())
-    || hasUsefulExifFeature(img);
+    || hasUsefulExifFeature(img)
+    || hasNotableStegFeature(img);
 
 /** Remonte la chaîne `parent_image_id` jusqu'à la vraie racine.
  *  Retourne undefined si le parent manque (hors `byId`) ou si la chaîne

@@ -1,0 +1,48 @@
+{
+  "name": "steg_image_analyzer",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Stéganographie des images : cherche ce qui est caché dans le fichier lui-même — données ou archive ajoutées après la fin de l'image, fichiers glissés dans ses blocs, textes libres des métadonnées (PNG, commentaire JPEG, XMP, IPTC, GIF), blocs inconnus. Prend la version la plus grande des images geocaching.com et prévient quand une image a été recompressée par son hébergeur.",
+  "author": "GeoApp",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": ["Pillow", "requests"],
+  "categories": ["Analysis", "Image", "Steganography"],
+  "kinds": ["image", "analyze"],
+  "brute_force": false,
+  "heavy_cpu": true,
+  "needs_network": true,
+  "needs_filesystem": false,
+  "timeout_seconds": 120,
+  "input_types": {
+    "geocache_id": {
+      "type": "string",
+      "label": "ID de la géocache (toutes ses images d'origine sont analysées)",
+      "required": false,
+      "default_value_source": "geocache_id"
+    },
+    "mode": {
+      "type": "select",
+      "label": "Analyse",
+      "options": [
+        { "value": "rapide", "label": "Rapide — structure du fichier et métadonnées" }
+      ],
+      "default": "rapide",
+      "required": false
+    }
+  },
+  "output_types": {
+    "results": {
+      "type": "object",
+      "label": "Résultats standardisés"
+    },
+    "images": {
+      "type": "array",
+      "label": "Analyse détaillée de chaque image"
+    },
+    "images_analyzed": {
+      "type": "integer",
+      "label": "Nombre d'images analysées"
+    }
+  }
+}

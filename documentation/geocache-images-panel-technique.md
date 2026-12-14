@@ -271,6 +271,10 @@ L'état d'avancement est stocké dans `ocrInProgressById: Record<number, true>` 
 | GET | `/api/geocache-images/<id>/content` | Sert le fichier image local |
 | POST | `/api/geocache-images/<id>/split-gif` | Extrait les frames d'un GIF en images dérivées |
 | POST | `/api/geocache-images/<id>/extract-frames` | Extrait les frames en base64 pour le visualiseur |
+| POST | `/api/plugins/steg_image_analyzer/execute` | Analyse stéganographique (`images: [{id, url}]`), rangée dans `detected_features.steg_image_analyzer` |
+| GET | `/api/geocache-images/<id>/steg/carve?offset=&length=` | Extrait un fichier caché trouvé par l'analyse (bouton Extraire) |
+
+La stéganographie (types, badge `STEG`, section de l'inspecteur) est isolée dans `geocache-images-steg.tsx` ; voir [steganographie-technique.md](steganographie-technique.md).
 
 La liste est rechargée via l'événement DOM `geoapp-geocache-images-updated` (émis après un rafraîchissement global de la cache) ou directement après chaque opération mutante.
 

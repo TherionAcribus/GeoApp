@@ -51,6 +51,7 @@ Chaque vignette peut afficher des badges indiquant l'état ou le contenu de l'im
 | `QR` *(violet)* | Un QR code a été détecté et son contenu est enregistré |
 | `OCR` *(orange)* | Du texte a été extrait par reconnaissance optique |
 | `EXIF` *(bleu)* | Des données EXIF utiles ont été lues (GPS, appareil photo…) |
+| `STEG` *(violet)* | L'analyse stéganographique a trouvé un indice dans le fichier |
 | `DÉRIVÉE` *(gris)* | Image créée par duplication ou découpe d'une image parente |
 | `CHAT` *(violet)* | Image sélectionnée pour le prochain envoi au chat IA |
 
@@ -81,6 +82,7 @@ Le bouton **`…`** en fin de barre ouvre un menu avec les actions moins fréque
 |--------|-------|
 | **Dupliquer** | Crée une copie de l'image (pour l'éditer sans modifier l'original) |
 | **Télécharger** | Télécharge le fichier local sur votre poste |
+| **Analyse stégano** | Cherche ce qui est caché dans le fichier de l'image (voir plus bas) |
 | **Découper GIF** | *(GIF animé uniquement)* Extrait chaque frame en image dérivée |
 | **Frames GIF** | *(GIF animé uniquement)* Ouvre le visualiseur frame par frame |
 
@@ -106,7 +108,24 @@ L'inspecteur affiche les métadonnées de l'image sélectionnée, réparties en 
 - **OCR** : texte extrait par reconnaissance optique (ou transcription manuelle).
 - **Exif** : données EXIF lisibles (affiché en lecture seule si des données ont été lues).
 
+- **Stégano** : résultat de l'analyse stéganographique, si elle a été lancée (voir ci-dessous).
+
 Cliquez sur **Sauvegarder** pour enregistrer les modifications de titre, note, QR et OCR.
+
+### Analyse stéganographique
+
+L'action **Analyse stégano** (menu `…` ou clic droit) cherche ce qu'un propriétaire a pu cacher dans le **fichier** de l'image, sans que cela se voie à l'écran :
+
+- une archive, une image ou du texte **ajouté après la fin** de l'image ;
+- un fichier glissé à l'intérieur ;
+- du texte écrit dans les **métadonnées** (commentaire, description, mots-clés…) ;
+- des blocs de données qu'aucun logiciel connu n'écrit.
+
+Chaque résultat est classé (**très fort**, **fort**, **à voir**), avec un aperçu du contenu. Des coordonnées trouvées sont affichées en vert. Le bouton **Extraire** enregistre le fichier caché sur votre poste, par exemple un ZIP à ouvrir.
+
+> ⚠️ geocaching.com convertit en JPEG toutes les images envoyées sur ses serveurs. Pour ces images, l'analyse vous le signale : ce qui était caché dans les pixels n'a pas survécu. Les énigmes de ce type utilisent des images hébergées ailleurs.
+
+L'image n'a pas besoin d'être stockée localement. Pour une image geocaching.com, l'analyse prend d'elle-même la plus grande version disponible.
 
 ### Stockage
 

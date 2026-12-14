@@ -845,3 +845,67 @@ button.geoapp-images-thumbnail-cancel:hover {
     background: none;
     padding: 4px 0;
 }
+
+/* --- Stéganographie (geocache-images-steg.tsx) --- */
+.geoapp-steg {
+    gap: 6px;
+}
+
+.geoapp-steg-summary {
+    font-weight: 600;
+}
+
+.geoapp-steg-facts,
+.geoapp-steg-detail,
+.geoapp-steg-notes {
+    color: var(--theia-descriptionForeground);
+    font-size: 11px;
+}
+
+.geoapp-steg-notes {
+    margin: 0;
+    padding-left: 16px;
+}
+
+.geoapp-steg-warning {
+    font-size: 11px;
+    color: var(--theia-editorWarning-foreground, #d18616);
+}
+
+.geoapp-steg-finding {
+    display: grid;
+    gap: 4px;
+    padding: 6px 8px;
+    border: 1px solid var(--theia-panel-border);
+    border-radius: 4px;
+}
+
+.geoapp-steg-finding-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.geoapp-steg-coords {
+    font-family: var(--theia-code-font-family);
+    color: var(--theia-testing-iconPassed, #73c991);
+}
+
+.geoapp-steg-preview {
+    margin: 0;
+    max-height: 140px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    font-family: var(--theia-code-font-family);
+    font-size: 11px;
+    background: var(--theia-input-background);
+    padding: 4px 6px;
+    border-radius: 3px;
+}
+
+.geoapp-steg-finding > .theia-button {
+    justify-self: start;
+    min-width: 0;
+    margin: 0;
+}

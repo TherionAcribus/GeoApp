@@ -435,6 +435,8 @@ API exposée :
 
 **Cassage des chiffres à décalage périodique** (`code_solving/periodic_cracker.py`, non réexporté par `code_solving` car il dépend du scoring) : `crack_periodic(texte_normalisé, chiffre, render, languages=…)` casse sans clé Vigenère (`VIGENERE`), Beaufort (`BEAUFORT`, `BEAUFORT_GERMAN`) et Gronsfeld (`GRONSFELD`), qui ne diffèrent que par les signes de P = ±C ± K et par les valeurs de clé (A-Z ou 0-9). Analyse statistique par longueur de clé, clés essayées en bloc (mots du dictionnaire, ou toutes les clés de 1 à 4 chiffres), recherche itérée ; renvoie un `CrackReport` (candidats triés + `metadata()` standard). Le plugin fournit `render(clé)` pour garder sa présentation (casse, accents). Utilisé par `vigenere_cipher`, `beaufort_cipher` et `gronsfeld_cipher` en mode `decode` sans clé (ou `crack`).
 
+**Moteur de stéganographie** (`gc_backend.steganography`, hors de `code_solving` car partagé avec les routes de l'atelier) : `analyze_image_bytes(octets, mode=…, source_url=…)` découpe la structure d'une image, cherche les données ajoutées, les fichiers cachés et les métadonnées en texte libre ; `loader.load_gallery_image(id)` choisit les octets à analyser (version la plus grande des images geocaching.com, sinon le fichier stocké). Utilisé par `steg_image_analyzer`. Voir `documentation/steganographie-technique.md`.
+
 ### 7.4 Tests
 
 Chaque plugin officiel possède un `test_<nom>.py` exécutable directement (les imports gèrent le repli `sys.path`). Lancer la suite via `pytest` à la racine backend/projet.

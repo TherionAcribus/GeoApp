@@ -1,0 +1,281 @@
+"""Corpus de référence de la stéganographie (spec § 10).
+
+Chaque cas est généré à l'exécution (graines fixes, petites tailles) : aucun
+binaire dans git. Une fonction de cas renvoie ``(octets, attendu)`` ; les
+lots suivants ajouteront leurs cas ici (plans de bits, palettes, LSB…).
+"""
+
+from __future__ import annotations
+
+import io
+import random
+import struct
+import zipfile
+import zlib
+from typing import Callable, Dict, Tuple
+
+from PIL import Image, PngImagePlugin
+
+COORDS_TEXT = 'N 48° 51.123 E 002° 17.456'
+
+Case = Tuple[bytes, Dict[str, object]]
+
+
+def _photo_like(size=(160, 120), seed=1) -> Image.Image:
+    """Image en dégradé bruité : plus réaliste qu'un aplat pour la compression."""
+    rng = random.Random(seed)
+    w, h = size
+    img = Image.new('RGB', size)
+    img.putdata([
+        ((x * 255 // w + rng.randint(-8, 8)) % 256, (y * 255 // h + rng.randint(-8, 8)) % 256, (x + y) % 256)
+        for y in range(h) for x in range(w)
+    ])
+    return img
+
+
+def png_bytes(img: Image.Image, texts: Dict[str, str] | None = None) -> bytes:
+    info = PngImagePlugin.PngInfo()
+    for key, value in (texts or {}).items():
+        info.add_text(key, value)
+    buf = io.BytesIO()
+    img.save(buf, 'PNG', pnginfo=info)
+    return buf.getvalue()
+
+
+def jpeg_bytes(img: Image.Image, **kwargs) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, 'JPEG', quality=85, **kwargs)
+    return buf.getvalue()
+
+
+def zip_bytes(files: Dict[str, str], password_flag: bool = False) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as zf:
+        for name, content in files.items():
+            zf.writestr(name, content)
+    data = bytearray(buf.getvalue())
+    if password_flag:
+        # Bit « chiffré » posé à la main dans les en-têtes local (+6) et central (+8) :
+        # seule la détection du drapeau compte pour le test.
+        for magic, flag_offset in ((b'PK\x03\x04', 6), (b'PK\x01\x02', 8)):
+            pos = data.find(magic)
+            while pos >= 0:
+                data[pos + flag_offset] |= 0x01
+                pos = data.find(magic, pos + 4)
+    return bytes(data)
+
+
+def png_chunk(ctype: bytes, data: bytes) -> bytes:
+    return struct.pack('>I', len(data)) + ctype + data + struct.pack('>I', zlib.crc32(ctype + data) & 0xFFFFFFFF)
+
+
+def insert_png_chunk(png: bytes, ctype: bytes, data: bytes, *, bad_crc: bool = False) -> bytes:
+    """Insère un bloc juste avant IEND."""
+    chunk = png_chunk(ctype, data)
+    if bad_crc:
+        chunk = chunk[:-4] + bytes(b ^ 0xFF for b in chunk[-4:])
+    iend = png.rindex(b'IEND') - 4
+    return png[:iend] + chunk + png[iend:]
+
+
+def jpeg_with_segment(jpeg: bytes, marker: int, payload: bytes) -> bytes:
+    """Insère un segment APPn juste après SOI."""
+    segment = bytes([0xFF, marker]) + struct.pack('>H', len(payload) + 2) + payload
+    return jpeg[:2] + segment + jpeg[2:]
+
+
+def xmp_packet(fields: Dict[str, str]) -> bytes:
+    props = ''.join(f'<{k}>{v}</{k}>' for k, v in fields.items())
+    return (
+        '<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>'
+        '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+        '<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" '
+        'xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/" '
+        'xmlns:geo="http://example.org/geo/" '
+        'xmpMM:DocumentID="xmp.did:0123456789abcdef" xmp:CreatorTool="Adobe Photoshop CC">'
+        f'{props}<xmp:CreateDate>2020-05-01T10:00:00+02:00</xmp:CreateDate>'
+        '</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>'
+    ).encode('utf-8')
+
+
+def iptc_app13(fields: Dict[int, str]) -> bytes:
+    iim = b''.join(
+        b'\x1c\x02' + bytes([dataset]) + struct.pack('>H', len(value.encode('utf-8'))) + value.encode('utf-8')
+        for dataset, value in fields.items()
+    )
+    resource = b'8BIM' + struct.pack('>H', 0x0404) + b'\x00\x00' + struct.pack('>I', len(iim)) + iim
+    if len(iim) & 1:
+        resource += b'\x00'
+    return b'Photoshop 3.0\x00' + resource
+
+
+def gif_with_comment(comment: str) -> bytes:
+    img = Image.new('P', (20, 10), 1)
+    img.putpalette([0, 0, 0, 255, 255, 255] + [0] * (254 * 3))
+    buf = io.BytesIO()
+    img.save(buf, 'GIF', comment=comment.encode('utf-8'))
+    return buf.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Cas du lot 1
+# ---------------------------------------------------------------------------
+
+def case_jpeg_zip() -> Case:
+    archive = zip_bytes({'indice.txt': COORDS_TEXT})
+    host = jpeg_bytes(_photo_like())
+    return host + archive, {'kind': 'embedded_file', 'file_type': 'zip', 'offset': len(host), 'coords': True}
+
+
+def case_png_trailing_text() -> Case:
+    host = png_bytes(_photo_like())
+    return host + b'Le coffre est sous le troisieme banc', {'kind': 'trailing_data', 'offset': len(host)}
+
+
+def case_png_text_coords() -> Case:
+    return png_bytes(_photo_like(), {'Comment': COORDS_TEXT}), {'kind': 'metadata_text', 'coords': True}
+
+
+def case_png_ztxt() -> Case:
+    img = _photo_like()
+    info = PngImagePlugin.PngInfo()
+    info.add_text('Indice', 'Regardez sous la pierre plate', zip=True)
+    buf = io.BytesIO()
+    img.save(buf, 'PNG', pnginfo=info)
+    return buf.getvalue(), {'kind': 'metadata_text', 'text': 'pierre plate'}
+
+
+def case_png_itxt() -> Case:
+    img = _photo_like()
+    info = PngImagePlugin.PngInfo()
+    info.add_itxt('Description', 'Le trésor est à côté du chêne', lang='fr')
+    buf = io.BytesIO()
+    img.save(buf, 'PNG', pnginfo=info)
+    return buf.getvalue(), {'kind': 'metadata_text', 'text': 'chêne'}
+
+
+def case_jpeg_comment() -> Case:
+    return jpeg_bytes(_photo_like(), comment=b'Cherchez sous le pont de pierre'), {'kind': 'metadata_text', 'text': 'pont de pierre'}
+
+
+def case_jpeg_xmp() -> Case:
+    payload = b'http://ns.adobe.com/xap/1.0/\x00' + xmp_packet({'dc:title': 'Le parc des oiseaux', 'geo:secret': COORDS_TEXT})
+    return jpeg_with_segment(jpeg_bytes(_photo_like()), 0xE1, payload), {'kind': 'metadata_text', 'coords': True}
+
+
+def case_jpeg_iptc() -> Case:
+    payload = iptc_app13({120: 'Le code du cadenas est 4521', 80: 'Mystery Owner'})
+    return jpeg_with_segment(jpeg_bytes(_photo_like()), 0xED, payload), {'kind': 'metadata_text', 'text': 'cadenas'}
+
+
+def case_png_private_chunk() -> Case:
+    return insert_png_chunk(png_bytes(_photo_like()), b'geOc', COORDS_TEXT.encode('utf-8')), {'kind': 'unknown_block', 'coords': True}
+
+
+def case_png_zip_in_chunk() -> Case:
+    archive = zip_bytes({'a.txt': 'bonjour', 'b.txt': 'monde'})
+    return insert_png_chunk(png_bytes(_photo_like()), b'zzZp', archive), {'kind': 'embedded_file', 'file_type': 'zip'}
+
+
+def case_png_bad_crc() -> Case:
+    return insert_png_chunk(png_bytes(_photo_like()), b'tEXt', b'Comment\x00rien', bad_crc=True), {'kind': 'structure_error'}
+
+
+def case_gif_comment() -> Case:
+    return gif_with_comment('Le mot de passe est HIBOU'), {'kind': 'metadata_text', 'text': 'HIBOU'}
+
+
+def case_png_in_png_trailing() -> Case:
+    host = png_bytes(_photo_like())
+    hidden = png_bytes(Image.new('RGB', (8, 8), (255, 0, 0)))
+    return host + hidden, {'kind': 'embedded_file', 'file_type': 'png', 'offset': len(host)}
+
+
+def case_encrypted_zip() -> Case:
+    host = jpeg_bytes(_photo_like())
+    return host + zip_bytes({'final.txt': 'secret'}, password_flag=True), {'kind': 'embedded_file', 'encrypted': True}
+
+
+HIDDEN_CASES: Dict[str, Callable[[], Case]] = {
+    'jpeg_zip': case_jpeg_zip,
+    'png_trailing_text': case_png_trailing_text,
+    'png_text_coords': case_png_text_coords,
+    'png_ztxt': case_png_ztxt,
+    'png_itxt': case_png_itxt,
+    'jpeg_comment': case_jpeg_comment,
+    'jpeg_xmp': case_jpeg_xmp,
+    'jpeg_iptc': case_jpeg_iptc,
+    'png_private_chunk': case_png_private_chunk,
+    'png_zip_in_chunk': case_png_zip_in_chunk,
+    'png_bad_crc': case_png_bad_crc,
+    'gif_comment': case_gif_comment,
+    'png_in_png_trailing': case_png_in_png_trailing,
+    'encrypted_zip': case_encrypted_zip,
+}
+
+
+# ---------------------------------------------------------------------------
+# Images propres : rien ne doit y être signalé au-dessus du seuil
+# ---------------------------------------------------------------------------
+
+def clean_jpeg_with_exif_thumbnail() -> bytes:
+    """Photo d'appareil : EXIF avec vignette JPEG, XMP et IPTC techniques."""
+    thumb = jpeg_bytes(_photo_like((32, 24), seed=7))
+    exif = Image.Exif()
+    exif[0x010F] = 'Canon'
+    exif[0x0110] = 'Canon EOS 80D'
+    exif[0x0131] = 'Adobe Photoshop CC 2019 (Windows)'
+    exif_bytes = exif.tobytes()
+    photo = jpeg_bytes(_photo_like(seed=3), exif=exif_bytes)
+    # Vignette JPEG placée dans un segment EXIF, comme le font les appareils photo.
+    photo = jpeg_with_segment(photo, 0xE1, b'Exif\x00\x00' + exif_bytes + thumb)
+    xmp = b'http://ns.adobe.com/xap/1.0/\x00' + xmp_packet({})
+    return jpeg_with_segment(photo, 0xE1, xmp)
+
+
+def clean_png_gimp() -> bytes:
+    return png_bytes(_photo_like(seed=4), {'Comment': 'Created with GIMP', 'Software': 'GIMP 2.10.36'})
+
+
+def clean_png_palette() -> bytes:
+    img = _photo_like(seed=5).convert('P', palette=Image.Palette.ADAPTIVE, colors=64)
+    buf = io.BytesIO()
+    img.save(buf, 'PNG', optimize=True)
+    return buf.getvalue()
+
+
+def clean_gif_animated() -> bytes:
+    frames = [_photo_like((40, 30), seed=s).convert('P', palette=Image.Palette.ADAPTIVE) for s in range(3)]
+    buf = io.BytesIO()
+    frames[0].save(buf, 'GIF', save_all=True, append_images=frames[1:], duration=100, loop=0)
+    return buf.getvalue()
+
+
+def clean_png_icc() -> bytes:
+    from PIL import ImageCms
+
+    profile = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()
+    buf = io.BytesIO()
+    _photo_like(seed=6).save(buf, 'PNG', icc_profile=profile, dpi=(300, 300))
+    return buf.getvalue()
+
+
+def clean_jpeg_mpo_trailer() -> bytes:
+    """JPEG d'appareil avec segment MPF et image secondaire après EOI."""
+    main = jpeg_with_segment(jpeg_bytes(_photo_like(seed=8)), 0xE2, b'MPF\x00' + b'\x00' * 16)
+    return main + jpeg_bytes(_photo_like((40, 30), seed=9))
+
+
+def clean_png_padding() -> bytes:
+    return png_bytes(_photo_like(seed=10)) + b'\x00' * 300
+
+
+CLEAN_CASES: Dict[str, Callable[[], bytes]] = {
+    'jpeg_exif_thumbnail': clean_jpeg_with_exif_thumbnail,
+    'png_gimp': clean_png_gimp,
+    'png_palette': clean_png_palette,
+    'gif_animated': clean_gif_animated,
+    'png_icc': clean_png_icc,
+    'jpeg_mpo_trailer': clean_jpeg_mpo_trailer,
+    'png_padding': clean_png_padding,
+}
