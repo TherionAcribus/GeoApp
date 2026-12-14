@@ -23,6 +23,8 @@ complet (`parameters.key`), réutilisable pour rejouer le déchiffrement.
 
 ## Fonctionnement
 
+- **Modèle de langue** : `gc_backend/plugins/scoring/language_model.py`,
+  partagé avec le cassage de `vigenere_cipher`.
 - **Objectif** : log-probabilité moyenne des quadrigrammes (tables de
   `gc_backend/plugins/scoring/resources/quadgrams`), plus, si les mots sont
   séparés, une prime pour les lettres qui tombent dans des mots courants de la

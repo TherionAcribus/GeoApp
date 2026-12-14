@@ -534,6 +534,8 @@ Le scoring sert à **classer automatiquement** les multiples sorties d'un plugin
 
 Lors de l'exécution via `/<plugin_name>/execute`, la confiance « brute » du plugin est préservée dans `metadata.plugin_confidence` avant d'être remplacée par le score linguistique. Si le scoring filtre tous les résultats, la sortie brute est conservée avec un drapeau `scoring_filtered`.
 
+**Modèle de langue des solveurs** (`scoring/language_model.py`) : les plugins qui cherchent une clé (`substitution_solver`, cassage sans clé de `vigenere_cipher`) évaluent des dizaines de milliers de candidats et n'utilisent pas `score_text`, trop lent. `language_model(lang)` prépare une fois par processus la table des quadrigrammes à plat (lettres en entiers 0-25), les fréquences des lettres, les mots courants et le vocabulaire de découpage du scorer (`segment_cost`, pour un texte sans espaces). `fitness_from_logp` ramène une moyenne de quadrigrammes sur 0..1 avec la calibration du scorer.
+
 Le **scoring IA** (`/ai-score`, `AIScorer`) est optionnel et s'appuie sur un LLM compatible OpenAI (provider/model/clé configurables) pour réévaluer les meilleurs candidats.
 
 ---

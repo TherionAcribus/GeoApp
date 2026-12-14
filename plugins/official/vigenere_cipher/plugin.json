@@ -1,18 +1,24 @@
 {
   "name": "vigenere_cipher",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "plugin_api_version": "2.0",
-  "description": "Chiffre de Vigenère (encode/décode).",
+  "description": "Chiffre de Vigenère : encode, décode avec une clé, essaie des clés candidates, et casse sans clé (analyse statistique par longueur de clé + mots du dictionnaire essayés comme clé).",
   "author": "MysterAI",
   "plugin_type": "python",
   "entry_point": "main.py",
   "dependencies": [],
-  "categories": ["AlphabetsDecryption"],
-  "kinds": ["code"],
+  "categories": [
+    "AlphabetsDecryption",
+    "ClassicCiphers",
+    "Polyalphabetic"
+  ],
+  "kinds": [
+    "code"
+  ],
   "brute_force": true,
   "enable_scoring": true,
   "accept_accents": false,
-  "heavy_cpu": false,
+  "heavy_cpu": true,
   "needs_network": false,
   "needs_filesystem": false,
   "timeout_seconds": 30,
@@ -35,26 +41,107 @@
     "mode": {
       "type": "select",
       "label": "Mode",
-      "options": ["decode", "encode", "detect", "bruteforce"],
+      "options": [
+        {
+          "value": "decode",
+          "label": "Déchiffrer (sans clé = cassage automatique)"
+        },
+        {
+          "value": "encode",
+          "label": "Chiffrer avec la clé"
+        },
+        {
+          "value": "detect",
+          "label": "Détecter (meilleure solution seule)"
+        },
+        {
+          "value": "bruteforce",
+          "label": "Essayer les clés candidates"
+        }
+      ],
       "default": "decode",
       "required": true
     },
     "key": {
       "type": "string",
-      "label": "Clé de chiffrement",
+      "label": "Clé (vide = cassage automatique)",
       "placeholder": "Entrez la clé (lettres sans espaces)",
       "default": ""
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue du clair (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Auto (français + anglais)"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        },
+        {
+          "value": "pt",
+          "label": "Portugais"
+        },
+        {
+          "value": "pl",
+          "label": "Polonais"
+        },
+        {
+          "value": "all",
+          "label": "Toutes (plus lent)"
+        }
+      ],
+      "default": "auto"
+    },
+    "max_key_length": {
+      "type": "number",
+      "label": "Longueur de clé maximale (cassage)",
+      "min": 1,
+      "max": 40,
+      "default": 20,
+      "description": "Bornée aussi à un tiers du nombre de lettres du texte."
+    },
+    "use_dictionary": {
+      "type": "boolean",
+      "label": "Essayer les mots du dictionnaire comme clé (cassage)",
+      "default": true
+    },
+    "candidate_keys": {
+      "type": "string",
+      "label": "Clés candidates",
+      "placeholder": "Ex: CLE,SECRET,UBER",
+      "description": "Mode « Essayer les clés candidates » ; lors d'un cassage, elles sont aussi évaluées."
     },
     "strict": {
       "type": "select",
       "label": "Mode strict",
-      "options": ["strict", "smooth"],
+      "options": [
+        "strict",
+        "smooth"
+      ],
       "default": "smooth"
-    },
-    "candidate_keys": {
-      "type": "string",
-      "label": "Clés candidates (bruteforce)",
-      "placeholder": "Ex: CLE,SECRET,UBER"
     },
     "max_results": {
       "type": "number",
@@ -78,10 +165,19 @@
   "metasolver": {
     "eligible": true,
     "input_charset": "letters",
-    "tags": ["frequent", "classic", "substitution"],
+    "tags": [
+      "frequent",
+      "classic",
+      "substitution",
+      "polyalphabetic",
+      "no_key"
+    ],
     "priority": 75,
     "family": "substitution",
-    "preferred_when": ["letters_only", "long_input"],
-    "requires_key": true
+    "preferred_when": [
+      "letters_only",
+      "long_input"
+    ],
+    "requires_key": false
   }
 }

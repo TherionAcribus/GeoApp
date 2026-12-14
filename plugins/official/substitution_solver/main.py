@@ -31,40 +31,34 @@ import string
 import time
 import zlib
 from dataclasses import dataclass
-from functools import lru_cache
 from itertools import product
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 try:
     from gc_backend.plugins.base import CipherPluginBase, remove_diacritics
-    from gc_backend.plugins.scoring.resources_loader import (
-        available_quadgram_langs,
-        load_common_words,
-        load_quadgrams,
+    from gc_backend.plugins.scoring.language_model import (
+        LanguageModel,
+        available_languages,
+        fitness_from_logp,
+        language_model,
     )
-    from gc_backend.plugins.scoring.scorer import _SEGMENT_SKIP_COST, _lang_vocabulary
 except ImportError:  # exécution hors backend (tests directs)
     import pathlib as _pathlib
     import sys as _sys
 
     _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[3] / "backend"))
     from gc_backend.plugins.base import CipherPluginBase, remove_diacritics
-    from gc_backend.plugins.scoring.resources_loader import (
-        available_quadgram_langs,
-        load_common_words,
-        load_quadgrams,
+    from gc_backend.plugins.scoring.language_model import (
+        LanguageModel,
+        available_languages,
+        fitness_from_logp,
+        language_model,
     )
-    from gc_backend.plugins.scoring.scorer import _SEGMENT_SKIP_COST, _lang_vocabulary
 
 
 ALPHABET = string.ascii_uppercase
 _LOWER = string.ascii_lowercase
 
-# Un quadrigramme absent des tables vaut -6.0, comme dans le scorer.
-_UNKNOWN_LOGP = -6.0
-# Calibration du scorer (scorer.py) : -5.4 = charabia, -4.2 = vrai texte.
-_LOGP_NOISE = -5.4
-_LOGP_TEXT = -4.2
 
 # En dessous, une résolution sans clé n'a pas de sens (trop de solutions).
 MIN_SYMBOLS = 15
@@ -106,54 +100,6 @@ EFFORT_SETTINGS = {
     "approfondi": {"budget": 12.0, "patience": 300, "restart_every": 40, "initial_restarts": 8, "rounds": 4},
 }
 MIN_RUN_BUDGET = 0.2
-
-
-# ----------------------------------------------------------------------
-# Modèle de langue
-# ----------------------------------------------------------------------
-@dataclass(frozen=True)
-class _LanguageModel:
-    lang: str
-    table: Tuple[float, ...]  # 26^4 log10-probabilités, index ((a*26+b)*26+c)*26+d
-    frequency_order: Tuple[int, ...]  # lettres du clair, de la plus à la moins fréquente
-    words: frozenset  # mots courants de la langue, en tuples d'indices de lettres
-    segment_vocab: Dict[str, float]  # mot en minuscules -> coût, pour un texte sans espaces
-    segment_max_len: int
-
-
-@lru_cache(maxsize=16)
-def _language_model(lang: str) -> Optional[_LanguageModel]:
-    quadgrams = load_quadgrams(lang)
-    if not quadgrams:
-        return None
-    table = [_UNKNOWN_LOGP] * (26 ** 4)
-    unigram = [0.0] * 26
-    for gram, logp in quadgrams.items():
-        if len(gram) != 4 or not all("A" <= ch <= "Z" for ch in gram):
-            continue
-        a, b, c, d = (ord(ch) - 65 for ch in gram)
-        table[((a * 26 + b) * 26 + c) * 26 + d] = logp
-        unigram[a] += 10.0 ** logp
-    order = tuple(sorted(range(26), key=lambda letter: -unigram[letter]))
-    words = frozenset(
-        tuple(ord(ch) - 65 for ch in word.upper())
-        for word in load_common_words(lang)
-        if word.isascii() and word.isalpha()
-    )
-    segment_vocab, segment_max_len = _lang_vocabulary(lang)
-    return _LanguageModel(
-        lang=lang,
-        table=tuple(table),
-        frequency_order=order,
-        words=words,
-        segment_vocab=segment_vocab,
-        segment_max_len=segment_max_len,
-    )
-
-
-def _fitness_from_logp(mean_logp: float) -> float:
-    fitness = (mean_logp - _LOGP_NOISE) / (_LOGP_TEXT - _LOGP_NOISE)
-    return max(0.0, min(1.0, fitness))
 
 
 # ----------------------------------------------------------------------
@@ -387,7 +333,7 @@ class _Search:
         self,
         stream: Sequence[int],
         n_units: int,
-        model: _LanguageModel,
+        model: LanguageModel,
         fixed: Dict[int, int],
         rng: random.Random,
         word_lengths: Sequence[int] = (),
@@ -427,9 +373,7 @@ class _Search:
         ]
 
     def quadgram_mean(self, key: Sequence[int]) -> float:
-        table = self.model.table
-        p = [key[sid] for sid in self.climb_stream]
-        return sum([table[((a * 26 + b) * 26 + c) * 26 + d] for a, b, c, d in zip(p, p[1:], p[2:], p[3:])]) / self.windows
+        return self.model.quadgram_mean([key[sid] for sid in self.climb_stream])
 
     def score(self, key: Sequence[int]) -> float:
         table = self.model.table
@@ -443,24 +387,8 @@ class _Search:
                     covered += end - begin
             total += WORD_WEIGHT * covered / self.word_letters
         elif self.segmenting:
-            total -= SEGMENT_WEIGHT * self._segment_cost("".join([_LOWER[x] for x in p[: self.segment_length]]))
+            total -= SEGMENT_WEIGHT * self.model.segment_cost("".join([_LOWER[x] for x in p[: self.segment_length]]))
         return total
-
-    def _segment_cost(self, letters: str) -> float:
-        """Coût moyen par lettre du meilleur découpage en mots (cf. _segment_with_vocabulary du scorer)."""
-        vocab = self.model.segment_vocab
-        max_len = self.model.segment_max_len
-        n = len(letters)
-        cost = [i * _SEGMENT_SKIP_COST for i in range(n + 1)]
-        for i in range(n):
-            base = cost[i]
-            if base + _SEGMENT_SKIP_COST < cost[i + 1]:
-                cost[i + 1] = base + _SEGMENT_SKIP_COST
-            for j in range(i + 2, min(n, i + max_len) + 1):
-                word_cost = vocab.get(letters[i:j])
-                if word_cost is not None and base + word_cost < cost[j]:
-                    cost[j] = base + word_cost
-        return cost[n] / max(1, n)
 
     def frequency_key(self) -> List[int]:
         key = [-1] * 26
@@ -783,7 +711,7 @@ class SubstitutionSolverPlugin(CipherPluginBase):
                 skipped = len(runs) - index
                 break
             share = max(MIN_RUN_BUDGET, (budget_end - now) / (len(runs) - index))
-            model = _language_model(lang)
+            model = language_model(lang)
             search = _Search(cipher.stream, len(cipher.units), model, constraints, rng, word_lengths)
             for objective, mean_logp, signature in search.run(min(budget_end, now + share), settings):
                 key = _complete_key(signature)
@@ -806,7 +734,7 @@ class SubstitutionSolverPlugin(CipherPluginBase):
         results = []
         ceiling = 1.0
         for position, candidate in enumerate(ranked, 1):
-            fitness = _fitness_from_logp(candidate.mean_logp)
+            fitness = fitness_from_logp(candidate.mean_logp)
             candidate.rank_score = self._score_full(candidate.text, context=context, default=fitness)
             confidence = min(ceiling, candidate.rank_score * reliability * (0.5 if low_ic else 1.0))
             ceiling = confidence
@@ -839,7 +767,7 @@ class SubstitutionSolverPlugin(CipherPluginBase):
             "objective": round(candidate.objective, 4),
             "linguistic_score": round(candidate.rank_score, 4),
             "quadgram_mean_logp": round(candidate.mean_logp, 3),
-            "quadgram_fitness": round(_fitness_from_logp(candidate.mean_logp), 3),
+            "quadgram_fitness": round(fitness_from_logp(candidate.mean_logp), 3),
             "symbols": len(cipher.stream),
             "distinct_symbols": n_units,
             "index_of_coincidence": round(ic, 4),
@@ -869,7 +797,7 @@ class SubstitutionSolverPlugin(CipherPluginBase):
 
     @staticmethod
     def _languages(raw: Any) -> List[str]:
-        available = list(available_quadgram_langs())
+        available = list(available_languages())
         choice = str(raw or "auto").lower()
         if choice == "auto":
             return [lang for lang in AUTO_LANGUAGES if lang in available] or available[:1]
