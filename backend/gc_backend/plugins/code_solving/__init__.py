@@ -46,6 +46,15 @@ from .params import (
     parse_mode_params,
     remove_diacritics,
 )
+from .text_layout import (
+    html_emphasis,
+    html_to_text,
+    line_words,
+    looks_like_html,
+    source_lines,
+    source_paragraphs,
+    word_letters,
+)
 
 __all__ = [
     # params
@@ -74,4 +83,12 @@ __all__ = [
     "confidence_from_fragments",
     "extract_digit_fragments",
     "is_strict_digits",
+    # text_layout
+    "html_emphasis",
+    "html_to_text",
+    "line_words",
+    "looks_like_html",
+    "source_lines",
+    "source_paragraphs",
+    "word_letters",
 ]

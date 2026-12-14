@@ -1,0 +1,98 @@
+{
+  "name": "book_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Chiffre de livre (bibliographique) : des références numériques (3-2, 12.4.1…) désignent des mots ou des lettres d'un texte source, par défaut la description de la géocache. Formats mot, lettre, ligne-mot, ligne-lettre, mot-lettre, paragraphe-mot, ligne-mot-lettre, paragraphe-ligne-mot ; le mode auto essaie tous ceux qui correspondent aux références.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["WordsSubstitution", "Text"],
+  "kinds": ["code", "text"],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 15,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": false
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "codes": {
+      "type": "string",
+      "label": "Références",
+      "placeholder": "Ex : 3-2 5-1 12-4  ou  4.2.1, 7.1.3",
+      "required": true
+    },
+    "source_text": {
+      "type": "textarea",
+      "label": "Texte source (le « livre »)",
+      "placeholder": "Par défaut, la description de la géocache",
+      "required": true,
+      "default_value_source": "geocache_description"
+    },
+    "reference_format": {
+      "type": "select",
+      "label": "Format des références",
+      "options": [
+        {"value": "auto", "label": "Auto (tous les formats compatibles)"},
+        {"value": "word", "label": "Mot"},
+        {"value": "letter", "label": "Lettre du texte"},
+        {"value": "line_word", "label": "Ligne - mot"},
+        {"value": "line_letter", "label": "Ligne - lettre"},
+        {"value": "word_letter", "label": "Mot - lettre"},
+        {"value": "paragraph_word", "label": "Paragraphe - mot"},
+        {"value": "line_word_letter", "label": "Ligne - mot - lettre"},
+        {"value": "paragraph_line_word", "label": "Paragraphe - ligne - mot"}
+      ],
+      "default": "auto"
+    },
+    "output": {
+      "type": "select",
+      "label": "Sortie (références à des mots)",
+      "options": [
+        {"value": "auto", "label": "Les deux"},
+        {"value": "letters", "label": "Première lettre de chaque mot"},
+        {"value": "words", "label": "Mots entiers"}
+      ],
+      "default": "auto"
+    },
+    "zero_based": {
+      "type": "boolean",
+      "label": "Compter à partir de 0",
+      "default": false
+    },
+    "split_apostrophes": {
+      "type": "boolean",
+      "label": "Couper les mots aux apostrophes (l'arbre = 2 mots)",
+      "default": false
+    },
+    "count_empty_lines": {
+      "type": "boolean",
+      "label": "Compter les lignes vides",
+      "default": false
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte décodé"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "digits",
+    "tags": ["book", "requires_source"],
+    "priority": 20,
+    "family": "book",
+    "requires_key": true
+  }
+}

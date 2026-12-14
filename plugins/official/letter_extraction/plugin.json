@@ -1,0 +1,105 @@
+{
+  "name": "letter_extraction",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Lettres cachées dans un texte : acrostiches (1re lettre de chaque ligne ou de chaque mot), dernière ou n-ième lettre des mots, lecture en escalier, une lettre sur N, majuscules cachées, longueurs des mots, passages en gras/italique/souligné/couleur d'une description HTML. Le mode auto essaie tout et classe par vraisemblance.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["Analysis", "Steganography", "Text"],
+  "kinds": ["text", "analyze"],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 15,
+  "capabilities": {
+    "analyze": true,
+    "decode": true,
+    "encode": false
+  },
+  "defaults": {
+    "include_in_analysis": true,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte (ou description HTML de la cache)",
+      "placeholder": "Collez le poème, le texte du listing…",
+      "required": true,
+      "default_value_source": "geocache_description"
+    },
+    "method": {
+      "type": "select",
+      "label": "Méthode",
+      "options": [
+        {"value": "auto", "label": "Auto (toutes, classées par vraisemblance)"},
+        {"value": "first_letter_word", "label": "Première lettre de chaque mot"},
+        {"value": "last_letter_word", "label": "Dernière lettre de chaque mot"},
+        {"value": "nth_letter_word", "label": "N-ième lettre de chaque mot"},
+        {"value": "first_letter_line", "label": "Première lettre de chaque ligne (acrostiche)"},
+        {"value": "last_letter_line", "label": "Dernière lettre de chaque ligne (téléstiche)"},
+        {"value": "first_word_line", "label": "Premier mot de chaque ligne"},
+        {"value": "staircase", "label": "En escalier (1re lettre du 1er mot, 2e du 2e…)"},
+        {"value": "every_nth_letter", "label": "Une lettre sur N"},
+        {"value": "uppercase", "label": "Majuscules hors début de phrase"},
+        {"value": "word_lengths", "label": "Longueur de chaque mot"},
+        {"value": "bold", "label": "Passages en gras (HTML)"},
+        {"value": "italic", "label": "Passages en italique (HTML)"},
+        {"value": "underline", "label": "Passages soulignés (HTML)"},
+        {"value": "colored", "label": "Passages en couleur (HTML)"}
+      ],
+      "default": "auto"
+    },
+    "n": {
+      "type": "number",
+      "label": "N (n-ième lettre, une lettre sur N)",
+      "description": "Pour la n-ième lettre d'un mot, une valeur négative compte depuis la fin (-2 = avant-dernière).",
+      "default": 2,
+      "step": 1
+    },
+    "offset": {
+      "type": "number",
+      "label": "Départ (une lettre sur N)",
+      "min": 1,
+      "default": 1,
+      "step": 1
+    },
+    "min_word_length": {
+      "type": "number",
+      "label": "Ignorer les mots de moins de … lettres",
+      "min": 1,
+      "default": 1,
+      "step": 1
+    },
+    "split_apostrophes": {
+      "type": "boolean",
+      "label": "Couper les mots aux apostrophes (l'arbre = 2 mots)",
+      "default": false
+    },
+    "ten_as_zero": {
+      "type": "boolean",
+      "label": "Longueurs : un mot de 10 lettres vaut 0",
+      "default": true
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Lettres extraites"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "words",
+    "tags": ["steganography", "acrostic", "no_key"],
+    "priority": 35,
+    "family": "steganography",
+    "preferred_when": ["words_only", "long_input"],
+    "requires_key": false
+  }
+}
