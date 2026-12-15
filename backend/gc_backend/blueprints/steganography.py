@@ -1,18 +1,129 @@
 """Routes de la stéganographie des images (spec : documentation/steganographie-spec.md).
 
-Lot 1 : extraction d'un fichier trouvé par l'analyse (archive ajoutée après
-la fin de l'image, fichier glissé dans un bloc…). Les routes de l'atelier
-(``info``, ``render``, ``pixel``, ``derive``) arrivent au lot 2.
+- Lot 1 : ``carve``, extraction d'un fichier trouvé par l'analyse.
+- Lot 2 : atelier — ``info``, ``render``, ``pixel``, ``derive``.
 """
 
 from __future__ import annotations
 
 from flask import Blueprint, Response, jsonify, request
+from loguru import logger
 
+from ..database import db
 from ..steganography.loader import ImageLoadError, load_gallery_image
 from ..steganography.signatures import identify
+from ..steganography.transforms import ViewError, encode_png, parse_view_params
+from ..steganography.workshop import open_workshop_image, render_etag, render_png
 
 bp = Blueprint('steganography', __name__)
+
+
+def _workshop_error(exc: Exception):
+    if isinstance(exc, ImageLoadError):
+        return jsonify({'error': str(exc)}), 404
+    if isinstance(exc, ViewError):
+        return jsonify({'error': str(exc)}), 400
+    logger.error('[steganography] erreur atelier : {}', exc)
+    return jsonify({'error': f'Erreur de l\'atelier : {exc}'}), 500
+
+
+@bp.get('/api/geocache-images/<int:image_id>/steg/info')
+def workshop_info(image_id: int):
+    """Format, canaux, suite des vues et avertissements d'une image."""
+    try:
+        frame = int(request.args.get('frame') or 0)
+        workshop, version = open_workshop_image(image_id)
+        info = workshop.info(frame)
+    except ValueError as exc:
+        if isinstance(exc, (ImageLoadError, ViewError)):
+            return _workshop_error(exc)
+        return jsonify({'error': 'Paramètre frame invalide'}), 400
+    except Exception as exc:  # noqa: BLE001
+        return _workshop_error(exc)
+    return jsonify({'image_id': image_id, 'version': version, 'frame': frame, **info})
+
+
+@bp.get('/api/geocache-images/<int:image_id>/steg/render')
+def workshop_render(image_id: int):
+    """PNG d'une vue : ``t`` (transformation), ``c`` (canal), ``bit``, ``frame``."""
+    try:
+        params = parse_view_params(request.args)
+        etag = render_etag(image_id, params)
+        if request.if_none_match.contains(etag):
+            return Response(status=304, headers={'ETag': f'"{etag}"', 'Cache-Control': 'private, no-cache'})
+        content, etag, mimetype = render_png(image_id, params)
+    except Exception as exc:  # noqa: BLE001
+        return _workshop_error(exc)
+    return Response(content, mimetype=mimetype, headers={'ETag': f'"{etag}"', 'Cache-Control': 'private, no-cache'})
+
+
+@bp.get('/api/geocache-images/<int:image_id>/steg/pixel')
+def workshop_pixel(image_id: int):
+    """Valeurs natives d'un pixel (indice de palette, composantes en binaire)."""
+    try:
+        x = int(request.args.get('x', ''))
+        y = int(request.args.get('y', ''))
+        frame = int(request.args.get('frame') or 0)
+    except ValueError:
+        return jsonify({'error': 'Paramètres x/y/frame invalides'}), 400
+    try:
+        workshop, _ = open_workshop_image(image_id)
+        return jsonify(workshop.pixel(x, y, frame))
+    except Exception as exc:  # noqa: BLE001
+        return _workshop_error(exc)
+
+
+@bp.post('/api/geocache-images/<int:image_id>/steg/derive')
+def workshop_derive(image_id: int):
+    """Enregistre la vue demandée comme image dérivée (corps JSON : mêmes paramètres que ``render``)."""
+    from ..blueprints.geocache_images import _next_derivation_type
+    from ..geocaches.image_storage import write_image_file
+    from ..geocaches.models import GeocacheImage
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        params = parse_view_params(payload)
+        workshop, _ = open_workshop_image(image_id)
+        png = encode_png(workshop.render(params))
+        label = workshop.view_label(params)
+    except Exception as exc:  # noqa: BLE001
+        return _workshop_error(exc)
+
+    source = db.session.get(GeocacheImage, image_id)
+    if workshop.frame_count > 1:
+        label += f' — frame {params.frame + 1}'
+    base_title = (source.title or '').strip() or f'Image #{source.id}'
+    try:
+        derived = GeocacheImage(
+            geocache_id=source.geocache_id,
+            source_url=source.source_url,
+            parent_image_id=source.id,
+            derivation_type=_next_derivation_type(source, source.id, 'steg'),
+            image_type=source.image_type,
+            title=f'{base_title} — {label}',
+            note=f'Atelier stégano : {label}',
+            stored=False,
+        )
+        db.session.add(derived)
+        db.session.flush()
+        stored_path, mime_type, byte_size, sha256 = write_image_file(
+            geocache_id=derived.geocache_id,
+            image_id=derived.id,
+            content=png,
+            content_type='image/png',
+            source_url=source.source_url,
+        )
+        derived.stored = True
+        derived.stored_path = stored_path
+        derived.mime_type = mime_type
+        derived.byte_size = byte_size
+        derived.sha256 = sha256
+        db.session.commit()
+    except Exception as exc:  # noqa: BLE001
+        db.session.rollback()
+        logger.error('[steganography] dérivée impossible pour {} : {}', image_id, exc)
+        return jsonify({'error': f'Image dérivée impossible : {exc}'}), 500
+    return jsonify(derived.to_dict()), 201
 
 _EXTENSIONS = {
     'zip': 'zip', 'rar': 'rar', '7z': '7z', 'gzip': 'gz', 'bzip2': 'bz2', 'pdf': 'pdf',

@@ -60,12 +60,37 @@ class ImageContext:
         return self.format == 'PNG' and self.bit_depth == 16 and self.mode in ('RGB', 'RGBA')
 
     def native(self, frame: int = 0):
-        """Image Pillow dans son mode natif (copie détachée du fichier)."""
+        """Image Pillow dans son mode natif (copie détachée du fichier).
+
+        Les frames d'un GIF animé sont décodées **isolément** (``gif_frame_bytes``) :
+        Pillow convertit en RGB toute frame après la première qui a sa propre
+        palette, ce qui perdrait ses indices.
+        """
         from PIL import Image
 
         if self.pixel_count > MAX_PIXELS:
             raise ValueError(f'Image trop grande ({self.pixel_count} pixels, limite {MAX_PIXELS}).')
+        if self.structure.format == 'GIF' and self.frame_count > 1:
+            single = self.gif_frame_bytes(frame)
+            if single is not None:
+                with Image.open(io.BytesIO(single)) as img:
+                    img.load()
+                    return img.copy()
         with Image.open(io.BytesIO(self.raw)) as img:
             if frame:
                 img.seek(frame)
             return img.copy()
+
+    def gif_frame_bytes(self, frame: int) -> Optional[bytes]:
+        """GIF autonome ne contenant que la frame ``frame`` (sans les précédentes superposées)."""
+        segments = self.structure.segments
+        images = [i for i, seg in enumerate(segments) if seg.name == 'image']
+        if not 0 <= frame < len(images):
+            return None
+        index = images[frame]
+        parts = [seg for seg in segments if seg.name in ('header', 'global_palette')]
+        previous = segments[index - 1] if index > 0 else None
+        if previous is not None and previous.name == 'graphic_control':
+            parts.append(previous)
+        parts.append(segments[index])
+        return b''.join(self.raw[seg.offset:seg.end] for seg in parts) + b'\x3b'

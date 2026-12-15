@@ -279,3 +279,108 @@ CLEAN_CASES: Dict[str, Callable[[], bytes]] = {
     'jpeg_mpo_trailer': clean_jpeg_mpo_trailer,
     'png_padding': clean_png_padding,
 }
+
+
+# ---------------------------------------------------------------------------
+# Cas du lot 2 : plans de bits et transparence
+# ---------------------------------------------------------------------------
+
+def hidden_mask(size=(160, 120), seed=11) -> Image.Image:
+    """Masque noir et blanc à cacher : texte et damier, pour un contrôle au pixel près."""
+    from PIL import ImageDraw
+
+    mask = Image.new('L', size, 0)
+    draw = ImageDraw.Draw(mask)
+    draw.text((8, 8), 'N 48 51.123', fill=255)
+    draw.text((8, 30), 'E 002 17.456', fill=255)
+    rng = random.Random(seed)
+    for y in range(60, size[1], 6):
+        for x in range(0, size[0], 6):
+            if rng.random() < 0.5:
+                draw.rectangle((x, y, x + 5, y + 5), fill=255)
+    return mask
+
+
+def hide_in_plane(host: Image.Image, mask: Image.Image, channel: str, bit: int) -> Image.Image:
+    """Remplace le bit ``bit`` du canal ``channel`` par le masque (255 → 1)."""
+    bands = dict(zip(host.mode, host.split()))
+    target = bands[channel].tobytes()
+    bits = mask.tobytes()
+    clear = ~(1 << bit) & 0xFF
+    bands[channel] = Image.frombytes('L', host.size, bytes(
+        (v & clear) | ((1 << bit) if m else 0) for v, m in zip(target, bits)
+    ))
+    return Image.merge(host.mode, [bands[ch] for ch in host.mode])
+
+
+def case_png_text_in_blue_0() -> Tuple[bytes, Image.Image]:
+    mask = hidden_mask()
+    return png_bytes(hide_in_plane(_photo_like(), mask, 'B', 0)), mask
+
+
+def case_png_pattern_in_red_1() -> Tuple[bytes, Image.Image]:
+    mask = hidden_mask(seed=12)
+    return png_bytes(hide_in_plane(_photo_like(), mask, 'R', 1)), mask
+
+
+def case_png_text_under_alpha() -> Tuple[bytes, Image.Image]:
+    """Texte noir dans le RVB, entièrement transparent : invisible à l'écran."""
+    mask = hidden_mask()
+    rgb = Image.new('RGB', mask.size, (255, 255, 255))
+    rgb.paste((0, 0, 0), mask=mask)
+    alpha = Image.new('L', mask.size, 0)
+    img = Image.merge('RGBA', (*rgb.split(), alpha))
+    return png_bytes(img), mask
+
+
+def case_png16_message_in_bit0() -> Tuple[bytes, Image.Image]:
+    from gc_backend.steganography.png16 import encode_png16
+
+    mask = hidden_mask((40, 30))
+    w, h = mask.size
+    rng = random.Random(3)
+    bits = mask.tobytes()
+    samples = {
+        'R': [(rng.randrange(65536) & ~1) | (1 if bits[i] else 0) for i in range(w * h)],
+        'G': [rng.randrange(65536) for _ in range(w * h)],
+        'B': [rng.randrange(65536) for _ in range(w * h)],
+    }
+    return encode_png16(w, h, ['R', 'G', 'B'], samples, filter_type=4), mask
+
+
+def case_palette_index_bit0() -> Tuple[bytes, Image.Image]:
+    """Palette où les indices 2k et 2k+1 portent la même couleur : le message n'est visible que par les indices."""
+    mask = hidden_mask()
+    rng = random.Random(4)
+    w, h = mask.size
+    bits = mask.tobytes()
+    indices = bytes((rng.randrange(128) * 2) | (1 if bits[i] else 0) for i in range(w * h))
+    img = Image.frombytes('P', (w, h), indices)
+    palette = []
+    for k in range(128):
+        color = [rng.randrange(256) for _ in range(3)]
+        palette += color + color
+    img.putpalette(palette)
+    buf = io.BytesIO()
+    img.save(buf, 'PNG')
+    return buf.getvalue(), mask
+
+
+def case_gif_frame_index_bit0() -> Tuple[bytes, Image.Image]:
+    """GIF animé : chaque frame a sa propre palette, la 3e cache un message dans ses indices."""
+    mask = hidden_mask((60, 40))
+    bits = mask.tobytes()
+    rng = random.Random(2)
+    frames = []
+    for f in range(3):
+        indices = bytes((rng.randrange(64) * 2) | (1 if (bits[i] and f == 2) else 0) for i in range(60 * 40))
+        frame = Image.frombytes('P', (60, 40), indices)
+        palette = []
+        for _ in range(128):
+            color = [rng.randrange(256) for _ in range(3)]
+            palette += color + color
+        frame.putpalette(palette)
+        frames.append(frame)
+    buf = io.BytesIO()
+    frames[0].save(buf, 'GIF', save_all=True, append_images=frames[1:], optimize=False, disposal=1)
+    return buf.getvalue(), mask

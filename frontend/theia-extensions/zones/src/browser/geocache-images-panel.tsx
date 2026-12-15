@@ -2129,6 +2129,21 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
         }));
     };
 
+    const openStegWorkshop = (imageId: number): void => {
+        const img = visibleImages.find(i => i.id === imageId);
+        if (!img) {
+            return;
+        }
+        window.dispatchEvent(new CustomEvent('open-geocache-steg-workshop', {
+            detail: {
+                backendBaseUrl,
+                geocacheId,
+                imageId,
+                imageTitle: (img.title || '').trim() || undefined,
+            }
+        }));
+    };
+
     const guessDownloadFilename = (img: GeocacheImageV2Dto): string => {
         const baseName = `image-${img.id}`;
         const tryExt = (value: string): string | null => {
@@ -2456,6 +2471,11 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
             disabled: isContextMenuImageBusy || isMissingLocalImage(contextMenuImage),
         },
         {
+            label: 'Atelier stégano…',
+            action: () => { openStegWorkshop(contextMenu.imageId); },
+            disabled: isContextMenuImageBusy || isMissingLocalImage(contextMenuImage),
+        },
+        {
             label: `OCR (défaut: ${ocrDefaultModelLabel})`,
             action: () => { void runDefaultOcrForImage(contextMenu.imageId); },
             disabled: isContextMenuImageBusy,
@@ -2759,6 +2779,11 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                         {
                             label: 'Analyse stégano',
                             action: () => { void analyzeStegFromImage(selectedImage.id); },
+                            disabled: selectedIsBusy || selectedIsMissing,
+                        },
+                        {
+                            label: 'Atelier stégano…',
+                            action: () => { openStegWorkshop(selectedImage.id); },
                             disabled: selectedIsBusy || selectedIsMissing,
                         },
                         ...(selectedIsAnimatedGif ? [

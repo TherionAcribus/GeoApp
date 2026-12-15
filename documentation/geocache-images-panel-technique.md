@@ -274,7 +274,7 @@ L'état d'avancement est stocké dans `ocrInProgressById: Record<number, true>` 
 | POST | `/api/plugins/steg_image_analyzer/execute` | Analyse stéganographique (`images: [{id, url}]`), rangée dans `detected_features.steg_image_analyzer` |
 | GET | `/api/geocache-images/<id>/steg/carve?offset=&length=` | Extrait un fichier caché trouvé par l'analyse (bouton Extraire) |
 
-La stéganographie (types, badge `STEG`, section de l'inspecteur) est isolée dans `geocache-images-steg.tsx` ; voir [steganographie-technique.md](steganographie-technique.md).
+La stéganographie (types, badge `STEG`, section de l'inspecteur) est isolée dans `geocache-images-steg.tsx` ; voir [steganographie-technique.md](steganographie-technique.md). « Atelier stégano… » émet l'événement `open-geocache-steg-workshop` ; l'atelier (`geocache-steg-workshop-widget.tsx`) consomme les routes `steg/info`, `steg/render`, `steg/pixel` et `steg/derive`.
 
 La liste est rechargée via l'événement DOM `geoapp-geocache-images-updated` (émis après un rafraîchissement global de la cache) ou directement après chaque opération mutante.
 

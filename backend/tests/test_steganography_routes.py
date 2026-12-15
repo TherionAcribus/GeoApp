@@ -1,4 +1,4 @@
-"""Routes de la stéganographie (lot 1 : extraction d'un fichier trouvé)."""
+"""Routes de la stéganographie : extraction (lot 1), atelier (lot 2)."""
 
 from __future__ import annotations
 
@@ -12,14 +12,20 @@ from gc_backend.database import db
 from gc_backend.geocaches.models import Geocache, GeocacheImage
 from gc_backend.models import Zone
 
-from tests.steganography_corpus import HIDDEN_CASES
+from gc_backend.steganography.cache import rendered_pngs, workshop_images
+
+from tests.steganography_corpus import HIDDEN_CASES, case_png_text_in_blue_0
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     import gc_backend.blueprints.geocache_images as images_bp
+    import gc_backend.geocaches.image_storage as image_storage
 
     monkeypatch.setattr(images_bp, 'get_images_root_dir', lambda: tmp_path)
+    monkeypatch.setattr(image_storage, 'get_images_root_dir', lambda: tmp_path)
+    workshop_images.clear()
+    rendered_pngs.clear()
     app = create_app()
     app.config['TESTING'] = True
     app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///:memory:'
@@ -30,21 +36,33 @@ def client(tmp_path, monkeypatch):
         db.drop_all()
 
 
+def _add_image(root, raw: bytes, name: str, title: str | None = None) -> int:
+    (root / name).write_bytes(raw)
+    zone = Zone(name='Z', description='')
+    db.session.add(zone)
+    db.session.flush()
+    cache = Geocache(gc_code=f'GC{name.upper()[:6]}', name='Steg', zone_id=zone.id)
+    db.session.add(cache)
+    db.session.flush()
+    image = GeocacheImage(geocache_id=cache.id, source_url=f'https://example.org/{name}', stored=True,
+                          stored_path=name, title=title)
+    db.session.add(image)
+    db.session.commit()
+    return image.id
+
+
 @pytest.fixture
 def stored_image(client):
     _, root = client
     raw, expected = HIDDEN_CASES['jpeg_zip']()
-    (root / 'img.jpg').write_bytes(raw)
-    zone = Zone(name='Z', description='')
-    db.session.add(zone)
-    db.session.flush()
-    cache = Geocache(gc_code='GCCARVE', name='Carve', zone_id=zone.id)
-    db.session.add(cache)
-    db.session.flush()
-    image = GeocacheImage(geocache_id=cache.id, source_url='https://example.org/img.jpg', stored=True, stored_path='img.jpg')
-    db.session.add(image)
-    db.session.commit()
-    return image.id, expected['offset']
+    return _add_image(root, raw, 'img.jpg'), expected['offset']
+
+
+@pytest.fixture
+def hidden_plane_image(client):
+    _, root = client
+    raw, mask = case_png_text_in_blue_0()
+    return _add_image(root, raw, 'plane.png', title='Mystère'), mask
 
 
 def test_carve_returns_hidden_zip(client, stored_image):
@@ -74,3 +92,108 @@ def test_carve_rejects_bad_parameters(client, stored_image, query):
 def test_carve_unknown_image(client):
     http, _ = client
     assert http.get('/api/geocache-images/999/steg/carve?offset=0').status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Atelier (lot 2)
+# ---------------------------------------------------------------------------
+
+def test_info_lists_views(client, hidden_plane_image):
+    http, _ = client
+    image_id, _ = hidden_plane_image
+    res = http.get(f'/api/geocache-images/{image_id}/steg/info')
+    assert res.status_code == 200
+    body = res.get_json()
+    assert body['format'] == 'PNG'
+    assert [c['id'] for c in body['channels']] == ['R', 'G', 'B']
+    assert body['views'][0]['params'] == {'t': 'original'}
+    assert {'t': 'bitplane', 'c': 'B', 'bit': 0} in [v['params'] for v in body['views']]
+
+
+def test_render_bitplane_and_etag(client, hidden_plane_image):
+    from PIL import Image
+
+    http, _ = client
+    image_id, mask = hidden_plane_image
+    url = f'/api/geocache-images/{image_id}/steg/render?t=bitplane&c=B&bit=0'
+    res = http.get(url)
+    assert res.status_code == 200
+    assert res.mimetype == 'image/png'
+    plane = Image.open(io.BytesIO(res.data)).convert('L')
+    assert plane.tobytes() == mask.point(lambda v: 255 if v else 0).tobytes()
+    etag = res.headers['ETag']
+    again = http.get(url, headers={'If-None-Match': etag})
+    assert again.status_code == 304
+    other = http.get(f'/api/geocache-images/{image_id}/steg/render?t=bitplane&c=B&bit=1')
+    assert other.headers['ETag'] != etag
+
+
+def test_render_uses_cache(client, hidden_plane_image, monkeypatch):
+    import gc_backend.steganography.workshop as workshop
+
+    http, _ = client
+    image_id, _ = hidden_plane_image
+    calls = []
+    original = workshop.load_gallery_image
+    monkeypatch.setattr(workshop, 'load_gallery_image', lambda i: calls.append(i) or original(i))
+    for bit in (7, 6, 5, 7):
+        assert http.get(f'/api/geocache-images/{image_id}/steg/render?t=bitplane&c=R&bit={bit}').status_code == 200
+    assert calls == [image_id]
+
+
+@pytest.mark.parametrize('query', ['t=nope', 't=bitplane&c=A&bit=0', 't=bitplane&c=R&bit=9', 't=alpha_reveal'])
+def test_render_rejects_bad_views(client, hidden_plane_image, query):
+    http, _ = client
+    image_id, _ = hidden_plane_image
+    assert http.get(f'/api/geocache-images/{image_id}/steg/render?{query}').status_code == 400
+
+
+def test_pixel(client, hidden_plane_image):
+    http, _ = client
+    image_id, _ = hidden_plane_image
+    res = http.get(f'/api/geocache-images/{image_id}/steg/pixel?x=3&y=4')
+    assert res.status_code == 200
+    body = res.get_json()
+    assert [v['channel'] for v in body['values']] == ['R', 'G', 'B']
+    assert len(body['values'][0]['binary']) == 8
+    assert http.get(f'/api/geocache-images/{image_id}/steg/pixel?x=9999&y=0').status_code == 400
+    assert http.get(f'/api/geocache-images/{image_id}/steg/pixel?x=a&y=0').status_code == 400
+
+
+def test_derive_creates_gallery_image(client, hidden_plane_image):
+    from PIL import Image
+
+    http, root = client
+    image_id, mask = hidden_plane_image
+    res = http.post(f'/api/geocache-images/{image_id}/steg/derive', json={'t': 'bitplane', 'c': 'B', 'bit': 0})
+    assert res.status_code == 201
+    body = res.get_json()
+    assert body['parent_image_id'] == image_id
+    assert body['derivation_type'] == 'steg'
+    assert body['title'] == 'Mystère — Plan bleu 0 (bit de poids faible)'
+    assert body['stored'] is True
+    saved = Image.open(root / body['stored_path']).convert('L')
+    assert saved.tobytes() == mask.point(lambda v: 255 if v else 0).tobytes()
+    second = http.post(f'/api/geocache-images/{image_id}/steg/derive', json={'t': 'original'})
+    assert second.get_json()['derivation_type'] == 'steg2'
+
+
+def test_derive_rejects_bad_view(client, hidden_plane_image):
+    http, _ = client
+    image_id, _ = hidden_plane_image
+    assert http.post(f'/api/geocache-images/{image_id}/steg/derive', json={'t': 'bitplane', 'c': 'Q', 'bit': 0}).status_code == 400
+
+
+@pytest.mark.parametrize('path', ['info', 'render?t=original', 'pixel?x=0&y=0'])
+def test_workshop_unknown_image(client, path):
+    http, _ = client
+    assert http.get(f'/api/geocache-images/999/steg/{path}').status_code == 404
+
+
+def test_render_original_serves_file_itself(client, hidden_plane_image):
+    http, root = client
+    image_id, _ = hidden_plane_image
+    res = http.get(f'/api/geocache-images/{image_id}/steg/render?t=original')
+    assert res.status_code == 200
+    assert res.mimetype == 'image/png'
+    assert res.data == (root / 'plane.png').read_bytes()

@@ -25,6 +25,8 @@ import { GeocacheLogEditorTabsManager } from './geocache-log-editor-tabs-manager
 import { GeocacheImageEditorWidget } from './geocache-image-editor-widget';
 import { GeocacheImageEditorTabsManager } from './geocache-image-editor-tabs-manager';
 import { GeocacheImageEditorFrontendContribution } from './geocache-image-editor-frontend-contribution';
+import { GeocacheStegWorkshopWidget } from './geocache-steg-workshop-widget';
+import { GeocacheStegWorkshopContribution } from './geocache-steg-workshop-contribution';
 import { ZoneTabsManager } from './zone-tabs-manager';
 import { CheckerToolsManager } from './checker-tools-manager';
 import { FoundCoordinatesToolsManager } from './found-coordinates-tools-manager';
@@ -273,6 +275,19 @@ export default new ContainerModule(bind => {
 
     bind(GeocacheImageEditorFrontendContribution).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(GeocacheImageEditorFrontendContribution);
+
+    // Atelier stégano : un onglet par image (le WidgetManager réutilise celui de la même image).
+    bind(GeocacheStegWorkshopWidget).toSelf();
+    bind(WidgetFactory).toDynamicValue(ctx => ({
+        id: GeocacheStegWorkshopWidget.ID,
+        createWidget: (options?: { imageId?: number }) => {
+            const widget = ctx.container.get(GeocacheStegWorkshopWidget);
+            widget.id = `${GeocacheStegWorkshopWidget.ID}#${options?.imageId ?? 0}`;
+            return widget;
+        }
+    })).inSingletonScope();
+    bind(GeocacheStegWorkshopContribution).toSelf().inSingletonScope();
+    bind(FrontendApplicationContribution).toService(GeocacheStegWorkshopContribution);
 
     // Gestionnaire centralisé des onglets de tableaux de géocaches par zone
     bind(ZoneTabsManager).toSelf().inSingletonScope();

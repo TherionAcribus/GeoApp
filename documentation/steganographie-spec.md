@@ -3,7 +3,7 @@
 > Spec du 2026-12-14. Elle découle d'un tour d'horizon fait par un autre assistant, relu et corrigé contre le code de GeoApp. Les points marqués **vérifié** ont été testés dans le venv du backend (Pillow 12.2, Python 3.12).
 > À implémenter lot par lot. Chaque lot doit être utilisable et testé avant de passer au suivant.
 >
-> **Avancement** : lot 1 livré le 2026-12-14 (voir [steganographie-technique.md](steganographie-technique.md)). Prochain : lot 2.
+> **Avancement** : lot 1 livré le 2026-12-14, lot 2 le 2026-12-15 (voir [steganographie-technique.md](steganographie-technique.md)). Prochain : lot 3.
 
 ---
 
@@ -47,6 +47,8 @@ L'atelier passe **avant** l'analyse automatique. On s'en sert aussi pour compren
 5. **Une recompression détruit tout LSB, et geocaching.com recompresse tout.** Vérifié au lot 1 sur la base locale : 340 des 1 090 images de galerie pointent vers `img.geocaching.com/cache/large/` (version réduite), et les photos des logs vers `/cache/log/large/`. Retirer `large/` (ou le suffixe S3 `_l`) donne une version plus grande, mais **toute image hébergée par geocaching.com est convertie en JPEG** : une URL `.png` ou `.gif` sert un JPEG, et un GIF animé y devient une image fixe. Les énigmes stéganographiques utilisent donc des images hébergées ailleurs. Le lot 1 télécharge la plus grande version et prévient l'utilisateur (`source.py`).
 
 6. **Analyser les bits faibles d'un JPEG n'a pas de sens** : la compression les a déjà brouillés. Pour un JPEG, l'analyse automatique se limite à la structure, aux métadonnées et aux données ajoutées après la fin du fichier, sauf en mode Personnalisé. L'atelier affiche quand même les plans de bits : un dessin caché dans les bits **forts** survit à la compression.
+
+7. **Pillow perd les indices des frames d'un GIF animé** (constaté au lot 2) : toute frame après la première qui a sa propre palette est convertie en RGB et superposée aux précédentes. L'atelier décode chaque frame isolément à partir des blocs GIF (`ImageContext.gif_frame_bytes`).
 
 ---
 

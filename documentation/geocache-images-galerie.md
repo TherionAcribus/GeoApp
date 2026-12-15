@@ -83,6 +83,7 @@ Le bouton **`…`** en fin de barre ouvre un menu avec les actions moins fréque
 | **Dupliquer** | Crée une copie de l'image (pour l'éditer sans modifier l'original) |
 | **Télécharger** | Télécharge le fichier local sur votre poste |
 | **Analyse stégano** | Cherche ce qui est caché dans le fichier de l'image (voir plus bas) |
+| **Atelier stégano…** | Ouvre l'image dans l'atelier : plans de bits, canaux, transparence (voir plus bas) |
 | **Découper GIF** | *(GIF animé uniquement)* Extrait chaque frame en image dérivée |
 | **Frames GIF** | *(GIF animé uniquement)* Ouvre le visualiseur frame par frame |
 
@@ -126,6 +127,28 @@ Chaque résultat est classé (**très fort**, **fort**, **à voir**), avec un ap
 > ⚠️ geocaching.com convertit en JPEG toutes les images envoyées sur ses serveurs. Pour ces images, l'analyse vous le signale : ce qui était caché dans les pixels n'a pas survécu. Les énigmes de ce type utilisent des images hébergées ailleurs.
 
 L'image n'a pas besoin d'être stockée localement. Pour une image geocaching.com, l'analyse prend d'elle-même la plus grande version disponible.
+
+### Atelier stégano
+
+**Atelier stégano…** (menu `…` ou clic droit) ouvre l'image dans un onglet dédié pour l'explorer à la main, comme avec le logiciel StegSolve.
+
+- **Parcourir les vues** avec les flèches `←` `→` : l'original, les couleurs inversées, puis chaque **plan de bits** de chaque canal (rouge, vert, bleu, alpha…), du bit 7 au bit 0, et chaque canal complet. Un message caché dans les bits faibles apparaît souvent d'un coup en noir et blanc sur l'un de ces plans.
+- **Transparence révélée** : affiche les couleurs des pixels transparents, où l'on cache parfois un texte.
+- **Grille des plans**, à droite : un clic va directement au plan voulu.
+- **Image à palette (GIF, certains PNG)** : le canal **I** montre les indices de couleur eux-mêmes. Deux couleurs identiques à l'écran peuvent avoir des indices différents.
+- **GIF animé** : choisissez la frame ; chacune est montrée seule, avec ses propres données.
+- **Molette** pour zoomer, **glisser** pour se déplacer, `0` pour ajuster, `1` pour la taille réelle, `I` pour inverser le noir et le blanc à l'écran.
+- **Clic sur l'image** : valeurs du pixel, en décimal et en binaire.
+
+En bas, trois boutons agissent sur la vue affichée :
+
+| Bouton | Action |
+|---|---|
+| **Dérivée** | Enregistre la vue dans la galerie comme image dérivée |
+| **QR** | Cherche un QR code dans la vue (résultat enregistré sur la dérivée créée) |
+| **OCR** | Lit le texte de la vue (résultat enregistré sur la dérivée créée) |
+
+> ℹ️ Sur un JPEG, et donc sur toute image hébergée par geocaching.com, les bits faibles sont brouillés par la compression : seuls les plans 7 à 4 peuvent encore montrer un motif.
 
 ### Stockage
 
