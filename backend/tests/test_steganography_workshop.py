@@ -79,8 +79,8 @@ def test_rgb_views_follow_stegsolve_order():
     assert labels[:3] == ['Original', 'Couleurs inversées', 'Plan rouge 7']
     assert 'Plan rouge 0 (bit de poids faible)' in labels
     assert labels.index('Plan rouge 0 (bit de poids faible)') < labels.index('Plan vert 7')
-    assert labels[-3:] == ['Canal rouge', 'Canal vert', 'Canal bleu']
-    assert len(views) == 2 + 3 * 8 + 3
+    assert labels[-5:] == ['Canal rouge', 'Canal vert', 'Canal bleu', 'Palette aléatoire', 'Égalisation']
+    assert len(views) == 2 + 3 * 8 + 3 + 2
     assert len({v['id'] for v in views}) == len(views)
 
 

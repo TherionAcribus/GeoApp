@@ -138,7 +138,17 @@ L'image n'a pas besoin d'être stockée localement. Pour une image geocaching.co
 - **Image à palette (GIF, certains PNG)** : le canal **I** montre les indices de couleur eux-mêmes. Deux couleurs identiques à l'écran peuvent avoir des indices différents.
 - **GIF animé** : choisissez la frame ; chacune est montrée seule, avec ses propres données.
 - **Molette** pour zoomer, **glisser** pour se déplacer, `0` pour ajuster, `1` pour la taille réelle, `I` pour inverser le noir et le blanc à l'écran.
-- **Clic sur l'image** : valeurs du pixel, en décimal et en binaire.
+- **Clic sur l'image** : valeurs du pixel, en décimal et en binaire, et bouton **Isoler cette couleur**.
+
+L'onglet **Couleurs** du panneau de droite traque les couleurs truquées :
+
+- **Alertes** : une couleur presque identique à une couleur dominante et qui forme des traits (un texte en `#FFFFFE` sur fond `#FFFFFF`), ou deux entrées de palette de même couleur. Les nuances normales d'un logo ou d'une photo ne sont pas signalées, ni rien sur un JPEG.
+- **Liste des couleurs** avec leur nombre de pixels : un clic affiche en blanc les pixels de cette couleur. Le curseur **Tolérance** regroupe les couleurs voisines.
+- **Palette** (GIF, PNG à palette) : un clic sur un indice affiche ses pixels, même si sa couleur est identique à celle d'un autre indice.
+- **Palette aléatoire** : recolore l'image au hasard ; deux couleurs à un niveau d'écart deviennent très différentes. **Autre tirage** (touche `R`) change les couleurs.
+- **Indices de palette** : une couleur franche par indice.
+- **Égalisation** et **Amplifier** (les 1 à 4 bits faibles d'un canal) : font ressortir des écarts de quelques niveaux.
+- **Histogrammes** de chaque canal.
 
 En bas, trois boutons agissent sur la vue affichée :
 

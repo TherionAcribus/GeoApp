@@ -384,3 +384,82 @@ def case_gif_frame_index_bit0() -> Tuple[bytes, Image.Image]:
     buf = io.BytesIO()
     frames[0].save(buf, 'GIF', save_all=True, append_images=frames[1:], optimize=False, disposal=1)
     return buf.getvalue(), mask
+
+
+# ---------------------------------------------------------------------------
+# Cas du lot 3 : couleurs et palettes
+# ---------------------------------------------------------------------------
+
+def _text_mask(size=(300, 90), font_size=24) -> Image.Image:
+    from PIL import ImageDraw, ImageFont
+
+    mask = Image.new('L', size, 0)
+    ImageDraw.Draw(mask).text((10, 10), 'N 48 51.123 E 002', fill=255, font=ImageFont.load_default(size=font_size))
+    return mask.point(lambda v: 255 if v >= 128 else 0)
+
+
+def case_near_white_text() -> Tuple[bytes, Image.Image]:
+    """Texte en #FFFFFE sur fond #FFFFFF : invisible à l'écran."""
+    mask = _text_mask()
+    img = Image.new('RGB', mask.size, (255, 255, 255))
+    img.paste((255, 255, 254), mask=mask)
+    return png_bytes(img), mask
+
+
+def case_gif_duplicate_white() -> Tuple[bytes, Image.Image]:
+    """GIF : indices 0 et 1 tous deux blancs, le message est écrit avec l'indice 1."""
+    from PIL import ImageDraw
+
+    mask = _text_mask()
+    indices = Image.new('L', mask.size, 0)
+    indices.paste(1, mask=mask)
+    ImageDraw.Draw(indices).rectangle((200, 50, 280, 80), outline=2, width=3)  # dessin visible, en noir
+    img = Image.frombytes('P', mask.size, indices.tobytes())
+    img.putpalette([255, 255, 255, 255, 255, 255, 0, 0, 0] + [0] * (253 * 3))
+    buf = io.BytesIO()
+    img.save(buf, 'GIF', optimize=False)
+    return buf.getvalue(), mask
+
+
+def case_one_level_zone() -> Tuple[bytes, Image.Image]:
+    """Aplat gris 128 avec un texte à 129 sur chaque composante."""
+    mask = _text_mask()
+    img = Image.new('RGB', mask.size, (128, 128, 128))
+    img.paste((129, 129, 129), mask=mask)
+    return png_bytes(img), mask
+
+
+def clean_logo_antialiased() -> bytes:
+    """Logo : texte anticrénelé et cercle, des dizaines de nuances presque identiques aux bords."""
+    from PIL import ImageDraw, ImageFont
+
+    img = Image.new('RGB', (400, 120), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    draw.text((10, 10), 'Geocaching Mystery 2026', fill=(20, 40, 160), font=ImageFont.load_default(size=32))
+    draw.ellipse((300, 60, 380, 110), outline=(200, 30, 30), width=3)
+    return png_bytes(img)
+
+
+def clean_gradient() -> bytes:
+    img = Image.new('RGB', (256, 64))
+    img.putdata([(x, x, 255 - x) for y in range(64) for x in range(256)])
+    return png_bytes(img)
+
+
+CLEAN_COLOR_CASES: Dict[str, Callable[[], bytes]] = {
+    'logo_antialiased': clean_logo_antialiased,
+    'gradient': clean_gradient,
+    'png_palette': clean_png_palette,
+    'gif_animated': clean_gif_animated,
+    'photo': lambda: png_bytes(_photo_like()),
+}
+
+
+def case_antialiased_near_white_text() -> Tuple[bytes, Image.Image]:
+    """Texte anticrénelé en #FDFDFD sur blanc : bords en #FEFEFE (deux nuances proches)."""
+    from PIL import ImageDraw, ImageFont
+
+    img = Image.new('RGB', (300, 90), (255, 255, 255))
+    ImageDraw.Draw(img).text((10, 10), 'N 48 51.123 E 002', fill=(253, 253, 253), font=ImageFont.load_default(size=24))
+    mask = img.convert('L').point(lambda v: 255 if v == 253 else 0)
+    return png_bytes(img), mask

@@ -3,7 +3,9 @@
 > Spec du 2026-12-14. Elle découle d'un tour d'horizon fait par un autre assistant, relu et corrigé contre le code de GeoApp. Les points marqués **vérifié** ont été testés dans le venv du backend (Pillow 12.2, Python 3.12).
 > À implémenter lot par lot. Chaque lot doit être utilisable et testé avant de passer au suivant.
 >
-> **Avancement** : lot 1 livré le 2026-12-14, lot 2 le 2026-12-15 (voir [steganographie-technique.md](steganographie-technique.md)). Prochain : lot 3.
+> **Avancement** : lot 1 livré le 2026-12-14, lots 2 et 3 le 2026-12-15 (voir [steganographie-technique.md](steganographie-technique.md)). Prochain : lot 4.
+>
+> **Écarts au lot 3** : l'inventaire des couleurs a sa propre route (`steg/colors`) au lieu d'alourdir `info`. Les « couleurs presque identiques » ne sont signalées qu'avec des garde-fous mesurés sur les images réelles (pas de JPEG, ≥ 30 pixels, dominante peu entourée, traits pleins) : sans eux, un logo anticrénelé déclenchait 31 alertes. Vue supplémentaire `index_isolate` (masque d'un indice de palette).
 
 ---
 

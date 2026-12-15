@@ -62,6 +62,18 @@ def render_png(image_id: int, params: ViewParams) -> Tuple[bytes, str, str]:
     return png, etag, 'image/png'
 
 
+def color_report_for(image_id: int, frame: int = 0) -> dict:
+    """Inventaire des couleurs d'une frame (calculé une fois par image ouverte)."""
+    from .colors import color_report
+
+    workshop, _ = open_workshop_image(image_id)
+    report = workshop.color_reports.get(frame)
+    if report is None:
+        report = color_report(workshop.frame(frame), lossy=workshop.ctx.format == 'JPEG')
+        workshop.color_reports[frame] = report
+    return report
+
+
 def render_etag(image_id: int, params: ViewParams) -> str:
     """ETag d'une vue sans la calculer (réponse 304 rapide)."""
     key = (image_id, image_version(image_id), params.key())

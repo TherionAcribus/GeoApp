@@ -9,6 +9,8 @@ parce que le ``<canvas>`` du navigateur perd le RVB des pixels transparents
 
 from __future__ import annotations
 
+import random
+import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -22,9 +24,16 @@ CHANNEL_ORDER = ['R', 'G', 'B', 'A', 'L', 'I']
 CHANNEL_NAMES = {
     'R': 'rouge', 'G': 'vert', 'B': 'bleu', 'A': 'alpha', 'L': 'gris', 'I': 'indice de palette',
 }
-TRANSFORMS = ('original', 'inverse', 'channel', 'bitplane', 'alpha_reveal', 'alpha_mask')
+TRANSFORMS = (
+    'original', 'inverse', 'channel', 'bitplane', 'alpha_reveal', 'alpha_mask',
+    # Lot 3 : couleurs et palettes.
+    'random_colormap', 'palette_index', 'color_isolate', 'index_isolate', 'equalize', 'amplify',
+)
+MAX_COLOR_TOLERANCE = 32
+MAX_AMPLIFY_BITS = 4
 
 _PLANE_LUTS = [[255 if (v >> bit) & 1 else 0 for v in range(256)] for bit in range(8)]
+_HEX_RE = re.compile(r'^#?([0-9a-fA-F]{6})$')
 
 
 class ViewError(ValueError):
@@ -37,16 +46,26 @@ class ViewParams:
     c: Optional[str] = None
     bit: Optional[int] = None
     frame: int = 0
+    color: Optional[str] = None
+    """Couleur ``RRGGBB`` (majuscules, sans #) pour ``color_isolate``."""
+    tol: Optional[int] = None
+    """Écart maximal par composante pour ``color_isolate`` (0 à 32)."""
+    seed: Optional[int] = None
+    """Tirage de ``random_colormap`` et ``palette_index``."""
+    bits: Optional[int] = None
+    """Nombre de bits faibles gardés par ``amplify`` (1 à 4)."""
+    index: Optional[int] = None
+    """Indice de palette pour ``index_isolate``."""
 
     def key(self) -> Tuple[Any, ...]:
-        return (self.t, self.c, self.bit, self.frame)
+        return (self.t, self.c, self.bit, self.frame, self.color, self.tol, self.seed, self.bits, self.index)
 
     def to_query(self) -> Dict[str, Any]:
         query: Dict[str, Any] = {'t': self.t}
-        if self.c is not None:
-            query['c'] = self.c
-        if self.bit is not None:
-            query['bit'] = self.bit
+        for name in ('c', 'bit', 'color', 'tol', 'seed', 'bits', 'index'):
+            value = getattr(self, name)
+            if value is not None:
+                query[name] = value
         return query
 
 
@@ -56,22 +75,52 @@ def parse_view_params(args: Dict[str, Any]) -> ViewParams:
         raise ViewError(f'Transformation inconnue : {t}')
     c = args.get('c')
     c = str(c) if c not in (None, '') else None
-    try:
-        bit = int(args['bit']) if args.get('bit') not in (None, '') else None
-        frame = int(args.get('frame') or 0)
-    except (TypeError, ValueError):
-        raise ViewError('Paramètres bit/frame invalides')
-    return ViewParams(t=t, c=c, bit=bit, frame=frame)
+
+    def int_arg(name: str) -> Optional[int]:
+        raw = args.get(name)
+        if raw in (None, ''):
+            return None
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            raise ViewError(f'Paramètre {name} invalide')
+
+    color = args.get('color')
+    if color not in (None, ''):
+        match = _HEX_RE.match(str(color).strip())
+        if not match:
+            raise ViewError('Couleur invalide (attendu : RRGGBB en hexadécimal)')
+        color = match.group(1).upper()
+    else:
+        color = None
+    return ViewParams(
+        t=t, c=c, bit=int_arg('bit'), frame=int_arg('frame') or 0,
+        color=color, tol=int_arg('tol'), seed=int_arg('seed'), bits=int_arg('bits'), index=int_arg('index'),
+    )
 
 
 class FrameBands:
     """Canaux d'une frame, chacun sous forme d'images 8 bits ``L`` (octet fort, puis faible en 16 bits)."""
 
-    def __init__(self, display: Image.Image, bands: Dict[str, List[Image.Image]], index_band: bool):
+    def __init__(self, display: Image.Image, bands: Dict[str, List[Image.Image]], index_band: bool,
+                 palette: Optional[List[Tuple[int, int, int]]] = None, palette_alpha: Optional[List[int]] = None):
         self.display = display
         """Image affichable (``RGB``, ``RGBA``, ``L`` ou ``LA``), couleurs sur 8 bits."""
         self.bands = bands
         self.has_index = index_band
+        self.palette = palette
+        """Entrées de la palette d'origine (image ``P``), dans l'ordre des indices."""
+        self.palette_alpha = palette_alpha
+        """Opacité de chaque entrée de palette (255 si la palette n'a pas de transparence)."""
+
+    def rgb(self) -> Image.Image:
+        """Couleurs de l'image en RGB 8 bits, transparence ignorée."""
+        mode = self.display.mode
+        if mode == 'RGB':
+            return self.display
+        if mode == 'RGBA':
+            return self.display.convert('RGB')
+        return self.display.convert('L').convert('RGB')
 
     @property
     def channels(self) -> List[str]:
@@ -117,6 +166,8 @@ class WorkshopImage:
                 'Seul un motif dans les bits forts (plans 7 à 4) peut apparaître.'
             )
         self._frames: Dict[int, FrameBands] = {}
+        self.color_reports: Dict[int, Dict[str, Any]] = {}
+        """Inventaires des couleurs déjà calculés, par frame (voir ``workshop.color_report_for``)."""
 
     @property
     def frame_count(self) -> int:
@@ -155,7 +206,9 @@ class WorkshopImage:
             if not has_alpha:
                 del bands['A']
             bands['I'] = [indices]
-            return FrameBands(rgba if has_alpha else rgba.convert('RGB'), bands, index_band=True)
+            palette, palette_alpha = _palette_entries(img)
+            return FrameBands(rgba if has_alpha else rgba.convert('RGB'), bands, index_band=True,
+                              palette=palette, palette_alpha=palette_alpha)
         if mode in ('1', 'L'):
             gray = img.convert('L')
             return FrameBands(gray, {'L': [gray]}, index_band=False)
@@ -186,6 +239,10 @@ class WorkshopImage:
             out.append(_view('channel', f'Canal {CHANNEL_NAMES[ch]}', c=ch))
         if fb.has_alpha():
             out.append(_view('alpha_reveal', 'Transparence révélée'))
+        out.append(_view('random_colormap', 'Palette aléatoire', seed=1))
+        if fb.has_index:
+            out.append(_view('palette_index', 'Indices de palette', seed=1))
+        out.append(_view('equalize', 'Égalisation'))
         return out
 
     def info(self, frame: int = 0) -> Dict[str, Any]:
@@ -223,11 +280,40 @@ class WorkshopImage:
             if not fb.has_alpha():
                 raise ViewError("Cette image n'a pas de transparence.")
             return fb.band('A')
+        if t == 'random_colormap':
+            return _random_colormap(fb, params.seed or 1)
+        if t == 'palette_index':
+            if not fb.has_index:
+                raise ViewError("Cette image n'a pas de palette.")
+            return _palette_index_view(fb, params.seed or 1)
+        if t == 'color_isolate':
+            if params.color is None:
+                raise ViewError('Couleur à isoler manquante.')
+            tol = params.tol or 0
+            if not 0 <= tol <= MAX_COLOR_TOLERANCE:
+                raise ViewError(f'Tolérance invalide (0 à {MAX_COLOR_TOLERANCE}).')
+            return _isolate_color(fb.rgb(), params.color, tol)
+        if t == 'index_isolate':
+            if not fb.has_index:
+                raise ViewError("Cette image n'a pas de palette.")
+            if params.index is None or not 0 <= params.index <= 255:
+                raise ViewError('Indice de palette invalide (0 à 255).')
+            lut = [255 if v == params.index else 0 for v in range(256)]
+            return fb.band('I').point(lut).convert('1', dither=Image.Dither.NONE)
+        if t == 'equalize':
+            return ImageOps.equalize(fb.rgb())
         channel = params.c
         if channel not in fb.bands:
             raise ViewError(f'Canal absent : {channel}')
         if t == 'channel':
             return fb.band(channel)
+        if t == 'amplify':
+            keep = params.bits or 1
+            if not 1 <= keep <= MAX_AMPLIFY_BITS:
+                raise ViewError(f'Nombre de bits invalide (1 à {MAX_AMPLIFY_BITS}).')
+            mask = (1 << keep) - 1
+            band = fb.bands[channel][-1]  # octet faible en 16 bits
+            return band.point([(v & mask) * 255 // mask for v in range(256)])
         bits = fb.bits(channel)
         if params.bit is None or not 0 <= params.bit < bits:
             raise ViewError(f'Plan de bits invalide pour le canal {channel} (0 à {bits - 1}).')
@@ -238,9 +324,21 @@ class WorkshopImage:
             return plane_label(params.c, params.bit)
         if params.t == 'channel' and params.c in CHANNEL_NAMES:
             return f'Canal {CHANNEL_NAMES[params.c]}'
+        if params.t == 'color_isolate':
+            return f'Couleur #{params.color} ± {params.tol or 0}'
+        if params.t == 'index_isolate':
+            return f'Indice de palette {params.index}'
+        if params.t == 'amplify' and params.c in CHANNEL_NAMES:
+            keep = params.bits or 1
+            return f'Canal {CHANNEL_NAMES[params.c]} amplifié ({keep} bit{"s" if keep > 1 else ""} faible{"s" if keep > 1 else ""})'
+        if params.t in ('random_colormap', 'palette_index') and (params.seed or 1) > 1:
+            base = 'Palette aléatoire' if params.t == 'random_colormap' else 'Indices de palette'
+            return f'{base} (tirage {params.seed})'
         return {
             'original': 'Original', 'inverse': 'Couleurs inversées',
             'alpha_reveal': 'Transparence révélée', 'alpha_mask': 'Masque de transparence',
+            'random_colormap': 'Palette aléatoire', 'palette_index': 'Indices de palette',
+            'equalize': 'Égalisation',
         }.get(params.t, params.t)
 
     def pixel(self, x: int, y: int, frame: int = 0) -> Dict[str, Any]:
@@ -278,14 +376,77 @@ def plane_label(channel: str, bit: int) -> str:
     return f'Plan {name} {bit}{suffix}'
 
 
-def _view(t: str, label: str, *, c: Optional[str] = None, bit: Optional[int] = None) -> Dict[str, Any]:
-    params = {'t': t}
+def _view(t: str, label: str, *, c: Optional[str] = None, bit: Optional[int] = None,
+          seed: Optional[int] = None) -> Dict[str, Any]:
+    params: Dict[str, Any] = {'t': t}
     if c is not None:
         params['c'] = c
     if bit is not None:
         params['bit'] = bit
+    if seed is not None:
+        params['seed'] = seed
     view_id = '-'.join(str(v) for v in (t, c, bit) if v is not None)
     return {'id': view_id, 'label': label, 'params': params}
+
+
+# ---------------------------------------------------------------------------
+# Couleurs et palettes (lot 3)
+# ---------------------------------------------------------------------------
+
+def _palette_entries(img: Image.Image) -> Tuple[List[Tuple[int, int, int]], List[int]]:
+    """Entrées RGB de la palette d'une image ``P`` et l'opacité de chacune."""
+    raw = img.getpalette() or []
+    palette = [tuple(raw[i:i + 3]) for i in range(0, len(raw) - 2, 3)]
+    alpha = [255] * len(palette)
+    transparency = img.info.get('transparency')
+    if isinstance(transparency, int) and 0 <= transparency < len(alpha):
+        alpha[transparency] = 0
+    elif isinstance(transparency, (bytes, bytearray)):
+        for i, value in enumerate(transparency[:len(alpha)]):
+            alpha[i] = value
+    return palette, alpha  # type: ignore[return-value]
+
+
+def _random_colormap(fb: FrameBands, seed: int) -> Image.Image:
+    """Permutation aléatoire des 256 valeurs de chaque canal (comme StegSolve).
+
+    Deux couleurs qui ne diffèrent que d'un niveau sur un canal prennent des
+    teintes sans rapport. Deux entrées de palette **identiques** restent
+    identiques : c'est ``palette_index`` qui les distingue.
+    """
+    rng = random.Random(seed)
+    table: List[int] = []
+    for _ in range(3):
+        values = list(range(256))
+        rng.shuffle(values)
+        table += values
+    return fb.rgb().point(table)
+
+
+def _palette_index_view(fb: FrameBands, seed: int) -> Image.Image:
+    """Une couleur aléatoire bien distincte par **indice** de palette."""
+    rng = random.Random(seed)
+    palette: List[int] = []
+    for _ in range(256):
+        palette += [rng.randrange(40, 256), rng.randrange(40, 256), rng.randrange(40, 256)]
+        # Une composante sombre garantit des teintes franches, jamais un gris moyen.
+        palette[-1 - rng.randrange(3)] = rng.randrange(0, 60)
+    indexed = Image.frombytes('P', fb.band('I').size, fb.band('I').tobytes())
+    indexed.putpalette(palette)
+    return indexed.convert('RGB')
+
+
+def _isolate_color(rgb: Image.Image, color: str, tol: int) -> Image.Image:
+    """Masque blanc des pixels dont chaque composante est à au plus ``tol`` de ``color``."""
+    from PIL import ImageChops
+
+    target = [int(color[i:i + 2], 16) for i in (0, 2, 4)]
+    masks = [
+        band.point([255 if abs(v - t) <= tol else 0 for v in range(256)])
+        for band, t in zip(rgb.split(), target)
+    ]
+    combined = ImageChops.darker(ImageChops.darker(masks[0], masks[1]), masks[2])
+    return combined.convert('1', dither=Image.Dither.NONE)
 
 
 def _display_from(img: Image.Image) -> Image.Image:

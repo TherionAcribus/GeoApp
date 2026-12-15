@@ -2,6 +2,7 @@
 
 - Lot 1 : ``carve``, extraction d'un fichier trouvé par l'analyse.
 - Lot 2 : atelier — ``info``, ``render``, ``pixel``, ``derive``.
+- Lot 3 : ``colors`` (inventaire des couleurs et de la palette) ; nouvelles vues de ``render``.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from ..database import db
 from ..steganography.loader import ImageLoadError, load_gallery_image
 from ..steganography.signatures import identify
 from ..steganography.transforms import ViewError, encode_png, parse_view_params
-from ..steganography.workshop import open_workshop_image, render_etag, render_png
+from ..steganography.workshop import color_report_for, open_workshop_image, render_etag, render_png
 
 bp = Blueprint('steganography', __name__)
 
@@ -69,6 +70,19 @@ def workshop_pixel(image_id: int):
     try:
         workshop, _ = open_workshop_image(image_id)
         return jsonify(workshop.pixel(x, y, frame))
+    except Exception as exc:  # noqa: BLE001
+        return _workshop_error(exc)
+
+
+@bp.get('/api/geocache-images/<int:image_id>/steg/colors')
+def workshop_colors(image_id: int):
+    """Inventaire des couleurs : liste, couleurs rares ou presque identiques, palette, histogrammes."""
+    try:
+        frame = int(request.args.get('frame') or 0)
+    except ValueError:
+        return jsonify({'error': 'Paramètre frame invalide'}), 400
+    try:
+        return jsonify(color_report_for(image_id, frame))
     except Exception as exc:  # noqa: BLE001
         return _workshop_error(exc)
 

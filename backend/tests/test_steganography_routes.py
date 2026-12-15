@@ -197,3 +197,40 @@ def test_render_original_serves_file_itself(client, hidden_plane_image):
     assert res.status_code == 200
     assert res.mimetype == 'image/png'
     assert res.data == (root / 'plane.png').read_bytes()
+
+
+# ---------------------------------------------------------------------------
+# Couleurs (lot 3)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def near_white_image(client):
+    from tests.steganography_corpus import case_near_white_text
+
+    _, root = client
+    raw, mask = case_near_white_text()
+    return _add_image(root, raw, 'white.png'), mask
+
+
+def test_colors_route(client, near_white_image):
+    http, _ = client
+    image_id, _ = near_white_image
+    res = http.get(f'/api/geocache-images/{image_id}/steg/colors')
+    assert res.status_code == 200
+    body = res.get_json()
+    assert [c['hex'] for c in body['colors']] == ['#FFFFFF', '#FFFFFE']
+    assert body['alerts']
+    assert body['palette'] is None
+
+
+def test_render_color_isolate_route(client, near_white_image):
+    from PIL import Image
+
+    http, _ = client
+    image_id, mask = near_white_image
+    res = http.get(f'/api/geocache-images/{image_id}/steg/render?t=color_isolate&color=FFFFFE&tol=0')
+    assert res.status_code == 200
+    assert Image.open(io.BytesIO(res.data)).convert('L').tobytes() == mask.point(lambda v: 255 if v else 0).tobytes()
+    assert http.get(f'/api/geocache-images/{image_id}/steg/render?t=color_isolate&color=zz').status_code == 400
+    derived = http.post(f'/api/geocache-images/{image_id}/steg/derive', json={'t': 'color_isolate', 'color': 'FFFFFE', 'tol': 0})
+    assert derived.get_json()['title'].endswith('Couleur #FFFFFE ± 0')

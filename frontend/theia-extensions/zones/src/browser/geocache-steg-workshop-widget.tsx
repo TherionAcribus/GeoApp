@@ -22,7 +22,65 @@ interface WorkshopViewParams {
     t: string;
     c?: string;
     bit?: number;
+    color?: string;
+    tol?: number;
+    seed?: number;
+    bits?: number;
+    index?: number;
 }
+
+interface ColorEntry {
+    hex: string;
+    count: number;
+    rare: boolean;
+    near: { hex: string; count: number } | null;
+    cohesion: number | null;
+}
+
+interface PaletteEntry {
+    index: number;
+    hex: string;
+    alpha: number;
+    count: number;
+    duplicates: number[];
+    near: number[];
+}
+
+interface ColorReport {
+    total_pixels: number;
+    distinct_colors: number | null;
+    listing: 'all' | 'rare' | 'too_many';
+    singletons: number | null;
+    colors: ColorEntry[];
+    palette: { size: number; used: number; entries: PaletteEntry[] } | null;
+    alerts: string[];
+    histograms: Record<string, number[]>;
+}
+
+type SideTab = 'planes' | 'colors';
+
+const CHANNEL_LABELS: Record<string, string> = {
+    R: 'rouge', G: 'vert', B: 'bleu', A: 'alpha', L: 'gris', I: 'indice de palette',
+};
+
+/** Intitulé d'une vue hors de la suite de navigation (mêmes libellés que le backend). */
+const customViewLabel = (params: WorkshopViewParams): string => {
+    switch (params.t) {
+        case 'color_isolate': return `Couleur #${params.color} ± ${params.tol ?? 0}`;
+        case 'index_isolate': return `Indice de palette ${params.index}`;
+        case 'amplify': {
+            const n = params.bits ?? 1;
+            return `Canal ${CHANNEL_LABELS[params.c ?? ''] ?? params.c} amplifié (${n} bit${n > 1 ? 's faibles' : ' faible'})`;
+        }
+        case 'random_colormap': return (params.seed ?? 1) > 1 ? `Palette aléatoire (tirage ${params.seed})` : 'Palette aléatoire';
+        case 'palette_index': return (params.seed ?? 1) > 1 ? `Indices de palette (tirage ${params.seed})` : 'Indices de palette';
+        default: return params.t;
+    }
+};
+
+const sameParams = (a: WorkshopViewParams, b: WorkshopViewParams): boolean =>
+    a.t === b.t && a.c === b.c && a.bit === b.bit && a.color === b.color && a.tol === b.tol
+    && (a.seed ?? 1) === (b.seed ?? 1) && a.bits === b.bits && a.index === b.index;
 
 interface WorkshopView {
     id: string;
@@ -132,11 +190,11 @@ interface StegWorkshopViewProps {
 
 const viewQuery = (params: WorkshopViewParams, frame: number): string => {
     const query = new URLSearchParams({ t: params.t, frame: String(frame) });
-    if (params.c !== undefined) {
-        query.set('c', params.c);
-    }
-    if (params.bit !== undefined) {
-        query.set('bit', String(params.bit));
+    for (const key of ['c', 'bit', 'color', 'tol', 'seed', 'bits', 'index'] as const) {
+        const value = params[key];
+        if (value !== undefined) {
+            query.set(key, String(value));
+        }
     }
     return query.toString();
 };
@@ -165,6 +223,17 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
     const [pixel, setPixel] = React.useState<PixelInfo | null>(null);
     const [busy, setBusy] = React.useState<BusyAction>(null);
     const [actionResult, setActionResult] = React.useState<ActionResult | null>(null);
+    // Vue hors de la suite de navigation (couleur isolée, nouveau tirage…).
+    const [customView, setCustomView] = React.useState<WorkshopView | null>(null);
+    const [sideTab, setSideTab] = React.useState<SideTab>('planes');
+    const [colorReport, setColorReport] = React.useState<ColorReport | null>(null);
+    const [colorReportFrame, setColorReportFrame] = React.useState<number | null>(null);
+    const [colorError, setColorError] = React.useState<string | null>(null);
+    const [tolerance, setTolerance] = React.useState(0);
+    const [amplifyChannel, setAmplifyChannel] = React.useState('R');
+    const [amplifyBits, setAmplifyBits] = React.useState(1);
+    const [showAllColors, setShowAllColors] = React.useState(false);
+    const nextSeedRef = React.useRef(2);
 
     const stageRef = React.useRef<HTMLDivElement | null>(null);
     const imgRef = React.useRef<HTMLImageElement | null>(null);
@@ -201,8 +270,9 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
     }, [apiBase, frame]);
 
     const views = info?.views ?? [];
-    const view = views[Math.min(viewIndex, Math.max(0, views.length - 1))] as WorkshopView | undefined;
-    currentViewIdRef.current = view?.id ?? null;
+    const listedView = views[Math.min(viewIndex, Math.max(0, views.length - 1))] as WorkshopView | undefined;
+    const view = customView ?? listedView;
+    currentViewIdRef.current = listedView?.id ?? null;
     const imageUrl = view ? `${apiBase}/render?${viewQuery(view.params, frame)}` : '';
 
     React.useEffect(() => {
@@ -226,15 +296,68 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
         if (!views.length) {
             return;
         }
+        // Depuis une vue personnalisée, les flèches reprennent la suite là où on l'avait quittée.
+        setCustomView(null);
         setViewIndex(index => (index + delta + views.length) % views.length);
     }, [views.length]);
 
     const jumpToView = React.useCallback((params: WorkshopViewParams) => {
-        const index = views.findIndex(v => v.params.t === params.t && v.params.c === params.c && v.params.bit === params.bit);
+        const index = views.findIndex(v => sameParams(v.params, params));
         if (index >= 0) {
+            setCustomView(null);
             setViewIndex(index);
+        } else {
+            setCustomView({ id: `custom-${viewQuery(params, 0)}`, label: customViewLabel(params), params });
         }
     }, [views]);
+
+    /** Nouveau tirage de la palette aléatoire (ou des couleurs d'indices, si c'est la vue affichée). */
+    const reroll = React.useCallback(() => {
+        const t = view?.params.t === 'palette_index' ? 'palette_index' : 'random_colormap';
+        const seed = nextSeedRef.current++;
+        jumpToView({ t, seed });
+    }, [view, jumpToView]);
+
+    const isolateColor = React.useCallback((hex: string, tol: number = tolerance) => {
+        jumpToView({ t: 'color_isolate', color: hex.replace('#', '').toUpperCase(), tol });
+    }, [jumpToView, tolerance]);
+
+    // La tolérance s'applique tout de suite à la couleur isolée affichée.
+    const changeTolerance = (value: number): void => {
+        setTolerance(value);
+        if (view?.params.t === 'color_isolate' && view.params.color) {
+            isolateColor(view.params.color, value);
+        }
+    };
+
+    // Inventaire des couleurs : chargé à la première ouverture de l'onglet, par frame.
+    React.useEffect(() => {
+        if (sideTab !== 'colors' || colorReportFrame === frame) {
+            return;
+        }
+        let cancelled = false;
+        setColorError(null);
+        setColorReport(null);
+        fetch(`${apiBase}/colors?frame=${frame}`, { credentials: 'include' })
+            .then(async res => {
+                if (!res.ok) {
+                    throw new Error(await readError(res));
+                }
+                return res.json() as Promise<ColorReport>;
+            })
+            .then(report => {
+                if (!cancelled) {
+                    setColorReport(report);
+                    setColorReportFrame(frame);
+                }
+            })
+            .catch(e => {
+                if (!cancelled) {
+                    setColorError(String(e instanceof Error ? e.message : e));
+                }
+            });
+        return () => { cancelled = true; };
+    }, [sideTab, frame, colorReportFrame, apiBase]);
 
     // Clavier : écouté sur le nœud du widget (qui reçoit le focus à l'activation).
     React.useEffect(() => {
@@ -253,6 +376,8 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                 setZoom(1);
             } else if (event.key === 'i' || event.key === 'I') {
                 setInvertDisplay(value => !value);
+            } else if (event.key === 'r' || event.key === 'R') {
+                reroll();
             } else {
                 return;
             }
@@ -260,7 +385,7 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
         };
         hostNode.addEventListener('keydown', onKeyDown);
         return () => hostNode.removeEventListener('keydown', onKeyDown);
-    }, [hostNode, goTo]);
+    }, [hostNode, goTo, reroll]);
 
     // Zoom à la molette autour du curseur (écouteur natif pour pouvoir bloquer le défilement).
     React.useEffect(() => {
@@ -464,10 +589,12 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
     }
 
     const isPlane = view.params.t === 'bitplane';
+    // Vues où chaque pixel compte : jamais lissées par le navigateur.
+    const isExactView = ['bitplane', 'color_isolate', 'index_isolate', 'palette_index', 'random_colormap', 'amplify'].includes(view.params.t);
     const imageStyle: React.CSSProperties = zoom === null
         ? { maxWidth: '100%', maxHeight: '100%' }
         : { width: info.width * zoom, height: info.height * zoom, maxWidth: 'none', maxHeight: 'none' };
-    if ((zoom ?? 0) > 1 || isPlane) {
+    if ((zoom ?? 0) > 1 || isExactView) {
         imageStyle.imageRendering = 'pixelated';
     }
     if (invertDisplay) {
@@ -483,7 +610,9 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                     </button>
                     <div className='geoapp-steg-workshop-view-label'>
                         {view.label}
-                        <span className='geoapp-steg-workshop-view-count'>{viewIndex + 1} / {views.length}</span>
+                        <span className='geoapp-steg-workshop-view-count'>
+                            {customView ? 'hors de la suite' : `${viewIndex + 1} / ${views.length}`}
+                        </span>
                     </div>
                     <button className='theia-button secondary' type='button' onClick={() => goTo(1)} title='Vue suivante (→)'>
                         <span className='codicon codicon-chevron-right' />
@@ -557,8 +686,37 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                     </div>
                 </section>
 
+                <div className='geoapp-steg-workshop-tabs' role='tablist'>
+                    <button type='button' role='tab' aria-selected={sideTab === 'planes'}
+                        className={sideTab === 'planes' ? 'is-active' : ''} onClick={() => setSideTab('planes')}>
+                        Plans
+                    </button>
+                    <button type='button' role='tab' aria-selected={sideTab === 'colors'}
+                        className={sideTab === 'colors' ? 'is-active' : ''} onClick={() => setSideTab('colors')}>
+                        Couleurs
+                    </button>
+                </div>
+
+                {sideTab === 'colors' ? (
+                    <ColorsPanel
+                        report={colorReport}
+                        error={colorError}
+                        channels={info.channels.filter(c => c.id !== 'I')}
+                        view={view}
+                        tolerance={tolerance}
+                        onTolerance={changeTolerance}
+                        amplifyChannel={amplifyChannel}
+                        amplifyBits={amplifyBits}
+                        onAmplifyChannel={setAmplifyChannel}
+                        onAmplifyBits={setAmplifyBits}
+                        showAll={showAllColors}
+                        onShowAll={() => setShowAllColors(true)}
+                        onView={jumpToView}
+                        onIsolateColor={hex => isolateColor(hex)}
+                        onReroll={reroll}
+                    />
+                ) : (
                 <section>
-                    <h4>Plans de bits</h4>
                     <div className='geoapp-steg-workshop-planes'>
                         {info.channels.map(channel => (
                             <div key={channel.id} className='geoapp-steg-workshop-plane-row'>
@@ -595,6 +753,7 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                         ) : undefined}
                     </div>
                 </section>
+                )}
 
                 <section>
                     <h4>Pixel</h4>
@@ -615,6 +774,11 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                                     ))}
                                 </tbody>
                             </table>
+                            <button type='button' className='theia-button secondary geoapp-steg-workshop-isolate'
+                                onClick={() => isolateColor(pixel.hex)}
+                                title='Masque des pixels de cette couleur (tolérance réglable dans l’onglet Couleurs)'>
+                                Isoler cette couleur
+                            </button>
                         </div>
                     ) : (
                         <div className='geoapp-steg-workshop-hint'>Cliquez sur l'image pour lire les valeurs d'un pixel.</div>
@@ -630,9 +794,193 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                 ) : undefined}
 
                 <section className='geoapp-steg-workshop-hint'>
-                    ← → : vue précédente / suivante · molette : zoom · glisser : déplacer · 0 : ajuster · 1 : 100 % · I : inverser
+                    ← → : vue précédente / suivante · molette : zoom · glisser : déplacer · 0 : ajuster · 1 : 100 % · I : inverser · R : nouveau tirage de couleurs
                 </section>
             </aside>
         </div>
     );
 };
+
+// ----------------------------------------------------------------------
+// Onglet Couleurs (lot 3)
+// ----------------------------------------------------------------------
+
+const LISTED_COLORS = 300;
+
+interface ColorsPanelProps {
+    report: ColorReport | null;
+    error: string | null;
+    channels: WorkshopChannel[];
+    view: WorkshopView;
+    tolerance: number;
+    onTolerance: (value: number) => void;
+    amplifyChannel: string;
+    amplifyBits: number;
+    onAmplifyChannel: (channel: string) => void;
+    onAmplifyBits: (bits: number) => void;
+    showAll: boolean;
+    onShowAll: () => void;
+    onView: (params: WorkshopViewParams) => void;
+    onIsolateColor: (hex: string) => void;
+    onReroll: () => void;
+}
+
+const formatCount = (count: number): string => count.toLocaleString('fr-FR');
+
+const ColorsPanel: React.FC<ColorsPanelProps> = props => {
+    const { report, error, view } = props;
+    const isolated = view.params.t === 'color_isolate' ? `#${view.params.color}` : null;
+    const isolatedIndex = view.params.t === 'index_isolate' ? view.params.index : undefined;
+
+    return (
+        <section className='geoapp-steg-colors'>
+            <div className='geoapp-steg-workshop-shortcuts'>
+                <button type='button' className='theia-button secondary' onClick={() => props.onView({ t: 'random_colormap', seed: 1 })}
+                    title='Chaque valeur de chaque canal reçoit une valeur au hasard : deux couleurs presque identiques deviennent très différentes'>
+                    Palette aléatoire
+                </button>
+                <button type='button' className='theia-button secondary' onClick={props.onReroll} title='Nouveau tirage (R)'>
+                    <span className='codicon codicon-refresh' /> Autre tirage
+                </button>
+                {report?.palette ? (
+                    <button type='button' className='theia-button secondary' onClick={() => props.onView({ t: 'palette_index', seed: 1 })}
+                        title='Une couleur par indice de palette : deux indices de même couleur deviennent distincts'>
+                        Indices de palette
+                    </button>
+                ) : undefined}
+                <button type='button' className='theia-button secondary' onClick={() => props.onView({ t: 'equalize' })}
+                    title='Étire les niveaux pour faire ressortir des écarts de quelques niveaux'>
+                    Égalisation
+                </button>
+            </div>
+
+            <div className='geoapp-steg-colors-amplify'>
+                <span>Amplifier</span>
+                <select value={props.amplifyChannel} onChange={e => props.onAmplifyChannel(e.target.value)}>
+                    {props.channels.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+                <select value={props.amplifyBits} onChange={e => props.onAmplifyBits(Number(e.target.value))}>
+                    {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n} bit{n > 1 ? 's' : ''} faible{n > 1 ? 's' : ''}</option>)}
+                </select>
+                <button type='button' className='theia-button secondary'
+                    onClick={() => props.onView({ t: 'amplify', c: props.amplifyChannel, bits: props.amplifyBits })}>
+                    Voir
+                </button>
+            </div>
+
+            <label className='geoapp-steg-colors-tolerance' title='Écart maximal par composante pour isoler une couleur'>
+                Tolérance ± {props.tolerance}
+                <input type='range' min={0} max={32} value={props.tolerance} onChange={e => props.onTolerance(Number(e.target.value))} />
+            </label>
+
+            {error ? <div className='geoapp-steg-workshop-error'>{error}</div> : undefined}
+            {!report && !error ? (
+                <div className='geoapp-steg-workshop-hint'><span className='codicon codicon-loading codicon-modifier-spin' /> Inventaire des couleurs…</div>
+            ) : undefined}
+
+            {report ? (
+                <>
+                    {report.alerts.length ? (
+                        <div className='geoapp-steg-colors-alerts'>
+                            {report.alerts.map(alert => (
+                                <div key={alert}><span className='codicon codicon-warning' /> {alert}</div>
+                            ))}
+                        </div>
+                    ) : undefined}
+
+                    <Histograms histograms={report.histograms} />
+
+                    {report.palette ? (
+                        <>
+                            <h4>Palette ({report.palette.used} indice{report.palette.used > 1 ? 's' : ''} utilisé{report.palette.used > 1 ? 's' : ''} sur {report.palette.size})</h4>
+                            <div className='geoapp-steg-colors-list'>
+                                {report.palette.entries.map(entry => {
+                                    const flag = entry.duplicates.length
+                                        ? `même couleur que ${entry.duplicates.join(', ')}`
+                                        : entry.near.length ? `presque comme ${entry.near.join(', ')}` : '';
+                                    return (
+                                        <button key={entry.index} type='button'
+                                            className={`geoapp-steg-colors-row${flag ? ' is-flagged' : ''}${isolatedIndex === entry.index ? ' is-active' : ''}`}
+                                            onClick={() => props.onView({ t: 'index_isolate', index: entry.index })}
+                                            title='Afficher les pixels de cet indice'>
+                                            <span className='geoapp-steg-colors-index'>{entry.index}</span>
+                                            <span className='geoapp-steg-workshop-swatch' style={{ background: entry.hex }} />
+                                            <code>{entry.hex}</code>
+                                            {entry.alpha < 255 ? <span className='geoapp-steg-colors-flag'>alpha {entry.alpha}</span> : undefined}
+                                            <span className='geoapp-steg-colors-count'>{formatCount(entry.count)}</span>
+                                            {flag ? <span className='geoapp-steg-colors-flag'>{flag}</span> : undefined}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </>
+                    ) : undefined}
+
+                    <h4>{colorListTitle(report)}</h4>
+                    {report.listing === 'too_many' ? (
+                        <div className='geoapp-steg-workshop-hint'>
+                            Trop de couleurs (photo) : la liste n'aurait pas de sens. Cliquez un pixel puis « Isoler cette couleur ».
+                        </div>
+                    ) : (
+                        <div className='geoapp-steg-colors-list'>
+                            {(props.showAll ? report.colors : report.colors.slice(0, LISTED_COLORS)).map(entry => {
+                                const flags = [
+                                    entry.near ? `presque comme ${entry.near.hex}` : '',
+                                    entry.rare ? 'rare' : '',
+                                ].filter(Boolean);
+                                return (
+                                    <button key={entry.hex} type='button'
+                                        className={`geoapp-steg-colors-row${entry.near ? ' is-flagged' : ''}${isolated === entry.hex ? ' is-active' : ''}`}
+                                        onClick={() => props.onIsolateColor(entry.hex)}
+                                        title='Afficher le masque de cette couleur'>
+                                        <span className='geoapp-steg-workshop-swatch' style={{ background: entry.hex }} />
+                                        <code>{entry.hex}</code>
+                                        <span className='geoapp-steg-colors-count'>{formatCount(entry.count)}</span>
+                                        {flags.map(flag => <span key={flag} className='geoapp-steg-colors-flag'>{flag}</span>)}
+                                    </button>
+                                );
+                            })}
+                            {!props.showAll && report.colors.length > LISTED_COLORS ? (
+                                <button type='button' className='theia-button secondary' onClick={props.onShowAll}>
+                                    Afficher les {report.colors.length} couleurs
+                                </button>
+                            ) : undefined}
+                        </div>
+                    )}
+                </>
+            ) : undefined}
+        </section>
+    );
+};
+
+const colorListTitle = (report: ColorReport): string => {
+    if (report.listing === 'all') {
+        return `Couleurs (${formatCount(report.distinct_colors ?? 0)}, de la plus fréquente à la plus rare)`;
+    }
+    if (report.listing === 'rare') {
+        return `Couleurs les plus rares (${formatCount(report.distinct_colors ?? 0)} couleurs, ${formatCount(report.singletons ?? 0)} pixels uniques)`;
+    }
+    return 'Couleurs';
+};
+
+const HISTOGRAM_COLORS: Record<string, string> = {
+    R: '#e5484d', G: '#46a758', B: '#3e63dd', A: '#8b8d98',
+};
+
+/** Histogramme de chaque canal ; hauteur en racine carrée pour voir aussi les valeurs rares. */
+const Histograms: React.FC<{ histograms: Record<string, number[]> }> = ({ histograms }) => (
+    <div className='geoapp-steg-colors-histograms'>
+        {Object.entries(histograms).map(([channel, counts]) => {
+            const peak = Math.sqrt(Math.max(1, ...counts));
+            const path = counts
+                .map((count, value) => `M${value + 0.5} 40V${40 - (Math.sqrt(count) / peak) * 40}`)
+                .join('');
+            return (
+                <svg key={channel} viewBox='0 0 256 40' preserveAspectRatio='none' role='img'
+                    aria-label={`Histogramme du canal ${CHANNEL_LABELS[channel] ?? channel}`}>
+                    <path d={path} stroke={HISTOGRAM_COLORS[channel] ?? 'currentColor'} strokeWidth={1} />
+                </svg>
+            );
+        })}
+    </div>
+);
