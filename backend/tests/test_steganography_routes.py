@@ -234,3 +234,42 @@ def test_render_color_isolate_route(client, near_white_image):
     assert http.get(f'/api/geocache-images/{image_id}/steg/render?t=color_isolate&color=zz').status_code == 400
     derived = http.post(f'/api/geocache-images/{image_id}/steg/derive', json={'t': 'color_isolate', 'color': 'FFFFFE', 'tol': 0})
     assert derived.get_json()['title'].endswith('Couleur #FFFFFE ± 0')
+
+
+# ---------------------------------------------------------------------------
+# Extraction LSB (lot 4)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def lsb_image(client):
+    from tests.steganography_corpus import LSB_CASES
+
+    _, root = client
+    _, build, _ = LSB_CASES['rgb_bit0_coords']
+    return _add_image(root, build(), 'lsb.png')
+
+
+def test_extract_route_summary(client, lsb_image):
+    http, _ = client
+    res = http.post(f'/api/geocache-images/{lsb_image}/steg/extract', json={'preset': 'standard'})
+    assert res.status_code == 200
+    body = res.get_json()
+    assert body['text'].startswith('N 48')
+    assert body['coordinates'] is not None
+    assert body['params_label'] == 'RGB bit 0'
+    assert body['hex_dump'].startswith('00000000  4e 20 34 38')
+    assert body['capacity_bytes'] == 160 * 120 * 3 // 8
+
+
+def test_extract_route_download(client, lsb_image):
+    http, _ = client
+    res = http.post(f'/api/geocache-images/{lsb_image}/steg/extract', json={'preset': 'standard', 'download': True})
+    assert res.status_code == 200
+    assert 'image-' in res.headers['Content-Disposition'] and res.headers['Content-Disposition'].endswith('.txt"')
+    assert res.data.decode('utf-8').startswith('N 48')
+
+
+@pytest.mark.parametrize('body', [{'channels': 'XYZ'}, {'channels': 'A'}, {'bits': '12'}])
+def test_extract_route_rejects_bad_params(client, lsb_image, body):
+    http, _ = client
+    assert http.post(f'/api/geocache-images/{lsb_image}/steg/extract', json=body).status_code == 400

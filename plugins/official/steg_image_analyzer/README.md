@@ -16,7 +16,9 @@ Le moteur est dans `backend/gc_backend/steganography/`, partagé avec les routes
 
 Les coordonnées trouvées dans un texte (ou dans le fichier texte d'un ZIP non chiffré) sont détectées et remontées en `primary_coordinates`.
 
-L'EXIF reste le travail de `exif_reader`. L'extraction LSB et les plans de bits viennent aux lots 2 à 5.
+L'EXIF reste le travail de `exif_reader`. Les plans de bits et les couleurs sont dans l'atelier de la galerie ; l'essai automatique des combinaisons LSB vient au lot 5.
+
+En mode `personnalise`, le texte lu dans les bits faibles devient un résultat `lsb_text` (coordonnées détectées), ou un fichier reconnu (ZIP…).
 
 ## Entrées
 
@@ -24,7 +26,9 @@ L'EXIF reste le travail de `exif_reader`. L'extraction LSB et les plans de bits 
 |---|---|
 | `images` | Liste de `{"id": <id galerie>, "url": "..."}` ou d'URL. L'`id` est préféré : le backend choisit lui-même les bons octets. |
 | `geocache_id` | À défaut d'`images` : toutes les images d'origine de la cache (dérivées exclues, 40 au plus). |
-| `mode` | `rapide` (seul mode pour l'instant). |
+| `mode` | `rapide`, ou `personnalise` : en plus, extraction LSB avec les champs ci-dessous (même sur un JPEG). |
+| `preset` | `custom`, `standard`, `stylesuxx` (Steganography Online). Un préréglage impose ses valeurs. |
+| `channels`, `bits`, `scan`, `byte_order`, `length`, `text_encoding` | Paramètres LSB (voir `documentation/steganographie-technique.md` § 8). |
 
 ## Choix des octets analysés
 
@@ -44,7 +48,7 @@ En plus du format standard (`results`, `summary`, `plugin_info`) : `images[]`, a
 
 ```
 cd backend
-.venv/Scripts/python.exe -m pytest tests/test_steganography_engine.py tests/test_steganography_routes.py ../plugins/official/steg_image_analyzer
+.venv/Scripts/python.exe -m pytest tests/test_steganography_*.py ../plugins/official/steg_image_analyzer
 ```
 
 Le corpus de référence (cas cachés et images propres) est généré à l'exécution par `backend/tests/steganography_corpus.py`.

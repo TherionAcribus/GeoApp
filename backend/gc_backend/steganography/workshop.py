@@ -78,3 +78,11 @@ def render_etag(image_id: int, params: ViewParams) -> str:
     """ETag d'une vue sans la calculer (réponse 304 rapide)."""
     key = (image_id, image_version(image_id), params.key())
     return hashlib.sha1(repr(key).encode('utf-8')).hexdigest()
+
+
+def lsb_extract_for(image_id: int, params):
+    """Extraction LSB sur une image ouverte dans l'atelier (``params`` : ``LsbParams``)."""
+    from .lsb import extract
+
+    workshop, _ = open_workshop_image(image_id)
+    return extract(workshop.frame(params.frame), params)

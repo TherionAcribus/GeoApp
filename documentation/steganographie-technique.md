@@ -1,13 +1,13 @@
 # Stéganographie des images — documentation technique
 
-> État au 2026-12-15 : **lots 1 à 3 livrés** (structure du fichier et métadonnées ; atelier, socle ; couleurs et palettes). Spec et lots suivants : [steganographie-spec.md](steganographie-spec.md).
+> État au 2026-12-15 : **lots 1 à 4 livrés** (structure du fichier et métadonnées ; atelier, socle ; couleurs et palettes ; extraction LSB). Spec et lots suivants : [steganographie-spec.md](steganographie-spec.md).
 
 ## 1. Vue d'ensemble
 
 | Pièce | Fichier | Rôle |
 |---|---|---|
 | Moteur | `backend/gc_backend/steganography/` | Reçoit des octets et rend des résultats sérialisables. Ni Flask ni base, sauf `loader.py` et `workshop.py`. |
-| Plugin | `plugins/official/steg_image_analyzer/` | Lit les entrées, charge les octets via `loader`, appelle le moteur, met en forme. `heavy_cpu` : exécuté dans le sous-processus worker. |
+| Plugin | `plugins/official/steg_image_analyzer/` | Modes `rapide` et `personnalise` (extraction LSB en plus). Lit les entrées, charge les octets via `loader`, appelle le moteur, met en forme. `heavy_cpu` : exécuté dans le sous-processus worker. |
 | Routes | `backend/gc_backend/blueprints/steganography.py` | `carve` (lot 1) ; `info`, `render`, `pixel`, `derive` (atelier, lot 2). |
 | Galerie | `frontend/.../geocache-images-steg.tsx` + `geocache-images-panel.tsx` | Actions « Analyse stégano » et « Atelier stégano… », badge `STEG`, section de l'inspecteur, bouton Extraire. |
 | Atelier | `frontend/.../geocache-steg-workshop-widget.tsx` + `geocache-steg-workshop-contribution.ts` | Onglet de la zone principale, un par image (§ 7). |
@@ -22,6 +22,7 @@
 | `transforms.py` | `WorkshopImage` (frames découpées en canaux R, G, B, A, L, I), `views()`, `render(ViewParams)`, `pixel(x, y)`, `info()`. |
 | `workshop.py` | `open_workshop_image(id)` (avec cache), `render_png`, `render_etag`. Lit la version de l'image en base. |
 | `cache.py` | `LruCache` ; `workshop_images` (3 images ouvertes), `rendered_pngs` (64 Mo de rendus). |
+| `lsb.py` | Extraction LSB paramétrable (`LsbParams`, `parse_lsb_params`, `extract`), préréglages, décodeur à largeur variable de Steganography Online, `summarize` et `hex_dump` (§ 8). |
 | `colors.py` | `color_report(frame, lossy=…)` : liste des couleurs, couleurs rares, couleurs presque identiques à une dominante (§ 7.5), palette et doublons, histogrammes. |
 | `file_structure.py` | `parse_structure(raw)` : blocs PNG (avec CRC), segments JPEG (données compressées comprises, jusqu'à EOI), blocs GIF, taille déclarée pour BMP et WebP. Donne la **fin logique** et marque les segments de pixels (`pixel_data`). |
 | `signatures.py` | `identify`, `scan` (signatures fortes partout ; signatures faibles seulement hors des pixels compressés), `describe_zip` (liste, chiffrement, aperçu du premier fichier texte), `decode_text`, aperçus. |
@@ -82,7 +83,9 @@ Une image dérivée ou ajoutée à la main n'est lue que sur le disque. Les URL 
 | `backend/tests/test_steganography_engine.py` | Corpus, structures, signatures, règles d'URL (42 tests). |
 | `backend/tests/test_steganography_workshop.py` | Atelier : chaque masque caché ressort **au pixel près**, ordre des vues, 16 bits (5 filtres PNG), palettes, frames GIF, pixel, paramètres refusés (28 tests). |
 | `backend/tests/test_steganography_colors.py` | Couleurs et palettes : isolement, palette aléatoire, indices, amplification, égalisation, alertes et absence d'alerte (27 tests). |
-| `backend/tests/test_steganography_routes.py` | Routes `carve`, `info`, `render` (ETag, 304, cache), `pixel`, `derive`, `colors` (24 tests). |
+| `backend/tests/test_steganography_lsb.py` | Extraction LSB : corpus (8 combinaisons de paramètres), fichiers réels Steganography Online, largeur variable (12 textes typographiés + limites), paramètres, mode personnalisé (45 tests). |
+| `backend/tests/test_steganography_routes.py` | Routes `carve`, `info`, `render` (ETag, 304, cache), `pixel`, `derive`, `colors`, `extract` (29 tests). |
+| `backend/tests/fixtures/steganography/real/` | 3 fichiers produits par Steganography Online (recadrés aux 4 premières lignes, pixels intacts) et `expected.json` (textes, empreinte des originaux). |
 | `plugins/official/steg_image_analyzer/test_steg_image_analyzer.py` | Plugin : base en mémoire et faux réseau (8 tests). |
 
 Le venv n'a pas de générateur de QR code : l'acceptation « QR caché dans R1 » est couverte par l'égalité exacte du plan rendu avec le masque caché, ce qui est plus strict.
@@ -141,3 +144,34 @@ Erreurs : 400 pour une vue impossible (canal absent, bit hors plage, pas de tran
 Calibrage : 31 alertes sur un logo anticrénelé avant ces règles, 0 après ; 8 images réelles sur 157 (galerie et logs) avant, 0 après ; les textes cachés du corpus (net, anticrénelé, écart d'un niveau) restent signalés.
 
 **Palette** : pour chaque indice utilisé, couleur, opacité, nombre de pixels, indices de **même couleur** (doublons) et de couleur presque identique. Les doublons ne se voient pas à l'écran : un clic sur l'indice affiche son masque.
+
+## 8. Extraction LSB (lot 4)
+
+### 8.1 Paramètres et moteur
+
+`LsbParams` (spec § 7) : `channels` (ordre de lecture, ex. `BGR`, `I` pour les indices de palette), `bits` (positions, 0 à 15 en 16 bits), `bit_order`, `scan` (`rows`/`columns`), `x_reverse`, `y_reverse`, `byte_order`, `offset` (pixels sautés), `length` (`none`, `nul`, `u32be`, `u32le`), `text` (`auto`, `utf8`, `latin1`, `utf16be`, `utf16le`, `stylesuxx`), `max_bytes` (1 Mo, 16 Mo en téléchargement), `frame`.
+
+Une **source** est un couple (canal, position de bit). Chaque source est traduite en un coup (`bytes.translate` vers `0`/`1`) puis entrelacée par tranches (`out[i::k]`) : aucune boucle par pixel. Lecture par colonnes ou inversée : `transpose` de la bande avant lecture. Seuls les pixels nécessaires au plafond sont lus.
+
+Un préréglage (`preset`) **impose** ses valeurs : les champs d'un formulaire (plugin) gardent leurs défauts et ne doivent pas l'écraser. `custom` = aucun préréglage.
+
+### 8.2 Steganography Online (stylesuxx)
+
+Format relevé dans `script.js` (branche gh-pages de `stylesuxx/steganography`) et confirmé sur 3 fichiers produits par l'utilisateur :
+
+- R, G, B, bit 0, ligne par ligne ; l'alpha n'est jamais touché ;
+- **le bit 0 de toute l'image est effacé** avant l'écriture (signature exploitable au lot 5) ;
+- chaque unité UTF-16 du texte (`charCodeAt`) est écrite **sur 8 bits au moins, sans remplissage au-delà** : `é` sur 8 bits, `œ` sur 9, `€` sur 14, un emoji sur 2 × 16 ;
+- aucun terminateur ni longueur : la fin n'est visible que par les zéros qui suivent ;
+- le décodeur du site lit 8 bits par 8 bits : il rend `Ø<ß\x89` au lieu de 🎉 et perd tout ce qui suit un `œ` ou un `€`.
+
+`decode_variable_width` retrouve les largeurs par **programmation dynamique** : parmi les découpages possibles (une unité de plus de 8 bits commence forcément par un 1), il garde celui qui maximise la vraisemblance du texte, pondérée par la largeur. Une paire de substitution valide (emoji) compte comme quatre caractères sûrs ; les sélecteurs de variante (`U+FE0F`) sont reconnus. Le modèle est calibré pour le français et l'anglais typographiés (`’ … « » – — œ € ≈ →`, symboles d'énigme `+ = * # @ & %`). Fin du message : 24 bits nuls d'affilée.
+
+Résultat : les 3 fichiers réels et 12 textes typographiés reviennent à l'identique. **Limites** : écritures non latines (grec, chinois) et suites improbables de caractères larges (`œœœ`), trop ambiguës sans modèle de langue.
+
+### 8.3 Route, plugin, atelier
+
+- `POST …/steg/extract` (JSON des paramètres) : résumé (`params_label`, `capacity_bytes`, `length`, `stop`, `header_length`, `file_type`, `text` sur 4 Ko, `hex_dump` sur 512 octets, `coordinates`, `looks_encrypted`, `warnings`). `download: true` : le flux complet en pièce jointe (texte décodé pour stylesuxx). 400 si les paramètres sont invalides ou impossibles pour l'image (canal absent, bit trop haut).
+- `looks_encrypted` : texte imprimable, au moins 6 caractères, sans coordonnées, `score_text_fast` < 0,2 ; l'atelier met alors en avant le bouton MetaSolver.
+- Plugin, mode `personnalise` : champs `preset`, `channels`, `bits`, `scan`, `byte_order`, `length`, `text_encoding` (et non `text`, nom réservé à l'entrée texte des plugins). Résultat `lsb_text` (pertinence 40 à 85, 95 avec des coordonnées) ou fichier reconnu (85) ; une extraction illisible devient une note. Fonctionne aussi sur un JPEG (spec § 8.2).
+- Atelier, onglet **Extraction** : préréglages (Standard, Steganography Online, Standard sur le bit 1, 2 ou 3), formulaire complet, aperçu, vidage hexadécimal, **Télécharger**, **Copier**, **MetaSolver** (ouvre le lanceur de plugins sur le MetaSolver avec le texte en `selectedText`, dans le contexte de la géocache, via `PluginExecutorContribution.openWithContext`).

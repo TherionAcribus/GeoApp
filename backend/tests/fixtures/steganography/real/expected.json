@@ -1,0 +1,49 @@
+{
+  "cases": [
+    {
+      "file": "stylesuxx-emoji.png",
+      "preset": "stylesuxx",
+      "text": "Bravo 🎉 FTF !",
+      "source": "Steganography Online (stylesuxx.github.io/steganography), fichier produit par l’utilisateur le 2026-12-15",
+      "original": {
+        "size": [
+          1448,
+          1086
+        ],
+        "bytes": 3804344,
+        "sha1": "43b35bf7c8cda35f574646276a72fefc333d9882"
+      },
+      "crop": "4 premières lignes, pixels identiques (message dans les 144 premiers pixels)"
+    },
+    {
+      "file": "stylesuxx-accents.png",
+      "preset": "stylesuxx",
+      "text": "Le trésor est caché près du chêne, à côté de l'église.",
+      "source": "Steganography Online (stylesuxx.github.io/steganography), fichier produit par l’utilisateur le 2026-12-15",
+      "original": {
+        "size": [
+          1448,
+          1086
+        ],
+        "bytes": 3804047,
+        "sha1": "1adbce5015c9b92135d379676c0dac33c1080f84"
+      },
+      "crop": "4 premières lignes, pixels identiques (message dans les 144 premiers pixels)"
+    },
+    {
+      "file": "stylesuxx-ascii.png",
+      "preset": "stylesuxx",
+      "text": "N 48° 51.123 E 002° 17.456",
+      "source": "Steganography Online (stylesuxx.github.io/steganography), fichier produit par l’utilisateur le 2026-12-15",
+      "original": {
+        "size": [
+          1448,
+          1086
+        ],
+        "bytes": 3804055,
+        "sha1": "bf38240e91d0b475acde076d56564cfa71de7407"
+      },
+      "crop": "4 premières lignes, pixels identiques (message dans les 144 premiers pixels)"
+    }
+  ]
+}

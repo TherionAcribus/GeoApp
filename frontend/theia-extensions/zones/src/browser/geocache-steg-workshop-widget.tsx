@@ -9,6 +9,7 @@ import { inject, injectable } from '@theia/core/shared/inversify';
 import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
 import { StatefulWidget } from '@theia/core/lib/browser/shell/shell-layout-restorer';
 import { MessageService } from '@theia/core/lib/common/message-service';
+import { PluginExecutorContribution } from '@mysterai/theia-plugins/lib/browser/plugins-contribution';
 import '../../src/browser/style/geocache-steg-workshop.css';
 
 export interface StegWorkshopContext {
@@ -57,7 +58,7 @@ interface ColorReport {
     histograms: Record<string, number[]>;
 }
 
-type SideTab = 'planes' | 'colors';
+type SideTab = 'planes' | 'colors' | 'extract';
 
 const CHANNEL_LABELS: Record<string, string> = {
     R: 'rouge', G: 'vert', B: 'bleu', A: 'alpha', L: 'gris', I: 'indice de palette',
@@ -131,7 +132,10 @@ export class GeocacheStegWorkshopWidget extends ReactWidget implements StatefulW
 
     protected context: StegWorkshopContext | null = null;
 
-    constructor(@inject(MessageService) protected readonly messages: MessageService) {
+    constructor(
+        @inject(MessageService) protected readonly messages: MessageService,
+        @inject(PluginExecutorContribution) protected readonly pluginExecutor: PluginExecutorContribution,
+    ) {
         super();
         this.id = GeocacheStegWorkshopWidget.ID;
         this.title.label = 'Atelier stégano';
@@ -167,6 +171,31 @@ export class GeocacheStegWorkshopWidget extends ReactWidget implements StatefulW
         }
     }
 
+    /** Ouvre le MetaSolver sur un texte extrait, dans le contexte de la géocache. */
+    protected async sendToMetasolver(text: string): Promise<void> {
+        const context = this.context;
+        if (!context) {
+            return;
+        }
+        try {
+            const res = await fetch(`${context.backendBaseUrl}/api/geocaches/${context.geocacheId}`, { credentials: 'include' });
+            const data = res.ok ? await res.json() as Record<string, any> : {};
+            const latitude = typeof data.latitude === 'number' ? data.latitude : undefined;
+            const longitude = typeof data.longitude === 'number' ? data.longitude : undefined;
+            await this.pluginExecutor.openWithContext({
+                geocacheId: context.geocacheId,
+                gcCode: String(data.gc_code || `#${context.geocacheId}`),
+                name: String(data.name || context.imageTitle || 'Géocache'),
+                coordinates: latitude !== undefined && longitude !== undefined
+                    ? { latitude, longitude, coordinatesRaw: data.coordinates_raw || undefined }
+                    : undefined,
+                selectedText: text,
+            }, 'metasolver', false, false);
+        } catch (e) {
+            this.messages.error(`Impossible d'ouvrir le MetaSolver : ${String(e)}`);
+        }
+    }
+
     protected render(): React.ReactNode {
         if (!this.context) {
             return <div className='geoapp-steg-workshop-empty'>Aucune image.</div>;
@@ -177,6 +206,7 @@ export class GeocacheStegWorkshopWidget extends ReactWidget implements StatefulW
                 context={this.context}
                 hostNode={this.node}
                 messages={this.messages}
+                onSendToMetasolver={text => { void this.sendToMetasolver(text); }}
             />
         );
     }
@@ -186,6 +216,7 @@ interface StegWorkshopViewProps {
     context: StegWorkshopContext;
     hostNode: HTMLElement;
     messages: MessageService;
+    onSendToMetasolver: (text: string) => void;
 }
 
 const viewQuery = (params: WorkshopViewParams, frame: number): string => {
@@ -208,7 +239,7 @@ const readError = async (res: Response): Promise<string> => {
     }
 };
 
-const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, messages }) => {
+const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, messages, onSendToMetasolver }) => {
     const { backendBaseUrl, geocacheId, imageId } = context;
     const apiBase = `${backendBaseUrl}/api/geocache-images/${imageId}/steg`;
 
@@ -695,9 +726,21 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                         className={sideTab === 'colors' ? 'is-active' : ''} onClick={() => setSideTab('colors')}>
                         Couleurs
                     </button>
+                    <button type='button' role='tab' aria-selected={sideTab === 'extract'}
+                        className={sideTab === 'extract' ? 'is-active' : ''} onClick={() => setSideTab('extract')}>
+                        Extraction
+                    </button>
                 </div>
 
-                {sideTab === 'colors' ? (
+                {sideTab === 'extract' ? (
+                    <ExtractionPanel
+                        apiBase={apiBase}
+                        frame={frame}
+                        channels={info.channels}
+                        messages={messages}
+                        onSendToMetasolver={onSendToMetasolver}
+                    />
+                ) : sideTab === 'colors' ? (
                     <ColorsPanel
                         report={colorReport}
                         error={colorError}
@@ -984,3 +1027,300 @@ const Histograms: React.FC<{ histograms: Record<string, number[]> }> = ({ histog
         })}
     </div>
 );
+
+// ----------------------------------------------------------------------
+// Onglet Extraction (lot 4)
+// ----------------------------------------------------------------------
+
+interface ExtractionForm {
+    channels: string;
+    bits: number[];
+    bit_order: 'msb' | 'lsb';
+    scan: 'rows' | 'columns';
+    x_reverse: boolean;
+    y_reverse: boolean;
+    byte_order: 'msb' | 'lsb';
+    offset: number;
+    length: 'nul' | 'none' | 'u32be' | 'u32le';
+    text: 'auto' | 'utf8' | 'latin1' | 'utf16be' | 'utf16le' | 'stylesuxx';
+}
+
+interface ExtractionSummary {
+    params_label: string;
+    capacity_bytes: number;
+    bits_per_pixel: number;
+    length: number;
+    stop: string;
+    header_length: number | null;
+    file_type: string | null;
+    file_label: string | null;
+    text: string | null;
+    text_truncated: boolean;
+    hex_dump: string;
+    coordinates: { formatted?: string } | null;
+    looks_encrypted: boolean;
+    warnings: string[];
+}
+
+const STANDARD_FORM: ExtractionForm = {
+    channels: 'RGB', bits: [0], bit_order: 'msb', scan: 'rows', x_reverse: false, y_reverse: false,
+    byte_order: 'msb', offset: 0, length: 'nul', text: 'auto',
+};
+
+/** Préréglages (mêmes valeurs que `lsb.PRESETS` côté backend). */
+const EXTRACTION_PRESETS: Record<string, { label: string; form: ExtractionForm }> = {
+    standard: { label: 'Standard (RGB, bit 0, arrêt au premier octet nul)', form: STANDARD_FORM },
+    stylesuxx: { label: 'Steganography Online (stylesuxx)', form: { ...STANDARD_FORM, length: 'none', text: 'stylesuxx' } },
+    ...Object.fromEntries([1, 2, 3].map(bit => [`bit${bit}`, {
+        label: `Standard sur le bit ${bit}`,
+        form: { ...STANDARD_FORM, bits: [bit] },
+    }])),
+};
+
+const STOP_LABELS: Record<string, string> = {
+    nul: 'arrêt au premier octet nul',
+    length: 'longueur annoncée en tête',
+    max: 'plafond de lecture atteint',
+    end: 'fin de l’image',
+    text: 'fin du texte',
+};
+
+const CHANNEL_SHORTCUTS = ['RGB', 'BGR', 'RGBA', 'R', 'G', 'B', 'A', 'L', 'I'];
+
+interface ExtractionPanelProps {
+    apiBase: string;
+    frame: number;
+    channels: WorkshopChannel[];
+    messages: MessageService;
+    onSendToMetasolver: (text: string) => void;
+}
+
+const ExtractionPanel: React.FC<ExtractionPanelProps> = ({ apiBase, frame, channels, messages, onSendToMetasolver }) => {
+    const [form, setForm] = React.useState<ExtractionForm>(STANDARD_FORM);
+    const [preset, setPreset] = React.useState('standard');
+    const [running, setRunning] = React.useState(false);
+    const [summary, setSummary] = React.useState<ExtractionSummary | null>(null);
+    const [error, setError] = React.useState<string | null>(null);
+    const [showHex, setShowHex] = React.useState(false);
+
+    const available = new Set(channels.map(c => c.id));
+    const maxBits = Math.max(8, ...channels.map(c => c.bits));
+    const shortcuts = CHANNEL_SHORTCUTS.filter(s => [...s].every(c => available.has(c)));
+
+    const update = (changes: Partial<ExtractionForm>): void => {
+        setForm(prev => ({ ...prev, ...changes }));
+        setPreset('custom');
+    };
+
+    const applyPreset = (name: string): void => {
+        setPreset(name);
+        const entry = EXTRACTION_PRESETS[name];
+        if (entry) {
+            setForm(entry.form);
+        }
+    };
+
+    const toggleBit = (bit: number): void => {
+        const bits = form.bits.includes(bit) ? form.bits.filter(b => b !== bit) : [...form.bits, bit].sort((a, b) => a - b);
+        if (bits.length) {
+            update({ bits });
+        }
+    };
+
+    const requestBody = (download: boolean): string => JSON.stringify({
+        ...form, bits: form.bits.join(','), frame, preset: 'custom', download,
+    });
+
+    const run = async (): Promise<void> => {
+        setRunning(true);
+        setError(null);
+        try {
+            const res = await fetch(`${apiBase}/extract`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: requestBody(false),
+            });
+            if (!res.ok) {
+                throw new Error(await readError(res));
+            }
+            setSummary(await res.json() as ExtractionSummary);
+        } catch (e) {
+            setSummary(null);
+            setError(String(e instanceof Error ? e.message : e));
+        } finally {
+            setRunning(false);
+        }
+    };
+
+    const download = async (): Promise<void> => {
+        try {
+            const res = await fetch(`${apiBase}/extract`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: requestBody(true),
+            });
+            if (!res.ok) {
+                throw new Error(await readError(res));
+            }
+            const disposition = res.headers.get('Content-Disposition') || '';
+            const filename = /filename="([^"]+)"/.exec(disposition)?.[1] || 'extraction-lsb.bin';
+            const url = URL.createObjectURL(await res.blob());
+            try {
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        } catch (e) {
+            messages.error(`Téléchargement impossible : ${String(e instanceof Error ? e.message : e)}`);
+        }
+    };
+
+    const copyText = async (): Promise<void> => {
+        if (summary?.text) {
+            await navigator.clipboard.writeText(summary.text);
+            messages.info('Texte copié');
+        }
+    };
+
+    return (
+        <section className='geoapp-steg-extract'>
+            <label className='geoapp-steg-extract-field'>
+                Préréglage
+                <select value={preset} onChange={e => applyPreset(e.target.value)}>
+                    {Object.entries(EXTRACTION_PRESETS).map(([name, entry]) => <option key={name} value={name}>{entry.label}</option>)}
+                    <option value='custom'>Personnalisé</option>
+                </select>
+            </label>
+
+            <label className='geoapp-steg-extract-field'>
+                Canaux, dans l'ordre de lecture
+                <input className='theia-input' value={form.channels}
+                    onChange={e => update({ channels: e.target.value.toUpperCase().replace(/[^RGBALI]/g, '') })} />
+            </label>
+            <div className='geoapp-steg-extract-chips'>
+                {shortcuts.map(s => (
+                    <button key={s} type='button' className={form.channels === s ? 'is-active' : ''} onClick={() => update({ channels: s })}>{s}</button>
+                ))}
+            </div>
+
+            <div className='geoapp-steg-extract-field'>
+                Bits lus dans chaque composante
+                <div className='geoapp-steg-extract-chips'>
+                    {Array.from({ length: maxBits }, (_, i) => i).map(bit => (
+                        <button key={bit} type='button' className={form.bits.includes(bit) ? 'is-active' : ''} onClick={() => toggleBit(bit)}>{bit}</button>
+                    ))}
+                </div>
+            </div>
+            {form.bits.length > 1 ? (
+                <label className='geoapp-steg-extract-field'>
+                    Ordre des bits d'une composante
+                    <select value={form.bit_order} onChange={e => update({ bit_order: e.target.value as ExtractionForm['bit_order'] })}>
+                        <option value='msb'>Bit fort d'abord</option>
+                        <option value='lsb'>Bit faible d'abord</option>
+                    </select>
+                </label>
+            ) : undefined}
+
+            <label className='geoapp-steg-extract-field'>
+                Lecture
+                <select value={form.scan} onChange={e => update({ scan: e.target.value as ExtractionForm['scan'] })}>
+                    <option value='rows'>Ligne par ligne</option>
+                    <option value='columns'>Colonne par colonne</option>
+                </select>
+            </label>
+            <div className='geoapp-steg-extract-checks'>
+                <label><input type='checkbox' checked={form.x_reverse} onChange={e => update({ x_reverse: e.target.checked })} /> De droite à gauche</label>
+                <label><input type='checkbox' checked={form.y_reverse} onChange={e => update({ y_reverse: e.target.checked })} /> De bas en haut</label>
+            </div>
+            <label className='geoapp-steg-extract-field'>
+                Assemblage des octets
+                <select value={form.byte_order} onChange={e => update({ byte_order: e.target.value as ExtractionForm['byte_order'] })}>
+                    <option value='msb'>Premier bit lu = bit fort (habituel)</option>
+                    <option value='lsb'>Premier bit lu = bit faible</option>
+                </select>
+            </label>
+            <label className='geoapp-steg-extract-field'>
+                Premier pixel lu
+                <input className='theia-input' type='number' min={0} value={form.offset}
+                    onChange={e => update({ offset: Math.max(0, Number(e.target.value) || 0) })} />
+            </label>
+            <label className='geoapp-steg-extract-field'>
+                Fin du message
+                <select value={form.length} onChange={e => update({ length: e.target.value as ExtractionForm['length'] })}>
+                    <option value='nul'>Au premier octet nul</option>
+                    <option value='none'>Aucune (tout le flux)</option>
+                    <option value='u32be'>Longueur en tête (4 octets, gros-boutiste)</option>
+                    <option value='u32le'>Longueur en tête (4 octets, petit-boutiste)</option>
+                </select>
+            </label>
+            <label className='geoapp-steg-extract-field'>
+                Décodage du texte
+                <select value={form.text} onChange={e => update({ text: e.target.value as ExtractionForm['text'] })}>
+                    <option value='auto'>Automatique (UTF-8, sinon Latin-1)</option>
+                    <option value='utf8'>UTF-8</option>
+                    <option value='latin1'>Latin-1</option>
+                    <option value='utf16be'>UTF-16 gros-boutiste</option>
+                    <option value='utf16le'>UTF-16 petit-boutiste</option>
+                    <option value='stylesuxx'>Steganography Online (largeur variable)</option>
+                </select>
+            </label>
+
+            <button type='button' className='theia-button' disabled={running || !form.channels} onClick={() => { void run(); }}>
+                <span className={running ? 'codicon codicon-loading codicon-modifier-spin' : 'codicon codicon-play'} /> Extraire
+            </button>
+
+            {error ? <div className='geoapp-steg-workshop-error'>{error}</div> : undefined}
+
+            {summary ? (
+                <div className='geoapp-steg-extract-result'>
+                    <div className='geoapp-steg-workshop-hint'>
+                        {summary.params_label} · {formatCount(summary.length)} octets lus sur {formatCount(summary.capacity_bytes)} possibles
+                        {' · '}{STOP_LABELS[summary.stop] ?? summary.stop}
+                        {summary.header_length !== null ? ` (${formatCount(summary.header_length)} octets annoncés)` : ''}
+                    </div>
+                    {summary.warnings.map(w => <div key={w} className='geoapp-steg-colors-alerts'><span className='codicon codicon-warning' /> {w}</div>)}
+                    {summary.file_label ? <div className='geoapp-steg-extract-file'><span className='codicon codicon-file-zip' /> {summary.file_label} reconnu</div> : undefined}
+                    {summary.coordinates?.formatted ? (
+                        <div className='geoapp-steg-coords'><span className='codicon codicon-location' /> {summary.coordinates.formatted}</div>
+                    ) : undefined}
+                    {summary.text ? (
+                        <pre className='geoapp-steg-workshop-result'>{summary.text}{summary.text_truncated ? '\n…' : ''}</pre>
+                    ) : (
+                        <div className='geoapp-steg-workshop-hint'>Pas de texte lisible avec ces paramètres.</div>
+                    )}
+                    <div className='geoapp-steg-workshop-shortcuts'>
+                        <button type='button' className='theia-button secondary' onClick={() => { void download(); }} title='Enregistrer le flux extrait (16 Mo au plus)'>
+                            <span className='codicon codicon-desktop-download' /> Télécharger
+                        </button>
+                        {summary.text ? (
+                            <button type='button' className='theia-button secondary' onClick={() => { void copyText(); }}>
+                                <span className='codicon codicon-copy' /> Copier
+                            </button>
+                        ) : undefined}
+                        {summary.text ? (
+                            <button type='button' className={`theia-button ${summary.looks_encrypted ? '' : 'secondary'}`}
+                                onClick={() => onSendToMetasolver(summary.text ?? '')}
+                                title={summary.looks_encrypted ? 'Le texte ressemble à un message chiffré' : 'Ouvrir le MetaSolver sur ce texte'}>
+                                <span className='codicon codicon-wand' /> MetaSolver
+                            </button>
+                        ) : undefined}
+                        <button type='button' className='theia-button secondary' onClick={() => setShowHex(v => !v)}>
+                            {showHex ? 'Masquer l’hexadécimal' : 'Hexadécimal'}
+                        </button>
+                    </div>
+                    {summary.looks_encrypted ? (
+                        <div className='geoapp-steg-workshop-hint'>Ce texte ressemble à un message chiffré : essayez le MetaSolver.</div>
+                    ) : undefined}
+                    {showHex ? <pre className='geoapp-steg-workshop-result geoapp-steg-extract-hex'>{summary.hex_dump}</pre> : undefined}
+                </div>
+            ) : undefined}
+        </section>
+    );
+};

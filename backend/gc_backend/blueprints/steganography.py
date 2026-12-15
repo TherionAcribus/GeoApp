@@ -3,6 +3,7 @@
 - Lot 1 : ``carve``, extraction d'un fichier trouvé par l'analyse.
 - Lot 2 : atelier — ``info``, ``render``, ``pixel``, ``derive``.
 - Lot 3 : ``colors`` (inventaire des couleurs et de la palette) ; nouvelles vues de ``render``.
+- Lot 4 : ``extract`` (extraction LSB paramétrable, préréglages).
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from ..database import db
 from ..steganography.loader import ImageLoadError, load_gallery_image
 from ..steganography.signatures import identify
 from ..steganography.transforms import ViewError, encode_png, parse_view_params
-from ..steganography.workshop import color_report_for, open_workshop_image, render_etag, render_png
+from ..steganography.workshop import color_report_for, lsb_extract_for, open_workshop_image, render_etag, render_png
 
 bp = Blueprint('steganography', __name__)
 
@@ -85,6 +86,36 @@ def workshop_colors(image_id: int):
         return jsonify(color_report_for(image_id, frame))
     except Exception as exc:  # noqa: BLE001
         return _workshop_error(exc)
+
+
+@bp.post('/api/geocache-images/<int:image_id>/steg/extract')
+def workshop_extract(image_id: int):
+    """Extraction LSB (corps JSON : ``preset`` et paramètres du § 7 de la spec).
+
+    ``download: true`` renvoie le flux complet en pièce jointe (16 Mo au plus) ;
+    sinon un résumé : texte (4 Ko), vidage hexadécimal, type de fichier, coordonnées.
+    """
+    from ..steganography.lsb import MAX_DOWNLOAD_BYTES, LsbError, parse_lsb_params, summarize
+
+    payload = request.get_json(silent=True) or {}
+    download = bool(payload.get('download'))
+    try:
+        if download:
+            payload = {**payload, 'max_bytes': MAX_DOWNLOAD_BYTES}
+        params = parse_lsb_params(payload)
+        result = lsb_extract_for(image_id, params)
+    except LsbError as exc:
+        return jsonify({'error': str(exc)}), 400
+    except Exception as exc:  # noqa: BLE001
+        return _workshop_error(exc)
+
+    if download:
+        extension = _EXTENSIONS.get(result.file_type or '', 'txt' if result.text else 'bin')
+        content = result.text.encode('utf-8') if params.text == 'stylesuxx' and result.text else result.data
+        return Response(content, mimetype='application/octet-stream', headers={
+            'Content-Disposition': f'attachment; filename="image-{image_id}-lsb.{extension}"',
+        })
+    return jsonify(summarize(result))
 
 
 @bp.post('/api/geocache-images/<int:image_id>/steg/derive')

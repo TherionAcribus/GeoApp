@@ -463,3 +463,92 @@ def case_antialiased_near_white_text() -> Tuple[bytes, Image.Image]:
     ImageDraw.Draw(img).text((10, 10), 'N 48 51.123 E 002', fill=(253, 253, 253), font=ImageFont.load_default(size=24))
     mask = img.convert('L').point(lambda v: 255 if v == 253 else 0)
     return png_bytes(img), mask
+
+
+# ---------------------------------------------------------------------------
+# Cas du lot 4 : extraction LSB
+# ---------------------------------------------------------------------------
+
+def _payload_bits(payload: bytes, byte_order: str) -> list:
+    bits = []
+    for byte in payload:
+        order = range(7, -1, -1) if byte_order == 'msb' else range(8)
+        bits.extend((byte >> i) & 1 for i in order)
+    return bits
+
+
+def embed_lsb(img: Image.Image, payload: bytes, *, channels: str = 'RGB', bits=(0,), bit_order: str = 'msb',
+              scan: str = 'rows', x_reverse: bool = False, y_reverse: bool = False, byte_order: str = 'msb',
+              offset: int = 0, bit_stream: list | None = None) -> Image.Image:
+    """Écrit ``payload`` dans les bits faibles, pixel par pixel, sans aucun raccourci (référence des tests).
+
+    ``channels`` porte sur les bandes de ``img`` (``RGB``, ``RGBA``…) ou ``I`` pour les indices d'une image ``P``.
+    """
+    width, height = img.size
+    if img.mode == 'P':
+        bands = {'I': bytearray(img.tobytes())}
+    else:
+        bands = {name: bytearray(band.tobytes()) for name, band in zip(img.mode, img.split())}
+    ordered = sorted(bits, reverse=bit_order == 'msb')
+    sources = [(c, b) for c in channels for b in ordered]
+    if scan == 'rows':
+        coords = [(x, y) for y in range(height) for x in range(width)]
+    else:
+        coords = [(x, y) for x in range(width) for y in range(height)]
+    coords = [(width - 1 - x if x_reverse else x, height - 1 - y if y_reverse else y) for x, y in coords][offset:]
+    stream = bit_stream if bit_stream is not None else _payload_bits(payload, byte_order)
+    if len(stream) > len(coords) * len(sources):
+        raise ValueError('message trop long pour cette image')
+    for i, bit_value in enumerate(stream):
+        x, y = coords[i // len(sources)]
+        channel, bit = sources[i % len(sources)]
+        index = y * width + x
+        bands[channel][index] = (bands[channel][index] & ~(1 << bit)) | (bit_value << bit)
+    if img.mode == 'P':
+        out = Image.frombytes('P', img.size, bytes(bands['I']))
+        out.putpalette(img.getpalette())
+        return out
+    return Image.merge(img.mode, [Image.frombytes('L', img.size, bytes(bands[name])) for name in img.mode])
+
+
+LSB_CASES: Dict[str, Tuple[Dict[str, object], Callable[[], bytes], bytes]] = {}
+"""Nom → (paramètres d'extraction, fabrique de l'image, octets attendus)."""
+
+
+def _lsb_case(name: str, params: Dict[str, object], payload: bytes, *, host=None, expected: bytes | None = None,
+              embed: Dict[str, object] | None = None) -> None:
+    def build() -> bytes:
+        image = host() if host else _photo_like()
+        return png_bytes(embed_lsb(image, payload, **(embed or {k: v for k, v in params.items() if k in (
+            'channels', 'bits', 'bit_order', 'scan', 'x_reverse', 'y_reverse', 'byte_order', 'offset')})))
+    LSB_CASES[name] = (params, build, expected if expected is not None else payload)
+
+
+_lsb_case('rgb_bit0_coords', {'channels': 'RGB', 'bits': (0,), 'length': 'nul'},
+          COORDS_TEXT.encode('utf-8') + b'\x00', expected=COORDS_TEXT.encode('utf-8'))
+_lsb_case('bit1_gc6adwa', {'channels': 'RGB', 'bits': (1,), 'length': 'nul'},
+          b'Le message est dans le bit 1\x00', expected=b'Le message est dans le bit 1')
+_lsb_case('bgr_columns', {'channels': 'BGR', 'bits': (0,), 'scan': 'columns', 'length': 'nul'},
+          b'Lecture par colonnes, ordre BGR\x00', expected=b'Lecture par colonnes, ordre BGR')
+_lsb_case('reversed_lsb_first', {'channels': 'RGB', 'bits': (0, 1), 'bit_order': 'lsb', 'byte_order': 'lsb',
+                                 'x_reverse': True, 'y_reverse': True, 'length': 'nul'},
+          b'Deux bits, tout a l\'envers\x00', expected=b'Deux bits, tout a l\'envers')
+_lsb_case('u32be_header', {'channels': 'RGB', 'bits': (0,), 'length': 'u32be'},
+          (17).to_bytes(4, 'big') + b'Longueur en tete!' + b'suite ignoree', expected=b'Longueur en tete!')
+_lsb_case('offset_red_only', {'channels': 'R', 'bits': (0,), 'offset': 100, 'length': 'nul'},
+          b'Depart au pixel 100\x00', expected=b'Depart au pixel 100')
+_lsb_case('zip_in_lsb', {'channels': 'RGB', 'bits': (0,), 'length': 'none'},
+          zip_bytes({'final.txt': COORDS_TEXT}), expected=b'')
+_lsb_case('palette_index', {'channels': 'I', 'bits': (0,), 'length': 'nul'}, b'Indices\x00', expected=b'Indices',
+          host=lambda: _photo_like(seed=13).convert('P', palette=Image.Palette.ADAPTIVE, colors=200))
+
+
+def stylesuxx_image(text: str, *, size=(120, 80), seed=21) -> bytes:
+    """Image encodée comme le fait Steganography Online : bit 0 effacé partout, puis le message."""
+    from gc_backend.steganography.lsb import encode_variable_width
+
+    img = _photo_like(size, seed=seed).convert('RGBA')
+    r, g, b, a = img.split()
+    cleared = Image.merge('RGBA', [band.point(lambda v: v & 0xFE) for band in (r, g, b)] + [a])
+    stream = [int(c) for c in encode_variable_width(text).decode('ascii')]
+    return png_bytes(embed_lsb(cleared, b'', channels='RGB', bit_stream=stream))

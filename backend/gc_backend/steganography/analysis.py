@@ -94,12 +94,15 @@ def analyze_image_bytes(
     mode: str = 'rapide',
     source_url: Optional[str] = None,
     used_original: bool = False,
+    lsb_params: Optional[Any] = None,
 ) -> ImageAnalysis:
     """Analyse les octets d'une image.
 
     ``source_url`` est l'URL d'origine de l'image (pour les avertissements
     d'hébergement) ; ``used_original`` indique que la version la plus grande
     a été téléchargée à la place de la version réduite de la galerie.
+    ``lsb_params`` (``lsb.LsbParams``) : en mode ``personnalise``, extraction
+    LSB avec ces paramètres, même sur un JPEG (spec § 8.2).
     """
     if mode not in MODES:
         mode = 'rapide'
@@ -140,6 +143,8 @@ def analyze_image_bytes(
     result.findings.extend(_embedded_findings(raw, st))
     result.findings.extend(_metadata_findings(raw, st))
     result.findings.extend(_unknown_block_findings(raw, st))
+    if mode == 'personnalise' and lsb_params is not None:
+        result.findings.extend(_lsb_findings(raw, lsb_params, result))
     result.findings.sort(key=lambda f: (-f.relevance, f.offset if f.offset is not None else -1))
     return result
 
@@ -402,3 +407,43 @@ def _block_finding(raw: bytes, seg, relevance_range, *, title: str, detail: str)
         coordinates=coords,
         data={'block': seg.name},
     )
+
+
+# ---------------------------------------------------------------------------
+# Extraction LSB (mode personnalisé, lot 4)
+# ---------------------------------------------------------------------------
+
+LSB_TEXT_RANGE = (40, 85)
+
+
+def _lsb_findings(raw: bytes, params: Any, result: ImageAnalysis) -> List[Finding]:
+    from .lsb import LsbError, extract
+    from .transforms import ViewError, WorkshopImage
+
+    try:
+        extraction = extract(WorkshopImage(raw).frame(params.frame), params)
+    except (LsbError, ViewError) as exc:
+        result.warnings.append(f'Extraction LSB impossible : {exc}')
+        return []
+    result.warnings.extend(extraction.warnings)
+    label = params.describe()
+    if extraction.file_type:
+        return [_file_finding(
+            extraction.data, extraction.file_type, offset=None,
+            title=f'{label_for(extraction.file_type)} extraite des bits faibles ({label})',
+            detail=f'{len(extraction.data)} octets lus dans les bits faibles des pixels.',
+        )]
+    text = (extraction.text or '').strip()
+    if len(text) < 4:
+        result.notes.append(f'Bits faibles ({label}) : aucun texte lisible.')
+        return []
+    relevance, coords = text_relevance(text, *LSB_TEXT_RANGE)
+    return [Finding(
+        kind='lsb_text',
+        title=f'Texte extrait des bits faibles ({label})',
+        relevance=relevance,
+        detail=f'{len(text)} caractères lus dans les bits faibles des pixels.',
+        preview=text[:2000] + ('…' if len(text) > 2000 else ''),
+        coordinates=coords,
+        data={'params': label},
+    )]

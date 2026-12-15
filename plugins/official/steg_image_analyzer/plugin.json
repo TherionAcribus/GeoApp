@@ -25,9 +25,79 @@
       "type": "select",
       "label": "Analyse",
       "options": [
-        { "value": "rapide", "label": "Rapide — structure du fichier et métadonnées" }
+        { "value": "rapide", "label": "Rapide — structure du fichier et métadonnées" },
+        { "value": "personnalise", "label": "Personnalisé — en plus, extraction LSB avec les paramètres ci-dessous" }
       ],
       "default": "rapide",
+      "required": false
+    },
+    "preset": {
+      "type": "select",
+      "label": "Préréglage LSB (mode personnalisé)",
+      "options": [
+        { "value": "custom", "label": "Aucun — paramètres ci-dessous" },
+        { "value": "standard", "label": "Standard (RGB, bit 0, arrêt au premier octet nul)" },
+        { "value": "stylesuxx", "label": "Steganography Online (stylesuxx)" }
+      ],
+      "default": "custom",
+      "required": false
+    },
+    "channels": {
+      "type": "string",
+      "label": "Canaux lus, dans l'ordre (R, G, B, A, L, I)",
+      "default": "RGB",
+      "required": false
+    },
+    "bits": {
+      "type": "string",
+      "label": "Positions de bits (ex. 0, ou 0,1)",
+      "default": "0",
+      "required": false
+    },
+    "scan": {
+      "type": "select",
+      "label": "Lecture",
+      "options": [
+        { "value": "rows", "label": "Ligne par ligne" },
+        { "value": "columns", "label": "Colonne par colonne" }
+      ],
+      "default": "rows",
+      "required": false
+    },
+    "byte_order": {
+      "type": "select",
+      "label": "Assemblage des octets",
+      "options": [
+        { "value": "msb", "label": "Premier bit lu = bit fort (habituel)" },
+        { "value": "lsb", "label": "Premier bit lu = bit faible" }
+      ],
+      "default": "msb",
+      "required": false
+    },
+    "length": {
+      "type": "select",
+      "label": "Fin du message",
+      "options": [
+        { "value": "nul", "label": "Au premier octet nul" },
+        { "value": "none", "label": "Aucune (tout le flux)" },
+        { "value": "u32be", "label": "Longueur en tête (4 octets, gros-boutiste)" },
+        { "value": "u32le", "label": "Longueur en tête (4 octets, petit-boutiste)" }
+      ],
+      "default": "nul",
+      "required": false
+    },
+    "text_encoding": {
+      "type": "select",
+      "label": "Décodage du texte",
+      "options": [
+        { "value": "auto", "label": "Automatique (UTF-8, sinon Latin-1)" },
+        { "value": "utf8", "label": "UTF-8" },
+        { "value": "latin1", "label": "Latin-1" },
+        { "value": "utf16be", "label": "UTF-16 gros-boutiste" },
+        { "value": "utf16le", "label": "UTF-16 petit-boutiste" },
+        { "value": "stylesuxx", "label": "Steganography Online (largeur variable)" }
+      ],
+      "default": "auto",
       "required": false
     }
   },

@@ -160,3 +160,25 @@ def test_unreadable_image_is_an_error(app, downloads):
 def test_unknown_geocache_is_an_error(app):
     result = StegImageAnalyzerPlugin().execute({'geocache_id': 'GCNOPE'})
     assert result['status'] == 'error'
+
+
+def test_custom_mode_extracts_lsb(app, downloads):
+    from tests.steganography_corpus import LSB_CASES
+
+    served, _ = downloads
+    _, build, _ = LSB_CASES['rgb_bit0_coords']
+    served['https://example.org/lsb.png'] = build()
+    result = StegImageAnalyzerPlugin().execute({
+        'images': ['https://example.org/lsb.png'], 'mode': 'personnalise',
+        'preset': 'custom', 'channels': 'RGB', 'bits': '0', 'scan': 'rows', 'byte_order': 'msb',
+        'length': 'nul', 'text_encoding': 'auto', 'text': 'description de la cache',
+    })
+    assert result['status'] == 'ok'
+    assert result['results'][0]['metadata']['kind'] == 'lsb_text'
+    assert result['primary_coordinates'] is not None
+
+
+def test_custom_mode_rejects_bad_params(app):
+    result = StegImageAnalyzerPlugin().execute({'images': ['https://example.org/x.png'], 'mode': 'personnalise', 'channels': 'XYZ'})
+    assert result['status'] == 'error'
+    assert 'LSB' in result['summary']

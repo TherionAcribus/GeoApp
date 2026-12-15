@@ -378,3 +378,79 @@
     margin: 6px 0 0;
     min-width: 0;
 }
+
+/* --- Onglet Extraction (lot 4) --- */
+.geoapp-steg-extract {
+    display: grid;
+    gap: 6px;
+    font-size: 12px;
+}
+
+.geoapp-steg-extract-field {
+    display: grid;
+    gap: 3px;
+}
+
+.geoapp-steg-extract-field select,
+.geoapp-steg-extract-field input {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.geoapp-steg-extract-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+}
+
+.geoapp-steg-extract-chips button {
+    min-width: 24px;
+    padding: 1px 5px;
+    font-family: var(--theia-code-font-family);
+    font-size: 11px;
+    color: var(--theia-foreground);
+    background: var(--theia-button-secondaryBackground);
+    border: 1px solid var(--theia-panel-border);
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.geoapp-steg-extract-chips button.is-active {
+    color: var(--theia-button-foreground);
+    background: var(--theia-button-background);
+}
+
+.geoapp-steg-extract-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.geoapp-steg-extract > .theia-button {
+    justify-self: start;
+    margin: 4px 0;
+    min-width: 0;
+}
+
+.geoapp-steg-extract-result {
+    display: grid;
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--theia-panel-border);
+}
+
+.geoapp-steg-extract-file {
+    font-weight: 600;
+}
+
+.geoapp-steg-extract-hex {
+    font-size: 11px;
+    white-space: pre;
+    word-break: normal;
+    overflow-x: auto;
+}
+
+.geoapp-steg-coords {
+    font-family: var(--theia-code-font-family);
+    color: var(--theia-testing-iconPassed, #73c991);
+}

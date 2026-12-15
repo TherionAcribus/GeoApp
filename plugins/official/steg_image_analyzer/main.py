@@ -7,7 +7,8 @@ appelle le moteur et met les résultats au format standard.
 Entrées :
 - ``images`` : liste d'entrées ``{"id": <id galerie>, "url": ...}`` (ou d'URL) ;
 - ``geocache_id`` : à défaut d'``images``, toutes les images d'origine de la cache ;
-- ``mode`` : ``rapide`` (seul mode du lot 1).
+- ``mode`` : ``rapide``, ou ``personnalise`` (extraction LSB en plus, avec ``preset``,
+  ``channels``, ``bits``, ``scan``, ``byte_order``, ``length``, ``text_encoding`` : voir ``lsb.parse_lsb_params``).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from typing import Any, Dict, List, Optional
 try:
     from gc_backend.steganography import analyze_image_bytes
     from gc_backend.steganography.loader import ImageLoadError, load_gallery_image, load_image
+    from gc_backend.steganography.lsb import LsbError, parse_lsb_params
     from gc_backend.steganography.results import NOTABLE_RELEVANCE
 except ImportError:  # exécution hors backend (tests directs)
     import pathlib as _pathlib
@@ -26,6 +28,7 @@ except ImportError:  # exécution hors backend (tests directs)
     _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[3] / "backend"))
     from gc_backend.steganography import analyze_image_bytes
     from gc_backend.steganography.loader import ImageLoadError, load_gallery_image, load_image
+    from gc_backend.steganography.lsb import LsbError, parse_lsb_params
     from gc_backend.steganography.results import NOTABLE_RELEVANCE
 
 PLUGIN_NAME = "steg_image_analyzer"
@@ -45,6 +48,13 @@ class StegImageAnalyzerPlugin:
     def execute(self, inputs: Dict[str, Any]) -> Dict[str, Any]:
         start = time.time()
         mode = str(inputs.get("mode") or "rapide")
+        lsb_params = None
+        if mode == "personnalise":
+            try:
+                # « text » est l'entrée texte réservée des plugins : l'encodage arrive par « text_encoding ».
+                lsb_params = parse_lsb_params({**inputs, "text": inputs.get("text_encoding")})
+            except LsbError as exc:
+                return self._error(f"Paramètres LSB invalides : {exc}", start)
         targets = self._explicit_targets(inputs)
         if not targets:
             geocache_id = inputs.get("geocache_id")
@@ -67,7 +77,7 @@ class StegImageAnalyzerPlugin:
         results: List[Dict[str, Any]] = []
         primary_coordinates: Optional[Dict[str, Any]] = None
         for target in targets:
-            entry = self._analyze_target(target, mode)
+            entry = self._analyze_target(target, mode, lsb_params)
             images.append(entry)
             for finding in entry.get("findings", []):
                 if finding["relevance"] < DISPLAY_RELEVANCE:
@@ -150,7 +160,7 @@ class StegImageAnalyzerPlugin:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _analyze_target(target: Dict[str, Any], mode: str) -> Dict[str, Any]:
+    def _analyze_target(target: Dict[str, Any], mode: str, lsb_params: Any = None) -> Dict[str, Any]:
         base = {"image_id": target.get("id"), "image_url": target.get("url")}
         try:
             if target.get("id") is not None:
@@ -167,6 +177,7 @@ class StegImageAnalyzerPlugin:
             mode=mode,
             source_url=loaded.source_url,
             used_original=loaded.used_original,
+            lsb_params=lsb_params,
         )
         return {
             **base,

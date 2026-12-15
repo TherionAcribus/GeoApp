@@ -150,6 +150,12 @@ L'onglet **Couleurs** du panneau de droite traque les couleurs truquées :
 - **Égalisation** et **Amplifier** (les 1 à 4 bits faibles d'un canal) : font ressortir des écarts de quelques niveaux.
 - **Histogrammes** de chaque canal.
 
+L'onglet **Extraction** lit un message caché dans les bits faibles des pixels :
+
+- **Préréglage** : *Standard* (rouge, vert, bleu, bit 0), *Steganography Online* (le site stylesuxx.github.io, souvent cité dans les listings ; GeoApp relit aussi les emoji et les caractères comme « œ » ou « € » que le site lui-même ne sait pas relire), ou *Standard sur le bit 1, 2 ou 3* (certaines caches cachent leur message dans un autre bit que le dernier).
+- **Paramètres** pour les cas particuliers : canaux et leur ordre (ex. `BGR`), bits lus, lecture par colonnes ou à l'envers, premier pixel, fin du message (octet nul ou longueur en tête), décodage du texte.
+- **Extraire** affiche le texte trouvé (et les coordonnées éventuelles en vert), ou le type de fichier reconnu (archive ZIP…). **Télécharger** enregistre le flux, **Copier** copie le texte, **MetaSolver** ouvre le MetaSolver sur ce texte s'il est encore chiffré.
+
 En bas, trois boutons agissent sur la vue affichée :
 
 | Bouton | Action |
