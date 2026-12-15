@@ -11,7 +11,7 @@ import { GeoAppAiExecutionRecord } from '@mysterai/theia-plugins/lib/common/ai-m
 import { PluginsService } from '@mysterai/theia-plugins/lib/common/plugin-protocol';
 import { ContextMenu, ContextMenuItem } from './context-menu';
 import { GalleryFilter, isAnalyzedImage } from './gallery-images';
-import { StegFinding, StegInspectorSection, buildStegFeature, getStegFeature, hasNotableStegFeature } from './geocache-images-steg';
+import { StegFinding, StegInspectorSection, StegWorkshopTarget, buildStegFeature, getStegFeature, hasNotableStegFeature } from './geocache-images-steg';
 import { GalleryViewer } from './gallery-viewer';
 import { formatGeocacheVisionPluginModel } from './geocache-details-preferences-controller';
 import { SectionTitle } from './geocache-section';
@@ -1983,14 +1983,17 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
     // Stéganographie : le backend choisit lui-même les octets (version la plus
     // grande des images geocaching.com, sinon le fichier stocké) — pas besoin
     // de stocker l'image avant, contrairement à l'Exif.
-    const analyzeStegFromImage = async (imageId: number): Promise<void> => {
+    const analyzeStegFromImage = async (imageId: number, mode: 'rapide' | 'approfondi' = 'rapide'): Promise<void> => {
         const img = images.find(i => i.id === imageId) ?? visibleImages.find(i => i.id === imageId);
         if (!img) {
             return;
         }
         setBusyImage(imageId, true);
         const progress = await messages.showProgress(
-            { text: 'Analyse stéganographique...', options: { cancelable: false, location: 'notification' } }
+            {
+                text: mode === 'approfondi' ? 'Analyse stéganographique approfondie (jusqu’à 30 s)...' : 'Analyse stéganographique...',
+                options: { cancelable: false, location: 'notification' },
+            }
         );
         try {
             const res = await fetch(`${backendBaseUrl}/api/plugins/steg_image_analyzer/execute`, {
@@ -2000,7 +2003,7 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                 body: JSON.stringify({
                     inputs: {
                         images: [{ id: imageId, url: img.url || img.source_url }],
-                        mode: 'rapide',
+                        mode,
                     }
                 }),
             });
@@ -2129,7 +2132,7 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
         }));
     };
 
-    const openStegWorkshop = (imageId: number): void => {
+    const openStegWorkshop = (imageId: number, target?: StegWorkshopTarget): void => {
         const img = visibleImages.find(i => i.id === imageId);
         if (!img) {
             return;
@@ -2140,6 +2143,9 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                 geocacheId,
                 imageId,
                 imageTitle: (img.title || '').trim() || undefined,
+                // Cible facultative : l'atelier s'ouvre sur le plan, l'onglet ou l'extraction de l'indice.
+                target,
+                requestId: target ? Date.now() : undefined,
             }
         }));
     };
@@ -2466,8 +2472,13 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
             disabled: isContextMenuImageBusy,
         },
         {
-            label: 'Analyse stégano (plugin)',
-            action: () => { void analyzeStegFromImage(contextMenu.imageId); },
+            label: 'Analyse stégano rapide',
+            action: () => { void analyzeStegFromImage(contextMenu.imageId, 'rapide'); },
+            disabled: isContextMenuImageBusy || isMissingLocalImage(contextMenuImage),
+        },
+        {
+            label: 'Analyse stégano approfondie (≈15 s)',
+            action: () => { void analyzeStegFromImage(contextMenu.imageId, 'approfondi'); },
             disabled: isContextMenuImageBusy || isMissingLocalImage(contextMenuImage),
         },
         {
@@ -2777,8 +2788,13 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                         },
                         { separator: true } as ContextMenuItem,
                         {
-                            label: 'Analyse stégano',
-                            action: () => { void analyzeStegFromImage(selectedImage.id); },
+                            label: 'Analyse stégano rapide',
+                            action: () => { void analyzeStegFromImage(selectedImage.id, 'rapide'); },
+                            disabled: selectedIsBusy || selectedIsMissing,
+                        },
+                        {
+                            label: 'Analyse stégano approfondie (≈15 s)',
+                            action: () => { void analyzeStegFromImage(selectedImage.id, 'approfondi'); },
                             disabled: selectedIsBusy || selectedIsMissing,
                         },
                         {
@@ -3058,6 +3074,7 @@ export const GeocacheImagesPanel: React.FC<GeocacheImagesPanelProps> = ({
                                             feature={selectedStegFeature}
                                             disabled={selectedIsBusy}
                                             onExtract={finding => { void extractStegFinding(selectedImage.id, finding); }}
+                                            onOpenWorkshop={target => openStegWorkshop(selectedImage.id, target)}
                                         />
                                     ) : undefined}
 

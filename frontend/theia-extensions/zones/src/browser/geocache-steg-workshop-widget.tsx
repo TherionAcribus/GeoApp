@@ -12,11 +12,22 @@ import { MessageService } from '@theia/core/lib/common/message-service';
 import { PluginExecutorContribution } from '@mysterai/theia-plugins/lib/browser/plugins-contribution';
 import '../../src/browser/style/geocache-steg-workshop.css';
 
+export interface StegWorkshopTarget {
+    tab?: 'planes' | 'colors' | 'extract';
+    view?: { t: string; c?: string; bit?: number };
+    extract?: Record<string, unknown>;
+    frame?: number;
+}
+
 export interface StegWorkshopContext {
     backendBaseUrl: string;
     geocacheId: number;
     imageId: number;
     imageTitle?: string;
+    /** Indice à montrer à l'ouverture (depuis l'inspecteur de la galerie). */
+    target?: StegWorkshopTarget;
+    /** Change à chaque ouverture ciblée : l'atelier repart de cette cible. */
+    requestId?: number;
 }
 
 interface WorkshopViewParams {
@@ -161,7 +172,11 @@ export class GeocacheStegWorkshopWidget extends ReactWidget implements StatefulW
 
     // Restauration de l'onglet au redémarrage de l'application.
     storeState(): object | undefined {
-        return this.context ?? undefined;
+        if (!this.context) {
+            return undefined;
+        }
+        const { target: _target, requestId: _requestId, ...context } = this.context;
+        return context;
     }
 
     restoreState(state: object): void {
@@ -202,7 +217,7 @@ export class GeocacheStegWorkshopWidget extends ReactWidget implements StatefulW
         }
         return (
             <StegWorkshopView
-                key={`${this.context.imageId}`}
+                key={`${this.context.imageId}-${this.context.requestId ?? 0}`}
                 context={this.context}
                 hostNode={this.node}
                 messages={this.messages}
@@ -245,7 +260,8 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
 
     const [info, setInfo] = React.useState<WorkshopInfo | null>(null);
     const [error, setError] = React.useState<string | null>(null);
-    const [frame, setFrame] = React.useState(0);
+    const target = context.target;
+    const [frame, setFrame] = React.useState(target?.frame ?? 0);
     const [viewIndex, setViewIndex] = React.useState(0);
     const [zoom, setZoom] = React.useState<number | null>(null);
     const [invertDisplay, setInvertDisplay] = React.useState(false);
@@ -256,7 +272,8 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
     const [actionResult, setActionResult] = React.useState<ActionResult | null>(null);
     // Vue hors de la suite de navigation (couleur isolée, nouveau tirage…).
     const [customView, setCustomView] = React.useState<WorkshopView | null>(null);
-    const [sideTab, setSideTab] = React.useState<SideTab>('planes');
+    const [sideTab, setSideTab] = React.useState<SideTab>(target?.tab ?? 'planes');
+    const targetAppliedRef = React.useRef(false);
     const [colorReport, setColorReport] = React.useState<ColorReport | null>(null);
     const [colorReportFrame, setColorReportFrame] = React.useState<number | null>(null);
     const [colorError, setColorError] = React.useState<string | null>(null);
@@ -348,6 +365,15 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
         const seed = nextSeedRef.current++;
         jumpToView({ t, seed });
     }, [view, jumpToView]);
+
+    // Vue de l'indice, appliquée une fois les vues connues.
+    React.useEffect(() => {
+        if (targetAppliedRef.current || !views.length || !target?.view) {
+            return;
+        }
+        targetAppliedRef.current = true;
+        jumpToView(target.view);
+    }, [views, target, jumpToView]);
 
     const isolateColor = React.useCallback((hex: string, tol: number = tolerance) => {
         jumpToView({ t: 'color_isolate', color: hex.replace('#', '').toUpperCase(), tol });
@@ -736,6 +762,7 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                     <ExtractionPanel
                         apiBase={apiBase}
                         frame={frame}
+                        initial={target?.extract}
                         channels={info.channels}
                         messages={messages}
                         onSendToMetasolver={onSendToMetasolver}
@@ -1090,14 +1117,45 @@ const CHANNEL_SHORTCUTS = ['RGB', 'BGR', 'RGBA', 'R', 'G', 'B', 'A', 'L', 'I'];
 interface ExtractionPanelProps {
     apiBase: string;
     frame: number;
+    /** Réglages d'un indice trouvé par l'analyse : appliqués et lancés à l'ouverture. */
+    initial?: Record<string, unknown>;
     channels: WorkshopChannel[];
     messages: MessageService;
     onSendToMetasolver: (text: string) => void;
 }
 
-const ExtractionPanel: React.FC<ExtractionPanelProps> = ({ apiBase, frame, channels, messages, onSendToMetasolver }) => {
-    const [form, setForm] = React.useState<ExtractionForm>(STANDARD_FORM);
-    const [preset, setPreset] = React.useState('standard');
+const formFromInitial = (initial: Record<string, unknown>): ExtractionForm => {
+    const preset = typeof initial.preset === 'string' ? EXTRACTION_PRESETS[initial.preset] : undefined;
+    if (preset) {
+        return preset.form;
+    }
+    const pick = <K extends keyof ExtractionForm>(key: K, allowed?: readonly string[]): ExtractionForm[K] => {
+        const value = initial[key];
+        if (value === undefined || value === null || (allowed && !allowed.includes(String(value)))) {
+            return STANDARD_FORM[key];
+        }
+        return value as ExtractionForm[K];
+    };
+    const bits = Array.isArray(initial.bits) ? initial.bits.filter((b): b is number => typeof b === 'number') : STANDARD_FORM.bits;
+    return {
+        channels: typeof initial.channels === 'string' ? initial.channels : STANDARD_FORM.channels,
+        bits: bits.length ? bits : STANDARD_FORM.bits,
+        bit_order: pick('bit_order', ['msb', 'lsb']),
+        scan: pick('scan', ['rows', 'columns']),
+        x_reverse: Boolean(initial.x_reverse),
+        y_reverse: Boolean(initial.y_reverse),
+        byte_order: pick('byte_order', ['msb', 'lsb']),
+        offset: typeof initial.offset === 'number' ? initial.offset : 0,
+        length: pick('length', ['nul', 'none', 'u32be', 'u32le']),
+        text: pick('text', ['auto', 'utf8', 'latin1', 'utf16be', 'utf16le', 'stylesuxx']),
+    };
+};
+
+const ExtractionPanel: React.FC<ExtractionPanelProps> = ({ apiBase, frame, initial, channels, messages, onSendToMetasolver }) => {
+    const [form, setForm] = React.useState<ExtractionForm>(() => (initial ? formFromInitial(initial) : STANDARD_FORM));
+    const [preset, setPreset] = React.useState(() => (
+        initial ? (typeof initial.preset === 'string' && EXTRACTION_PRESETS[initial.preset] ? initial.preset : 'custom') : 'standard'
+    ));
     const [running, setRunning] = React.useState(false);
     const [summary, setSummary] = React.useState<ExtractionSummary | null>(null);
     const [error, setError] = React.useState<string | null>(null);
@@ -1181,6 +1239,15 @@ const ExtractionPanel: React.FC<ExtractionPanelProps> = ({ apiBase, frame, chann
             messages.error(`Téléchargement impossible : ${String(e instanceof Error ? e.message : e)}`);
         }
     };
+
+    // Ouvert depuis un indice : l'extraction est lancée tout de suite.
+    const autoRunRef = React.useRef(Boolean(initial));
+    React.useEffect(() => {
+        if (autoRunRef.current) {
+            autoRunRef.current = false;
+            void run();
+        }
+    });
 
     const copyText = async (): Promise<void> => {
         if (summary?.text) {

@@ -115,14 +115,21 @@ Cliquez sur **Sauvegarder** pour enregistrer les modifications de titre, note, Q
 
 ### Analyse stéganographique
 
-L'action **Analyse stégano** (menu `…` ou clic droit) cherche ce qu'un propriétaire a pu cacher dans le **fichier** de l'image, sans que cela se voie à l'écran :
+L'action **Analyse stégano** (menu `…` ou clic droit) existe en deux versions :
+
+- **rapide** (1 à 2 secondes) : les réglages les plus courants ;
+- **approfondie** (jusqu'à une quinzaine de secondes sur une grande image) : des milliers de combinaisons, à lancer quand la rapide n'a rien donné.
+
+Elle cherche ce qu'un propriétaire a pu cacher dans le **fichier** de l'image, sans que cela se voie à l'écran :
 
 - une archive, une image ou du texte **ajouté après la fin** de l'image ;
 - un fichier glissé à l'intérieur ;
 - du texte écrit dans les **métadonnées** (commentaire, description, mots-clés…) ;
 - des blocs de données qu'aucun logiciel connu n'écrit.
+- un texte, des coordonnées ou un fichier dans les **bits faibles** des pixels, y compris au format de Steganography Online ;
+- un **dessin ou un QR code** dans un plan de bits, des couleurs **sous les pixels transparents**, des **couleurs presque identiques** ou des doublons de palette.
 
-Chaque résultat est classé (**très fort**, **fort**, **à voir**), avec un aperçu du contenu. Des coordonnées trouvées sont affichées en vert. Le bouton **Extraire** enregistre le fichier caché sur votre poste, par exemple un ZIP à ouvrir.
+Chaque résultat est classé (**très fort**, **fort**, **à voir**), avec un aperçu du contenu. Le bouton **Voir dans l'atelier** ouvre l'atelier directement sur le plan, la vue ou l'extraction qui montre l'indice. Des coordonnées trouvées sont affichées en vert. Le bouton **Extraire** enregistre le fichier caché sur votre poste, par exemple un ZIP à ouvrir.
 
 > ⚠️ geocaching.com convertit en JPEG toutes les images envoyées sur ses serveurs. Pour ces images, l'analyse vous le signale : ce qui était caché dans les pixels n'a pas survécu. Les énigmes de ce type utilisent des images hébergées ailleurs.
 

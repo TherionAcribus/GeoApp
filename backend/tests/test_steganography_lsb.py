@@ -193,7 +193,8 @@ def test_custom_mode_on_clean_image_adds_only_a_note():
     assert not [f for f in analysis.findings if f.kind == 'lsb_text' and f.relevance >= 50]
 
 
-def test_rapid_mode_ignores_lsb_params():
-    params, build, _ = LSB_CASES['rgb_bit0_coords']
-    analysis = analyze_image_bytes(build(), mode='rapide', lsb_params=parse_lsb_params(params))
-    assert not [f for f in analysis.findings if f.kind == 'lsb_text']
+def test_rapid_mode_finds_lsb_by_itself():
+    """Le mode rapide n'a pas besoin des paramètres : il essaie les combinaisons courantes (lot 5)."""
+    _, build, _ = LSB_CASES['rgb_bit0_coords']
+    analysis = analyze_image_bytes(build(), mode='rapide')
+    assert analysis.findings[0].kind == 'lsb_text' and analysis.findings[0].coordinates

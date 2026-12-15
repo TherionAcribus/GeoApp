@@ -1,13 +1,13 @@
 # Stéganographie des images — documentation technique
 
-> État au 2026-12-15 : **lots 1 à 4 livrés** (structure du fichier et métadonnées ; atelier, socle ; couleurs et palettes ; extraction LSB). Spec et lots suivants : [steganographie-spec.md](steganographie-spec.md).
+> État au 2026-12-15 : **lots 1 à 5 livrés** (structure du fichier et métadonnées ; atelier, socle ; couleurs et palettes ; extraction LSB ; analyse automatique). Spec et lots suivants : [steganographie-spec.md](steganographie-spec.md).
 
 ## 1. Vue d'ensemble
 
 | Pièce | Fichier | Rôle |
 |---|---|---|
 | Moteur | `backend/gc_backend/steganography/` | Reçoit des octets et rend des résultats sérialisables. Ni Flask ni base, sauf `loader.py` et `workshop.py`. |
-| Plugin | `plugins/official/steg_image_analyzer/` | Modes `rapide` et `personnalise` (extraction LSB en plus). Lit les entrées, charge les octets via `loader`, appelle le moteur, met en forme. `heavy_cpu` : exécuté dans le sous-processus worker. |
+| Plugin | `plugins/official/steg_image_analyzer/` | Modes `rapide`, `approfondi` et `personnalise`. Lit les entrées, charge les octets via `loader`, appelle le moteur, met en forme. `heavy_cpu` : exécuté dans le sous-processus worker. |
 | Routes | `backend/gc_backend/blueprints/steganography.py` | `carve` (lot 1) ; `info`, `render`, `pixel`, `derive` (atelier, lot 2). |
 | Galerie | `frontend/.../geocache-images-steg.tsx` + `geocache-images-panel.tsx` | Actions « Analyse stégano » et « Atelier stégano… », badge `STEG`, section de l'inspecteur, bouton Extraire. |
 | Atelier | `frontend/.../geocache-steg-workshop-widget.tsx` + `geocache-steg-workshop-contribution.ts` | Onglet de la zone principale, un par image (§ 7). |
@@ -22,6 +22,7 @@
 | `transforms.py` | `WorkshopImage` (frames découpées en canaux R, G, B, A, L, I), `views()`, `render(ViewParams)`, `pixel(x, y)`, `info()`. |
 | `workshop.py` | `open_workshop_image(id)` (avec cache), `render_png`, `render_etag`. Lit la version de l'image en base. |
 | `cache.py` | `LruCache` ; `workshop_images` (3 images ouvertes), `rendered_pngs` (64 Mo de rendus). |
+| `search.py` | Analyse automatique (§ 9) : combinaisons LSB, plans de bits structurés et QR, couleurs sous la transparence, signature de Steganography Online. Rend des `SearchHit`, convertis en résultats par `analysis.py`. |
 | `lsb.py` | Extraction LSB paramétrable (`LsbParams`, `parse_lsb_params`, `extract`), préréglages, décodeur à largeur variable de Steganography Online, `summarize` et `hex_dump` (§ 8). |
 | `colors.py` | `color_report(frame, lossy=…)` : liste des couleurs, couleurs rares, couleurs presque identiques à une dominante (§ 7.5), palette et doublons, histogrammes. |
 | `file_structure.py` | `parse_structure(raw)` : blocs PNG (avec CRC), segments JPEG (données compressées comprises, jusqu'à EOI), blocs GIF, taille déclarée pour BMP et WebP. Donne la **fin logique** et marque les segments de pixels (`pixel_data`). |
@@ -84,6 +85,7 @@ Une image dérivée ou ajoutée à la main n'est lue que sur le disque. Les URL 
 | `backend/tests/test_steganography_workshop.py` | Atelier : chaque masque caché ressort **au pixel près**, ordre des vues, 16 bits (5 filtres PNG), palettes, frames GIF, pixel, paramètres refusés (28 tests). |
 | `backend/tests/test_steganography_colors.py` | Couleurs et palettes : isolement, palette aléatoire, indices, amplification, égalisation, alertes et absence d'alerte (27 tests). |
 | `backend/tests/test_steganography_lsb.py` | Extraction LSB : corpus (8 combinaisons de paramètres), fichiers réels Steganography Online, largeur variable (12 textes typographiés + limites), paramètres, mode personnalisé (45 tests). |
+| `backend/tests/test_steganography_search.py` | Analyse automatique : messages du corpus en tête dans le mode qui les couvre, aucune alerte sur les images propres (deux modes), dessins dans les plans, transparence, couleurs, QR (lecture simulée), signature et texte Steganography Online, filtres de texte (58 tests). |
 | `backend/tests/test_steganography_routes.py` | Routes `carve`, `info`, `render` (ETag, 304, cache), `pixel`, `derive`, `colors`, `extract` (29 tests). |
 | `backend/tests/fixtures/steganography/real/` | 3 fichiers produits par Steganography Online (recadrés aux 4 premières lignes, pixels intacts) et `expected.json` (textes, empreinte des originaux). |
 | `plugins/official/steg_image_analyzer/test_steg_image_analyzer.py` | Plugin : base en mémoire et faux réseau (8 tests). |
@@ -175,3 +177,64 @@ Résultat : les 3 fichiers réels et 12 textes typographiés reviennent à l'ide
 - `looks_encrypted` : texte imprimable, au moins 6 caractères, sans coordonnées, `score_text_fast` < 0,2 ; l'atelier met alors en avant le bouton MetaSolver.
 - Plugin, mode `personnalise` : champs `preset`, `channels`, `bits`, `scan`, `byte_order`, `length`, `text_encoding` (et non `text`, nom réservé à l'entrée texte des plugins). Résultat `lsb_text` (pertinence 40 à 85, 95 avec des coordonnées) ou fichier reconnu (85) ; une extraction illisible devient une note. Fonctionne aussi sur un JPEG (spec § 8.2).
 - Atelier, onglet **Extraction** : préréglages (Standard, Steganography Online, Standard sur le bit 1, 2 ou 3), formulaire complet, aperçu, vidage hexadécimal, **Télécharger**, **Copier**, **MetaSolver** (ouvre le lanceur de plugins sur le MetaSolver avec le texte en `selectedText`, dans le contexte de la géocache, via `PluginExecutorContribution.openWithContext`).
+
+## 9. Analyse automatique (lot 5)
+
+`analyze_image_bytes(raw, mode='rapide'|'approfondi')` ajoute, pour toute image **sans perte** (le JPEG garde l'analyse du fichier seule), la recherche dans les pixels de `search.py`, frame par frame (1 en rapide, 8 au plus en approfondi).
+
+### 9.1 Combinaisons LSB
+
+| Mode | Combinaisons |
+|---|---|
+| Rapide | R, G, B, A, L seuls ; RGB, BGR, RGBA, LA ; bits `[0]` et `[0,1]` ; octets MSB et LSB d'abord ; lignes. Indices de palette, bit 0. ~30 essais. |
+| Approfondi | Toutes les permutations de canaux ; bits 0 à 7 seuls, `[0,1]`, `[0,1,2]`, `[0,1,2,3]` dans les deux ordres ; lignes et colonnes, à l'endroit et à l'envers ; octets MSB et LSB d'abord ; indices de palette sur les bits 0 à 7. ~3 400 essais (RGB) à ~14 000 (RGBA). |
+
+Le décalage de départ n'est pas cherché : il reste réservé à l'extraction manuelle.
+
+Chaque essai lit 256 octets (`extract_bits` avec un cache des débuts de bandes : seules les lignes ou colonnes utiles sont recadrées, puis orientées) et reçoit une note rapide pour chacune de ses lectures possibles : fichier reconnu, texte jusqu'au premier nul, longueur en tête (u32 gros- ou petit-boutiste), UTF-16, format Steganography Online (seulement si sa signature est présente, § 9.3). Les 20 meilleures lectures sont relues sur 64 Ko.
+
+**Filtres du texte** (mesurés le 2026-12-15) :
+
+| Filtre | Raison |
+|---|---|
+| ≥ 8 caractères, ≥ 95 % imprimables, ≥ 5 caractères distincts, aucun à plus de 50 % | Bruit, aplats. |
+| Pas de période ≤ 8, compression zlib > 30 % (≥ 48 caractères), répétitions immédiates ≤ 25 % | Motifs des bits forts (« DDDDDfffff ») et des dégradés. |
+| ≥ 60 % de caractères ASCII courants, ≥ 85 % avec les lettres accentuées et la typographie française | Bruit Latin-1 imprimable (« ÷ÿÿoúï_Sýÿ7 »). |
+| Score de langue ≥ 0,3 ou coordonnées ; sinon (texte chiffré) : combinaison simple (canaux courants, bit 0 ou bits 0-1, lignes à l'endroit), ≥ 12 caractères, ≥ 85 % de lettres, chiffres, espaces | Les milliers d'essais de l'approfondi font sortir par hasard de courtes suites imprimables : leur score de langue est 0,00, celui des vrais messages 0,84 à 1,0 (coordonnées 0,49). |
+
+Doublons écartés : même texte, texte qui en prolonge un autre (lecture sans fin nette), texte qui est le **miroir** d'un résultat (lecture inversée bits faibles d'abord). À égalité, la combinaison la plus simple l'emporte. 5 résultats LSB au plus par frame.
+
+### 9.2 Plans de bits, QR, transparence
+
+- Pour chaque plan : part de pixels à 1 et part de pixels identiques à leur voisin de droite, calculées pour tous les bits d'un canal d'un seul **OU exclusif** entre la bande et elle-même décalée (entiers Python géants), puis un `translate` par bit (~0,26 s par canal sur 12 Mpx).
+- **Plan anormal** (bits 0 à 2) : non constant, ≥ 75 % de voisins identiques (bruit : ~50 %), et au moins 15 points de plus que le plan juste au-dessus — dans une image naturelle, la régularité croît avec le poids du bit. Images à palette exclues (la quantification crée des plans réguliers).
+- **QR** : pyzbar ne lit que les plans anormaux (et, en approfondi, les plans réguliers) : 1,2 s sur un plan de bruit de 12 Mpx, 0,08 s sur un aplat. Pas de générateur de QR dans le venv : la lecture est testée en simulant pyzbar ; le rendu exact des plans est testé au lot 2.
+- **Transparence** : au moins 256 pixels d'alpha nul portant au moins deux couleurs, la deuxième sur ≥ 1 % d'entre eux.
+
+### 9.3 Signature de Steganography Online
+
+Bit 0 de R, G, B : au moins 8 bits à 1, et tous situés dans les 2 % du début du flux (64 bits au moins). Si un texte lu en RGB bit 0 existe, la signature est mentionnée dans son détail ; sinon, résultat `stylesuxx_signature` (65).
+
+### 9.4 Pertinences
+
+| Résultat | `kind` | Pertinence |
+|---|---|---|
+| Coordonnées (texte LSB, QR) | — | 95 |
+| QR code dans un plan | `qr_code` | 90 |
+| Fichier dans les bits faibles | `embedded_file` | 85 |
+| Texte dans les bits faibles | `lsb_text` | 50 à 80 (≥ 16 car.) ; 40 à 70 sinon |
+| Signature Steganography Online | `stylesuxx_signature` | 65 |
+| Dessin possible dans un plan, couleurs sous la transparence | `structured_plane`, `hidden_under_alpha` | 60 |
+| Couleurs suspectes (`colors.py`, image sans perte) | `color_anomaly` | 55 |
+
+### 9.5 Calibrage et durées (2026-12-15)
+
+- Corpus : chaque message LSB sort premier dans le mode qui couvre ses réglages ; dessins dans B0, R1, PNG 16 bits, texte sous la transparence, couleurs presque identiques, doublons de palette : tous signalés en tête. Images propres (13, les deux modes) : rien au-dessus de 40.
+- **Images réelles d'énigmes** (listings de l'utilisateur hébergés hors de geocaching.com, analysées en mémoire) : 35 PNG en rapide, 41 PNG/GIF en approfondi : **aucune alerte** ; 0,15 s en moyenne, 0,8 s au plus.
+- 12 Mpx (photo simulée) : rapide **1,6 s**, approfondi **14,5 s** (cibles de la spec : 2 s et 30 s).
+- Correction du lot 1 trouvée en route : un lien mort qui renvoie une page HTML était signalé comme « page HTML cachée » (85). Un fichier qui n'est pas une image donne désormais un avertissement et aucun résultat.
+
+### 9.6 Galerie et plugin
+
+- Menus : « Analyse stégano rapide » et « Analyse stégano approfondie (≈15 s) ». Plugin sur toute une cache (`geocache_id`) : l'approfondi repasse en rapide (note dans le résumé).
+- Inspecteur : chaque indice qui se vérifie dans l'atelier a un bouton **Voir dans l'atelier**, qui ouvre l'atelier sur le plan (`structured_plane`, `qr_code`), la transparence révélée, l'onglet Couleurs ou l'onglet Extraction réglé et lancé avec les paramètres trouvés (`data.lsb`). L'événement `open-geocache-steg-workshop` porte alors `target` et `requestId` (nouvelle ouverture de l'onglet) ; la cible n'est pas mémorisée pour la restauration des onglets.

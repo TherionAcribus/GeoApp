@@ -171,14 +171,29 @@ def _parse_bits(value: Any) -> Tuple[int, ...]:
 # Flux de bits
 # ---------------------------------------------------------------------------
 
-def _oriented(band: Image.Image, params: LsbParams) -> Image.Image:
-    if params.x_reverse:
-        band = band.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-    if params.y_reverse:
-        band = band.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+def _oriented_prefix(band: Image.Image, params: LsbParams, n_pixels: int) -> bytes:
+    """Les ``n_pixels`` premiers octets de la bande, dans l'ordre de lecture.
+
+    On recadre sur les seules lignes (ou colonnes) utiles **avant** de retourner
+    ou transposer : lire le début d'une image de 12 Mpx ne coûte presque rien,
+    et la mémoire reste faible même pour des milliers d'essais.
+    """
+    width, height = band.size
     if params.scan == 'columns':
-        band = band.transpose(Image.Transpose.TRANSPOSE)
-    return band
+        cols = min(width, -(-n_pixels // height))
+        x0 = width - cols if params.x_reverse else 0
+        part = band.crop((x0, 0, x0 + cols, height))
+    else:
+        rows = min(height, -(-n_pixels // width))
+        y0 = height - rows if params.y_reverse else 0
+        part = band.crop((0, y0, width, y0 + rows))
+    if params.x_reverse:
+        part = part.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    if params.y_reverse:
+        part = part.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    if params.scan == 'columns':
+        part = part.transpose(Image.Transpose.TRANSPOSE)
+    return part.tobytes()[:n_pixels]
 
 
 def bit_sources(fb: FrameBands, params: LsbParams) -> List[Tuple[str, int]]:
@@ -196,8 +211,13 @@ def bit_sources(fb: FrameBands, params: LsbParams) -> List[Tuple[str, int]]:
     return sources
 
 
-def extract_bits(fb: FrameBands, params: LsbParams, max_bits: int) -> Tuple[bytes, int]:
-    """Flux de bits (caractères ASCII ``0``/``1``) et capacité totale en bits."""
+def extract_bits(fb: FrameBands, params: LsbParams, max_bits: int,
+                 band_cache: Optional[Dict[Tuple[Any, ...], bytes]] = None) -> Tuple[bytes, int]:
+    """Flux de bits (caractères ASCII ``0``/``1``) et capacité totale en bits.
+
+    ``band_cache`` : débuts de bandes déjà orientés, partagés entre des milliers
+    d'essais (analyse automatique).
+    """
     sources = bit_sources(fb, params)
     per_pixel = len(sources)
     width, height = fb.display.size
@@ -217,8 +237,14 @@ def extract_bits(fb: FrameBands, params: LsbParams, max_bits: int) -> Tuple[byte
             plane_index, bit_in_byte = 0, bit
         key = (channel, plane_index)
         if key not in oriented:
-            data = _oriented(planes[plane_index], params).tobytes()
-            oriented[key] = data[params.offset:params.offset + wanted_pixels]
+            needed = params.offset + wanted_pixels
+            cache_key = (channel, plane_index, params.scan, params.x_reverse, params.y_reverse)
+            data = band_cache.get(cache_key) if band_cache is not None else None
+            if data is None or len(data) < needed:
+                data = _oriented_prefix(planes[plane_index], params, needed)
+                if band_cache is not None:
+                    band_cache[cache_key] = data
+            oriented[key] = data[params.offset:needed]
         out[index::per_pixel] = oriented[key].translate(_BIT_TABLES[bit_in_byte])
     return bytes(out[:max_bits]), capacity
 
@@ -257,10 +283,11 @@ class LsbExtraction:
         return label_for(self.file_type) if self.file_type else None
 
 
-def extract(fb: FrameBands, params: LsbParams) -> LsbExtraction:
+def extract(fb: FrameBands, params: LsbParams,
+            band_cache: Optional[Dict[Tuple[Any, ...], bytes]] = None) -> LsbExtraction:
     header_bytes = 4 if params.length in ('u32be', 'u32le') else 0
     max_bits = (params.max_bytes + header_bytes) * 8
-    bits, capacity_bits = extract_bits(fb, params, max_bits)
+    bits, capacity_bits = extract_bits(fb, params, max_bits, band_cache)
     per_pixel = len(bit_sources(fb, params))
     capacity_bytes = capacity_bits // 8
 

@@ -10,6 +10,14 @@ export const STEG_NOTABLE_RELEVANCE = 50;
 /** En dessous, un résultat n'est pas affiché (spec § 8.3). */
 export const STEG_DISPLAY_RELEVANCE = 40;
 
+/** Où ouvrir l'atelier pour vérifier un indice. */
+export interface StegWorkshopTarget {
+    tab?: 'planes' | 'colors' | 'extract';
+    view?: { t: string; c?: string; bit?: number };
+    extract?: Record<string, unknown>;
+    frame?: number;
+}
+
 export interface StegFinding {
     kind: string;
     title: string;
@@ -20,6 +28,7 @@ export interface StegFinding {
     length: number | null;
     file_type: string | null;
     coordinates: { formatted?: string } | null;
+    workshop: StegWorkshopTarget | null;
 }
 
 export interface StegFeature {
@@ -67,6 +76,7 @@ export const buildStegFeature = (result: any): StegFeature => {
             length: asNumber(f.length),
             file_type: typeof f.file_type === 'string' ? f.file_type : null,
             coordinates: f.coordinates && typeof f.coordinates === 'object' ? { formatted: f.coordinates.formatted } : null,
+            workshop: workshopTarget(String(f.kind ?? ''), f.data && typeof f.data === 'object' ? f.data : {}),
         }));
     return {
         summary: String(result?.summary ?? ''),
@@ -84,9 +94,35 @@ export const buildStegFeature = (result: any): StegFeature => {
     };
 };
 
+/** Vue de l'atelier qui montre l'indice (``null`` si l'atelier n'apporte rien). */
+const workshopTarget = (kind: string, data: Record<string, any>): StegWorkshopTarget | null => {
+    if ((kind === 'structured_plane' || kind === 'qr_code') && typeof data.channel === 'string' && typeof data.bit === 'number') {
+        return { tab: 'planes', view: { t: 'bitplane', c: data.channel, bit: data.bit } };
+    }
+    if (kind === 'hidden_under_alpha') {
+        return { tab: 'planes', view: { t: 'alpha_reveal' } };
+    }
+    if (kind === 'color_anomaly') {
+        return { tab: 'colors' };
+    }
+    if (kind === 'stylesuxx_signature') {
+        return { tab: 'extract', extract: { preset: 'stylesuxx' } };
+    }
+    if (data.lsb && typeof data.lsb === 'object') {
+        return { tab: 'extract', extract: data.lsb, frame: typeof data.lsb.frame === 'number' ? data.lsb.frame : 0 };
+    }
+    return null;
+};
+
 /** Un résultat qui correspond à des octets du fichier peut être extrait. */
 export const isExtractableFinding = (finding: StegFinding): boolean =>
     finding.offset !== null && (finding.kind === 'embedded_file' || finding.kind === 'trailing_data');
+
+const ANALYSIS_MODE_LABELS: Record<string, string> = {
+    rapide: 'rapide',
+    approfondi: 'approfondi',
+    personnalise: 'personnalisé',
+};
 
 const ORIGIN_LABELS: Record<string, string> = {
     original: 'version la plus grande (téléchargée)',
@@ -106,14 +142,16 @@ export interface StegInspectorSectionProps {
     feature: StegFeature;
     disabled: boolean;
     onExtract: (finding: StegFinding) => void;
+    onOpenWorkshop: (target: StegWorkshopTarget) => void;
 }
 
-export const StegInspectorSection: React.FC<StegInspectorSectionProps> = ({ feature, disabled, onExtract }) => {
+export const StegInspectorSection: React.FC<StegInspectorSectionProps> = ({ feature, disabled, onExtract, onOpenWorkshop }) => {
     const origin = feature.origin ? ORIGIN_LABELS[feature.origin] ?? feature.origin : null;
     const facts = [
         feature.format,
         feature.width && feature.height ? `${feature.width} × ${feature.height}` : null,
         origin ? `analysé : ${origin}` : null,
+        feature.analysis_mode ? `mode ${ANALYSIS_MODE_LABELS[feature.analysis_mode] ?? feature.analysis_mode}` : null,
     ].filter(Boolean).join(' · ');
     return (
         <div className='geoapp-images-field geoapp-steg'>
@@ -142,6 +180,16 @@ export const StegInspectorSection: React.FC<StegInspectorSectionProps> = ({ feat
                         ) : undefined}
                         {finding.detail ? <div className='geoapp-steg-detail'>{finding.detail}</div> : undefined}
                         {finding.preview ? <pre className='geoapp-steg-preview'>{finding.preview}</pre> : undefined}
+                        {finding.workshop ? (
+                            <button
+                                className='theia-button secondary'
+                                type='button'
+                                onClick={() => onOpenWorkshop(finding.workshop as StegWorkshopTarget)}
+                                title="Ouvrir l'atelier stégano à l'endroit de l'indice"
+                            >
+                                <span className='codicon codicon-eye' /> Voir dans l'atelier
+                            </button>
+                        ) : undefined}
                         {isExtractableFinding(finding) ? (
                             <button
                                 className='theia-button secondary'

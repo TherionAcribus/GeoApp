@@ -25,8 +25,9 @@
       "type": "select",
       "label": "Analyse",
       "options": [
-        { "value": "rapide", "label": "Rapide — structure du fichier et métadonnées" },
-        { "value": "personnalise", "label": "Personnalisé — en plus, extraction LSB avec les paramètres ci-dessous" }
+        { "value": "rapide", "label": "Rapide — fichier, métadonnées, combinaisons LSB courantes, plans de bits, couleurs (~2 s pour 12 Mpx)" },
+        { "value": "approfondi", "label": "Approfondi — en plus, des milliers de combinaisons LSB, tous les plans, 8 frames (~15 s pour 12 Mpx)" },
+        { "value": "personnalise", "label": "Personnalisé — fichier et métadonnées, plus une extraction LSB avec les paramètres ci-dessous" }
       ],
       "default": "rapide",
       "required": false

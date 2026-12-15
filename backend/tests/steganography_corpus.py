@@ -539,7 +539,8 @@ _lsb_case('offset_red_only', {'channels': 'R', 'bits': (0,), 'offset': 100, 'len
           b'Depart au pixel 100\x00', expected=b'Depart au pixel 100')
 _lsb_case('zip_in_lsb', {'channels': 'RGB', 'bits': (0,), 'length': 'none'},
           zip_bytes({'final.txt': COORDS_TEXT}), expected=b'')
-_lsb_case('palette_index', {'channels': 'I', 'bits': (0,), 'length': 'nul'}, b'Indices\x00', expected=b'Indices',
+_lsb_case('palette_index', {'channels': 'I', 'bits': (0,), 'length': 'nul'},
+          b'Message dans les indices\x00', expected=b'Message dans les indices',
           host=lambda: _photo_like(seed=13).convert('P', palette=Image.Palette.ADAPTIVE, colors=200))
 
 

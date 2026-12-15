@@ -122,20 +122,29 @@ def analyze_image_bytes(
     )
 
     result.warnings.extend(hosting_warnings(source_url, ctx.format, used_original=used_original))
+    if st.format is None and ctx.open_error:
+        # Ni structure connue ni image lisible : ce n'est pas une image (lien mort qui renvoie
+        # une page HTML, fichier abîmé). Y « trouver » une page cachée serait un faux résultat.
+        kind = identify(raw)
+        what = f'un fichier {label_for(kind)}' if kind else 'un fichier qui n\'est pas une image'
+        result.warnings.append(
+            f"Le téléchargement a renvoyé {what} : lien mort ou image déplacée ? Rien n'a été analysé."
+        )
+        return result
     if st.format is None:
         result.warnings.append(
             "Format de fichier non reconnu : seule la recherche de fichiers cachés a pu être faite."
-            + (f" (Pillow : {ctx.open_error})" if ctx.open_error else '')
         )
     if ctx.is_truncated_16bit_color:
-        result.warnings.append(
-            "PNG à 16 bits par canal : les vues par plan de bits devront le lire sans Pillow, "
-            "qui ne garde que les 8 bits forts."
+        result.notes.append(
+            "PNG à 16 bits par canal : décodé sans Pillow (qui ne garde que les 8 bits forts) "
+            "pour conserver les bits faibles."
         )
     if ctx.format == 'JPEG':
         result.notes.append(
             "JPEG : la compression brouille les bits faibles des pixels ; l'analyse porte sur "
-            "la structure du fichier, les métadonnées et les données ajoutées."
+            "la structure du fichier, les métadonnées et les données ajoutées. L'atelier permet "
+            "quand même de regarder les plans forts."
         )
 
     result.findings.extend(_structure_errors(st))
@@ -145,6 +154,8 @@ def analyze_image_bytes(
     result.findings.extend(_unknown_block_findings(raw, st))
     if mode == 'personnalise' and lsb_params is not None:
         result.findings.extend(_lsb_findings(raw, lsb_params, result))
+    if mode in ('rapide', 'approfondi') and ctx.format != 'JPEG' and ctx.open_error is None:
+        result.findings.extend(_pixel_findings(raw, mode, result))
     result.findings.sort(key=lambda f: (-f.relevance, f.offset if f.offset is not None else -1))
     return result
 
@@ -427,12 +438,17 @@ def _lsb_findings(raw: bytes, params: Any, result: ImageAnalysis) -> List[Findin
         return []
     result.warnings.extend(extraction.warnings)
     label = params.describe()
+    from .search import _params_dict
+
+    lsb = _params_dict(params)
     if extraction.file_type:
-        return [_file_finding(
+        finding = _file_finding(
             extraction.data, extraction.file_type, offset=None,
             title=f'{label_for(extraction.file_type)} extraite des bits faibles ({label})',
             detail=f'{len(extraction.data)} octets lus dans les bits faibles des pixels.',
-        )]
+        )
+        finding.data['lsb'] = lsb
+        return [finding]
     text = (extraction.text or '').strip()
     if len(text) < 4:
         result.notes.append(f'Bits faibles ({label}) : aucun texte lisible.')
@@ -445,5 +461,139 @@ def _lsb_findings(raw: bytes, params: Any, result: ImageAnalysis) -> List[Findin
         detail=f'{len(text)} caractères lus dans les bits faibles des pixels.',
         preview=text[:2000] + ('…' if len(text) > 2000 else ''),
         coordinates=coords,
-        data={'params': label},
+        data={'params': label, 'lsb': lsb},
     )]
+
+
+# ---------------------------------------------------------------------------
+# Analyse automatique des pixels (modes rapide et approfondi, lot 5)
+# ---------------------------------------------------------------------------
+
+COLOR_ANOMALY_RELEVANCE = 55
+
+
+def _pixel_findings(raw: bytes, mode: str, result: ImageAnalysis) -> List[Finding]:
+    from .colors import color_report
+    from .search import (
+        PLANE_RELEVANCE,
+        QR_RELEVANCE,
+        SIGNATURE_RELEVANCE,
+        frames_to_search,
+        search_frame,
+    )
+    from .transforms import ViewError, WorkshopImage
+
+    try:
+        workshop = WorkshopImage(raw)
+    except (ViewError, ValueError) as exc:
+        result.warnings.append(f'Pixels illisibles : {exc}')
+        return []
+
+    findings: List[Finding] = []
+    frames = list(frames_to_search(workshop.frame_count, mode))
+    if workshop.frame_count > len(frames):
+        result.notes.append(
+            f'{workshop.frame_count} frames : seule{"s" if len(frames) > 1 else ""} '
+            f'{"les " + str(len(frames)) + " premières ont été analysées" if len(frames) > 1 else "la première a été analysée"}'
+            + (' (mode Approfondi pour les 8 premières).' if mode == 'rapide' else '.')
+        )
+    for frame in frames:
+        try:
+            fb = workshop.frame(frame)
+        except (ViewError, ValueError) as exc:
+            result.warnings.append(f'Frame {frame + 1} illisible : {exc}')
+            continue
+        where = f' — frame {frame + 1}' if workshop.frame_count > 1 else ''
+        for hit in search_frame(fb, mode):
+            finding = _hit_finding(hit, where, QR_RELEVANCE, PLANE_RELEVANCE, SIGNATURE_RELEVANCE)
+            if finding is not None:
+                if hit.params is not None:
+                    finding.data.setdefault('lsb', {**hit.params, 'frame': frame})
+                findings.append(finding)
+        if frame == 0:
+            alerts = color_report(fb)['alerts']
+            if alerts:
+                findings.append(Finding(
+                    kind='color_anomaly',
+                    title=f'Couleurs suspectes{where}',
+                    relevance=COLOR_ANOMALY_RELEVANCE,
+                    detail="Couleurs presque identiques ou doublons de palette : ouvrez l'atelier, onglet Couleurs.",
+                    preview='\n'.join(alerts[:10]),
+                    data={'alerts': alerts[:20]},
+                ))
+    return findings
+
+
+def _hit_finding(hit, where: str, qr_relevance: int, plane_relevance: int, signature_relevance: int) -> Optional[Finding]:
+    if hit.kind == 'lsb_file':
+        return _file_finding(
+            hit.data, hit.file_type, offset=None,
+            title=f'{label_for(hit.file_type)} cachée dans les bits faibles ({hit.label}){where}',
+            detail=f'{len(hit.data)} octets lus dans les bits faibles des pixels.',
+        )
+    if hit.kind == 'lsb_text':
+        text = hit.text or ''
+        floor = 50 if len(text) >= 16 else 40
+        relevance, coords = text_relevance(text, floor, floor + 30)
+        detail = f'{len(text)} caractères lus dans les bits faibles des pixels.'
+        signature = hit.extra.get('stylesuxx_signature')
+        if signature:
+            detail += ' Le bit 0 est effacé sur tout le reste de l\'image : signature de Steganography Online.'
+        return Finding(
+            kind='lsb_text',
+            title=f'Texte caché dans les bits faibles ({hit.label}){where}',
+            relevance=relevance,
+            detail=detail,
+            preview=text[:2000] + ('…' if len(text) > 2000 else ''),
+            coordinates=coords,
+            data={'params': hit.label},
+        )
+    if hit.kind == 'qr_code':
+        relevance, coords = text_relevance(hit.text or '', qr_relevance, qr_relevance)
+        return Finding(
+            kind='qr_code',
+            title=f'QR code dans le {hit.label}{where}',
+            relevance=max(relevance, qr_relevance),
+            detail="QR code invisible sur l'image, lu dans un plan de bits.",
+            preview=hit.text or '',
+            coordinates=coords,
+            data=dict(hit.extra),
+        )
+    if hit.kind == 'structured_plane':
+        return Finding(
+            kind='structured_plane',
+            title=f'Dessin possible dans le {hit.label}{where}',
+            relevance=plane_relevance,
+            detail=(
+                f"Ce plan est plus régulier que le plan au-dessus de lui ({int(hit.extra['same'] * 100)} % de pixels "
+                f"identiques à leur voisin, contre {int(hit.extra['same_above'] * 100)} %) : ouvrez l'atelier sur ce plan."
+            ),
+            data=dict(hit.extra),
+        )
+    if hit.kind == 'hidden_under_alpha':
+        colors = hit.extra.get('colors')
+        return Finding(
+            kind='hidden_under_alpha',
+            title=f'Couleurs cachées sous les pixels transparents{where}',
+            relevance=plane_relevance,
+            detail=(
+                f"{hit.extra['transparent_pixels']} pixels totalement transparents portent "
+                + (f'{colors} couleurs' if colors else 'une image entière')
+                + " : ouvrez l'atelier, vue « Transparence révélée »."
+            ),
+            data=dict(hit.extra),
+        )
+    if hit.kind == 'stylesuxx_signature':
+        bits = hit.extra['message_bits']
+        return Finding(
+            kind='stylesuxx_signature',
+            title='Bit 0 effacé sur toute l\'image sauf au début',
+            relevance=signature_relevance,
+            detail=(
+                f'Seuls les {bits} premiers bits faibles de R, G, B ne sont pas nuls : signature de '
+                'Steganography Online (stylesuxx), qui efface tout avant d\'écrire. Essayez le préréglage '
+                'dans l\'atelier, onglet Extraction.'
+            ),
+            data=dict(hit.extra),
+        )
+    return None

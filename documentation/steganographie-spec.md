@@ -3,7 +3,9 @@
 > Spec du 2026-12-14. Elle découle d'un tour d'horizon fait par un autre assistant, relu et corrigé contre le code de GeoApp. Les points marqués **vérifié** ont été testés dans le venv du backend (Pillow 12.2, Python 3.12).
 > À implémenter lot par lot. Chaque lot doit être utilisable et testé avant de passer au suivant.
 >
-> **Avancement** : lot 1 livré le 2026-12-14, lots 2, 3 et 4 le 2026-12-15 (voir [steganographie-technique.md](steganographie-technique.md)). Prochain : lot 5.
+> **Avancement** : lot 1 livré le 2026-12-14, lots 2 à 5 le 2026-12-15 (voir [steganographie-technique.md](steganographie-technique.md)). Prochain : lot 6.
+>
+> **Écarts au lot 5** : ajouts non prévus, chacun calibré sur images réelles — plans de bits « structurés » (dessin possible, QR lu seulement là), couleurs sous la transparence, signature de Steganography Online (le décodage à largeur variable n'est tenté qu'en sa présence), filtre de langue pour les combinaisons exotiques, bouton « Voir dans l'atelier ». Le décalage de départ n'est pas cherché automatiquement. Le JPEG reste à l'analyse du fichier seule dans les deux modes automatiques.
 >
 > **Écarts au lot 4** : le format réel de Steganography Online diffère de l'hypothèse du tour d'horizon — pas de terminateur (le bit 0 de toute l'image est effacé), caractères écrits sur 8 bits **au moins** (au-delà de 255, 9 à 16 bits sans remplissage). Le préréglage le décode par programmation dynamique, mieux que le site lui-même. Champ du plugin `text_encoding` au lieu de `text` (nom réservé).
 >

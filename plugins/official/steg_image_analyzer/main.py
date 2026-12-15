@@ -7,7 +7,7 @@ appelle le moteur et met les résultats au format standard.
 Entrées :
 - ``images`` : liste d'entrées ``{"id": <id galerie>, "url": ...}`` (ou d'URL) ;
 - ``geocache_id`` : à défaut d'``images``, toutes les images d'origine de la cache ;
-- ``mode`` : ``rapide``, ou ``personnalise`` (extraction LSB en plus, avec ``preset``,
+- ``mode`` : ``rapide``, ``approfondi`` (image par image ; une cache entière reste en rapide), ou ``personnalise`` (extraction LSB en plus, avec ``preset``,
   ``channels``, ``bits``, ``scan``, ``byte_order``, ``length``, ``text_encoding`` : voir ``lsb.parse_lsb_params``).
 """
 
@@ -48,6 +48,7 @@ class StegImageAnalyzerPlugin:
     def execute(self, inputs: Dict[str, Any]) -> Dict[str, Any]:
         start = time.time()
         mode = str(inputs.get("mode") or "rapide")
+        batch_note = None
         lsb_params = None
         if mode == "personnalise":
             try:
@@ -62,6 +63,10 @@ class StegImageAnalyzerPlugin:
                 targets, error = self._geocache_targets(str(geocache_id).strip())
                 if error:
                     return self._error(error, start)
+                # Toute une cache : l'analyse approfondie (~15 s par grande image) serait trop longue.
+                if mode == "approfondi" and len(targets) > 1:
+                    mode = "rapide"
+                    batch_note = "Analyse de toute la cache : mode Rapide (l'approfondi se lance image par image)."
 
         if not targets:
             return {
@@ -98,7 +103,8 @@ class StegImageAnalyzerPlugin:
 
         return {
             "status": "ok",
-            "summary": self._summary(analyzed, results),
+            "summary": self._summary(analyzed, results, mode) + (f" — {batch_note}" if batch_note else ""),
+            "analysis_mode": mode,
             "results": results,
             "images": images,
             "images_analyzed": len(analyzed),
@@ -213,7 +219,7 @@ class StegImageAnalyzerPlugin:
         return result
 
     @staticmethod
-    def _summary(analyzed: List[Dict[str, Any]], results: List[Dict[str, Any]]) -> str:
+    def _summary(analyzed: List[Dict[str, Any]], results: List[Dict[str, Any]], mode: str = "rapide") -> str:
         notable = [r for r in results if r["metadata"]["relevance"] >= NOTABLE_RELEVANCE]
         count = len(analyzed)
         plural = "s" if count > 1 else ""
@@ -222,7 +228,8 @@ class StegImageAnalyzerPlugin:
             return f"Stégano : {len(notable)} indice(s) sur {count} image{plural} — {best}"
         if any(img.get("warnings") for img in analyzed):
             return f"Stégano : rien trouvé sur {count} image{plural} (source recompressée, voir les avertissements)"
-        return f"Stégano : rien trouvé dans la structure ni les métadonnées ({count} image{plural})"
+        scope = "dans le fichier ni dans les pixels" if mode in ("rapide", "approfondi") else "dans la structure ni les métadonnées"
+        return f"Stégano ({mode}) : rien trouvé {scope} ({count} image{plural})"
 
     @staticmethod
     def _plugin_info(start: float) -> Dict[str, Any]:

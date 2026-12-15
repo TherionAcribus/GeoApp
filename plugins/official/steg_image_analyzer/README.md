@@ -4,7 +4,7 @@ Cherche ce qu'un propriétaire de cache a pu cacher **dans le fichier** d'une im
 
 Le moteur est dans `backend/gc_backend/steganography/`, partagé avec les routes de l'atelier. Ce plugin se contente de lire les entrées, de charger les octets et de mettre en forme. Documentation technique : `documentation/steganographie-technique.md`. Spec et lots à venir : `documentation/steganographie-spec.md`.
 
-## Ce qui est cherché (lot 1, mode Rapide)
+## Ce qui est cherché dans le fichier
 
 | Résultat | Exemple |
 |---|---|
@@ -16,7 +16,9 @@ Le moteur est dans `backend/gc_backend/steganography/`, partagé avec les routes
 
 Les coordonnées trouvées dans un texte (ou dans le fichier texte d'un ZIP non chiffré) sont détectées et remontées en `primary_coordinates`.
 
-L'EXIF reste le travail de `exif_reader`. Les plans de bits et les couleurs sont dans l'atelier de la galerie ; l'essai automatique des combinaisons LSB vient au lot 5.
+L'EXIF reste le travail de `exif_reader`.
+
+En modes `rapide` et `approfondi`, pour toute image sans perte : essai automatique des combinaisons LSB, plans de bits « structurés » (dessin possible, QR), couleurs sous la transparence, couleurs presque identiques, signature de Steganography Online (voir `documentation/steganographie-technique.md` § 9).
 
 En mode `personnalise`, le texte lu dans les bits faibles devient un résultat `lsb_text` (coordonnées détectées), ou un fichier reconnu (ZIP…).
 
@@ -26,7 +28,7 @@ En mode `personnalise`, le texte lu dans les bits faibles devient un résultat `
 |---|---|
 | `images` | Liste de `{"id": <id galerie>, "url": "..."}` ou d'URL. L'`id` est préféré : le backend choisit lui-même les bons octets. |
 | `geocache_id` | À défaut d'`images` : toutes les images d'origine de la cache (dérivées exclues, 40 au plus). |
-| `mode` | `rapide`, ou `personnalise` : en plus, extraction LSB avec les champs ci-dessous (même sur un JPEG). |
+| `mode` | `rapide` (~2 s pour 12 Mpx), `approfondi` (~15 s ; une cache entière repasse en rapide), ou `personnalise` : analyse du fichier plus une extraction LSB avec les champs ci-dessous (même sur un JPEG). |
 | `preset` | `custom`, `standard`, `stylesuxx` (Steganography Online). Un préréglage impose ses valeurs. |
 | `channels`, `bits`, `scan`, `byte_order`, `length`, `text_encoding` | Paramètres LSB (voir `documentation/steganographie-technique.md` § 8). |
 

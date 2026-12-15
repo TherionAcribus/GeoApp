@@ -182,3 +182,18 @@ def test_custom_mode_rejects_bad_params(app):
     result = StegImageAnalyzerPlugin().execute({'images': ['https://example.org/x.png'], 'mode': 'personnalise', 'channels': 'XYZ'})
     assert result['status'] == 'error'
     assert 'LSB' in result['summary']
+
+
+def test_deep_mode_falls_back_to_rapid_for_a_whole_geocache(geocache, downloads):
+    served, _ = downloads
+    served['https://img.geocaching.com/cache/abc.png'] = _jpeg_with_zip()
+    result = StegImageAnalyzerPlugin().execute({'geocache_id': str(geocache['id']), 'mode': 'approfondi'})
+    assert result['analysis_mode'] == 'rapide'
+    assert 'mode Rapide' in result['summary']
+    assert all(img.get('analysis_mode') == 'rapide' for img in result['images'] if 'error' not in img)
+
+
+def test_deep_mode_for_one_image(geocache, downloads):
+    result = StegImageAnalyzerPlugin().execute({'images': [{'id': geocache['stored']}], 'mode': 'approfondi'})
+    assert result['analysis_mode'] == 'approfondi'
+    assert result['images'][0]['analysis_mode'] == 'approfondi'
