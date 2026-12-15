@@ -553,3 +553,53 @@ def stylesuxx_image(text: str, *, size=(120, 80), seed=21) -> bytes:
     cleared = Image.merge('RGBA', [band.point(lambda v: v & 0xFE) for band in (r, g, b)] + [a])
     stream = [int(c) for c in encode_variable_width(text).decode('ascii')]
     return png_bytes(embed_lsb(cleared, b'', channels='RGB', bit_stream=stream))
+
+
+# ---------------------------------------------------------------------------
+# Cas du lot 6 : deux images identiques à un mot près
+# ---------------------------------------------------------------------------
+
+def _word_mask(size=(300, 200), at=(150, 120)) -> Image.Image:
+    """Masque d'un mot (« MOULIN ») placé en ``at``, sur une image de taille ``size``."""
+    from PIL import ImageDraw, ImageFont
+
+    mask = Image.new('L', size, 0)
+    ImageDraw.Draw(mask).text(at, 'MOULIN', fill=255, font=ImageFont.load_default(size=20))
+    return mask.point(lambda v: 255 if v >= 128 else 0)
+
+
+def compare_pair_one_word() -> Tuple[bytes, bytes, Image.Image]:
+    """Une photo et sa copie où un mot est écrit à +1 niveau sur chaque composante (invisible)."""
+    host = _photo_like((300, 200), seed=31)
+    mask = _word_mask()
+    copy = host.copy()
+    bumped = host.point(lambda v: v + 1 if v < 255 else v - 1)
+    copy.paste(bumped, mask=mask)
+    return png_bytes(host), png_bytes(copy), mask
+
+
+def compare_gif_two_frames() -> Tuple[bytes, Image.Image]:
+    """GIF de deux frames dont la seconde ne diffère que par un mot, en indice de palette voisin.
+
+    Les deux indices portent des couleurs à un niveau d'écart : à l'animation, rien ne bouge.
+    """
+    mask = _word_mask((160, 120), at=(30, 50))
+    palette = []
+    for i in range(128):
+        gray = 60 + i
+        palette += [gray, gray, gray, gray, gray, gray + 1]
+    base = Image.new('L', mask.size, 0)
+    for y in range(mask.size[1]):
+        for x in range(mask.size[0]):
+            base.putpixel((x, y), 2 * ((x + 2 * y) % 128))
+    second = Image.frombytes('L', mask.size, bytes(
+        v + 1 if m else v for v, m in zip(base.tobytes(), mask.tobytes())
+    ))
+    frames = []
+    for indices in (base, second):
+        frame = Image.frombytes('P', mask.size, indices.tobytes())
+        frame.putpalette(palette)
+        frames.append(frame)
+    buf = io.BytesIO()
+    frames[0].save(buf, 'GIF', save_all=True, append_images=frames[1:], optimize=False, disposal=1, duration=500)
+    return buf.getvalue(), mask

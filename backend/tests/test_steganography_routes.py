@@ -38,9 +38,11 @@ def client(tmp_path, monkeypatch):
 
 def _add_image(root, raw: bytes, name: str, title: str | None = None) -> int:
     (root / name).write_bytes(raw)
-    zone = Zone(name='Z', description='')
-    db.session.add(zone)
-    db.session.flush()
+    zone = Zone.query.filter_by(name='Z').first()
+    if zone is None:
+        zone = Zone(name='Z', description='')
+        db.session.add(zone)
+        db.session.flush()
     cache = Geocache(gc_code=f'GC{name.upper()[:6]}', name='Steg', zone_id=zone.id)
     db.session.add(cache)
     db.session.flush()
@@ -273,3 +275,83 @@ def test_extract_route_download(client, lsb_image):
 def test_extract_route_rejects_bad_params(client, lsb_image, body):
     http, _ = client
     assert http.post(f'/api/geocache-images/{lsb_image}/steg/extract', json=body).status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Comparaison de deux images (lot 6)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def compare_images(client):
+    from tests.steganography_corpus import compare_pair_one_word
+
+    _, root = client
+    a_raw, b_raw, mask = compare_pair_one_word()
+    return _add_image(root, a_raw, 'cmpa.png', title='Moulin'), _add_image(root, b_raw, 'cmpb.png', title='Moulin bis'), mask
+
+
+def test_compare_route_stats(client, compare_images):
+    http, _ = client
+    a, b, mask = compare_images
+    body = http.get(f'/api/geocache-images/{a}/steg/compare?other={b}').get_json()
+    assert body['same_size'] is True
+    assert body['differing_pixels'] == mask.histogram()[255]
+    assert body['other']['id'] == b and body['other']['frame_count'] == 1
+    assert body['bbox']['x0'] == mask.getbbox()[0]
+
+
+def test_compare_route_size_mismatch(client, compare_images):
+    from tests.steganography_corpus import _photo_like, png_bytes
+
+    http, root = client
+    a, _, _ = compare_images
+    other = _add_image(root, png_bytes(_photo_like((50, 40))), 'small.png')
+    body = http.get(f'/api/geocache-images/{a}/steg/compare?other={other}').get_json()
+    assert body['same_size'] is False and 'Tailles différentes' in body['error']
+    res = http.get(f'/api/geocache-images/{a}/steg/render?t=xor&other={other}')
+    assert res.status_code == 400 and 'Tailles différentes' in res.get_json()['error']
+
+
+def test_compare_route_refuses_same_frame(client, compare_images):
+    http, _ = client
+    a, _, _ = compare_images
+    assert http.get(f'/api/geocache-images/{a}/steg/compare?other={a}').status_code == 400
+    assert http.get(f'/api/geocache-images/{a}/steg/render?t=diff&other={a}').status_code == 400
+
+
+def test_render_diff_route_and_etag_follows_other_image(client, compare_images):
+    from PIL import Image
+
+    http, root = client
+    a, b, mask = compare_images
+    res = http.get(f'/api/geocache-images/{a}/steg/render?t=diff&other={b}')
+    assert res.status_code == 200 and res.mimetype == 'image/png'
+    view = Image.open(io.BytesIO(res.data)).convert('L').point(lambda v: 255 if v else 0)
+    assert view.tobytes() == mask.tobytes()
+    etag = res.headers['ETag']
+    # L'autre image change : l'ETag aussi.
+    other = db.session.get(GeocacheImage, b)
+    other.sha256 = 'autre-version'
+    db.session.commit()
+    again = http.get(f'/api/geocache-images/{a}/steg/render?t=diff&other={b}', headers={'If-None-Match': etag})
+    assert again.status_code == 200 and again.headers['ETag'] != etag
+
+
+def test_derive_comparison_names_the_other_image(client, compare_images):
+    http, _ = client
+    a, b, _ = compare_images
+    res = http.post(f'/api/geocache-images/{a}/steg/derive', json={'t': 'diff', 'other': b})
+    assert res.status_code == 201
+    assert res.get_json()['title'] == 'Moulin — Différence avec « Moulin bis » (gain automatique)'
+
+
+def test_compare_gif_frames_route(client):
+    from tests.steganography_corpus import compare_gif_two_frames
+
+    http, root = client
+    raw, mask = compare_gif_two_frames()
+    gif = _add_image(root, raw, 'frames.gif', title='Anim')
+    body = http.get(f'/api/geocache-images/{gif}/steg/compare?other={gif}&other_frame=1').get_json()
+    assert body['same_size'] and body['differing_pixels'] == mask.histogram()[255]
+    derived = http.post(f'/api/geocache-images/{gif}/steg/derive', json={'t': 'xor', 'other': gif, 'other_frame': 1})
+    assert derived.get_json()['title'] == 'Anim — XOR avec la frame 2 — frame 1'

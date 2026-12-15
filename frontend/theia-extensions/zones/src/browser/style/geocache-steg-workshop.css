@@ -454,3 +454,114 @@
     font-family: var(--theia-code-font-family);
     color: var(--theia-testing-iconPassed, #73c991);
 }
+
+/* Onglet Comparer (lot 6) */
+.geoapp-steg-compare {
+    display: grid;
+    gap: 8px;
+}
+
+.geoapp-steg-compare-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 6px;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.geoapp-steg-compare-item {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    padding: 3px;
+    font-size: 11px;
+    text-align: left;
+    color: var(--theia-foreground);
+    background: transparent;
+    border: 1px solid var(--theia-widget-border, transparent);
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.geoapp-steg-compare-item:hover {
+    background: var(--theia-list-hoverBackground);
+}
+
+.geoapp-steg-compare-item.is-active {
+    border-color: var(--theia-focusBorder);
+    background: var(--theia-list-activeSelectionBackground);
+    color: var(--theia-list-activeSelectionForeground);
+}
+
+.geoapp-steg-compare-item img {
+    width: 100%;
+    height: 60px;
+    object-fit: contain;
+    background: var(--theia-editor-background);
+}
+
+.geoapp-steg-compare-name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.geoapp-steg-compare-kind {
+    color: var(--theia-descriptionForeground);
+}
+
+.geoapp-steg-compare-choice {
+    display: grid;
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--theia-widget-border, rgba(128, 128, 128, 0.3));
+}
+
+.geoapp-steg-compare-choice-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.geoapp-steg-compare-choice-head strong {
+    flex: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.geoapp-steg-compare-choice-head .theia-button {
+    min-width: 0;
+    margin: 0;
+    padding: 0 6px;
+}
+
+.geoapp-steg-compare-stats {
+    display: grid;
+    gap: 4px;
+    font-size: 12px;
+}
+
+.geoapp-steg-compare-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.geoapp-steg-compare-box .theia-button {
+    min-width: 0;
+    margin: 0;
+}
+
+.geoapp-steg-workshop-shortcuts .theia-button.is-active,
+.geoapp-steg-colors-amplify .theia-button.is-active {
+    outline: 1px solid var(--theia-focusBorder);
+}
+
+.geoapp-steg-workshop-other-pixel {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--theia-descriptionForeground);
+}

@@ -28,7 +28,10 @@ TRANSFORMS = (
     'original', 'inverse', 'channel', 'bitplane', 'alpha_reveal', 'alpha_mask',
     # Lot 3 : couleurs et palettes.
     'random_colormap', 'palette_index', 'color_isolate', 'index_isolate', 'equalize', 'amplify',
+    # Lot 6 : comparaison avec une autre image (``other``), voir ``compare.py``.
+    'xor', 'diff', 'overlay',
 )
+COMPARE_TRANSFORMS = ('xor', 'diff', 'overlay')
 MAX_COLOR_TOLERANCE = 32
 MAX_AMPLIFY_BITS = 4
 
@@ -56,16 +59,30 @@ class ViewParams:
     """Nombre de bits faibles gardés par ``amplify`` (1 à 4)."""
     index: Optional[int] = None
     """Indice de palette pour ``index_isolate``."""
+    other: Optional[int] = None
+    """Image de la galerie comparée (lot 6)."""
+    other_frame: int = 0
+    gain: Optional[int] = None
+    """Amplification de ``diff`` (sans valeur : écart maximal étiré à 255)."""
+    opacity: Optional[int] = None
+    """Opacité de la seconde image dans ``overlay`` (0 à 100)."""
+
+    @property
+    def is_comparison(self) -> bool:
+        return self.t in COMPARE_TRANSFORMS
 
     def key(self) -> Tuple[Any, ...]:
-        return (self.t, self.c, self.bit, self.frame, self.color, self.tol, self.seed, self.bits, self.index)
+        return (self.t, self.c, self.bit, self.frame, self.color, self.tol, self.seed, self.bits, self.index,
+                self.other, self.other_frame, self.gain, self.opacity)
 
     def to_query(self) -> Dict[str, Any]:
         query: Dict[str, Any] = {'t': self.t}
-        for name in ('c', 'bit', 'color', 'tol', 'seed', 'bits', 'index'):
+        for name in ('c', 'bit', 'color', 'tol', 'seed', 'bits', 'index', 'other', 'gain', 'opacity'):
             value = getattr(self, name)
             if value is not None:
                 query[name] = value
+        if self.other is not None:
+            query['other_frame'] = self.other_frame
         return query
 
 
@@ -93,10 +110,15 @@ def parse_view_params(args: Dict[str, Any]) -> ViewParams:
         color = match.group(1).upper()
     else:
         color = None
-    return ViewParams(
+    params = ViewParams(
         t=t, c=c, bit=int_arg('bit'), frame=int_arg('frame') or 0,
         color=color, tol=int_arg('tol'), seed=int_arg('seed'), bits=int_arg('bits'), index=int_arg('index'),
+        other=int_arg('other'), other_frame=int_arg('other_frame') or 0,
+        gain=int_arg('gain'), opacity=int_arg('opacity'),
     )
+    if params.is_comparison and params.other is None:
+        raise ViewError('Image à comparer manquante (paramètre other).')
+    return params
 
 
 class FrameBands:
@@ -166,6 +188,7 @@ class WorkshopImage:
                 'Seul un motif dans les bits forts (plans 7 à 4) peut apparaître.'
             )
         self._frames: Dict[int, FrameBands] = {}
+        self._composited: Dict[int, Image.Image] = {}
         self.color_reports: Dict[int, Dict[str, Any]] = {}
         """Inventaires des couleurs déjà calculés, par frame (voir ``workshop.color_report_for``)."""
 
@@ -179,6 +202,27 @@ class WorkshopImage:
         if index not in self._frames:
             self._frames[index] = self._split(index)
         return self._frames[index]
+
+    def composited(self, index: int = 0) -> Image.Image:
+        """Frame telle qu'elle s'affiche (RGBA 8 bits), pour la comparaison (lot 6).
+
+        Les frames d'un GIF animé sont recomposées comme pendant l'animation :
+        une frame est souvent enregistrée rognée sur la zone qui change, et
+        décodée seule (``frame``) elle ne se superpose pas pixel à pixel aux autres.
+        """
+        if index not in self._composited:
+            if self.ctx.format == 'GIF' and self.frame_count > 1:
+                import io
+
+                if not 0 <= index < self.frame_count:
+                    raise ViewError(f'Frame {index} inexistante (0 à {self.frame_count - 1}).')
+                with Image.open(io.BytesIO(self.ctx.raw)) as img:
+                    img.seek(index)
+                    self._composited[index] = img.convert('RGBA')
+            else:
+                display = self.frame(index).display
+                self._composited[index] = display if display.mode == 'RGBA' else display.convert('RGBA')
+        return self._composited[index]
 
     def _split(self, index: int) -> FrameBands:
         img = self.ctx.native(index)
@@ -265,7 +309,14 @@ class WorkshopImage:
     # Rendu et inspection
     # ------------------------------------------------------------------
 
-    def render(self, params: ViewParams) -> Image.Image:
+    def render(self, params: ViewParams, other: Optional[Image.Image] = None) -> Image.Image:
+        """Vue demandée ; ``other`` est la frame affichée de l'image comparée (lot 6)."""
+        if params.is_comparison:
+            if other is None:
+                raise ViewError('Image à comparer manquante.')
+            from .compare import render_comparison
+
+            return render_comparison(self.composited(params.frame), other, params)
         fb = self.frame(params.frame)
         t = params.t
         if t == 'original':

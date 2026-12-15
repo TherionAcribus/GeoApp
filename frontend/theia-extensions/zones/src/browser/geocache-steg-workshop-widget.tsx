@@ -1,4 +1,4 @@
-// Atelier stégano (spec : documentation/steganographie-spec.md, lot 2).
+// Atelier stégano (spec : documentation/steganographie-spec.md, lots 2 à 6).
 // Exploration visuelle à la StegSolve : plans de bits, canaux, transparence,
 // inspection d'un pixel. Toutes les vues sont calculées par le backend
 // (`/api/geocache-images/<id>/steg/...`) : un <canvas> perdrait le RVB des
@@ -13,7 +13,7 @@ import { PluginExecutorContribution } from '@mysterai/theia-plugins/lib/browser/
 import '../../src/browser/style/geocache-steg-workshop.css';
 
 export interface StegWorkshopTarget {
-    tab?: 'planes' | 'colors' | 'extract';
+    tab?: 'planes' | 'colors' | 'extract' | 'compare';
     view?: { t: string; c?: string; bit?: number };
     extract?: Record<string, unknown>;
     frame?: number;
@@ -39,7 +39,15 @@ interface WorkshopViewParams {
     seed?: number;
     bits?: number;
     index?: number;
+    /** Comparaison (lot 6) : image de la galerie comparée, sa frame, gain de la différence, opacité. */
+    other?: number;
+    other_frame?: number;
+    gain?: number;
+    opacity?: number;
 }
+
+const COMPARE_TRANSFORMS = ['xor', 'diff', 'overlay'];
+const isComparison = (params: WorkshopViewParams): boolean => COMPARE_TRANSFORMS.includes(params.t);
 
 interface ColorEntry {
     hex: string;
@@ -69,7 +77,7 @@ interface ColorReport {
     histograms: Record<string, number[]>;
 }
 
-type SideTab = 'planes' | 'colors' | 'extract';
+type SideTab = 'planes' | 'colors' | 'extract' | 'compare';
 
 const CHANNEL_LABELS: Record<string, string> = {
     R: 'rouge', G: 'vert', B: 'bleu', A: 'alpha', L: 'gris', I: 'indice de palette',
@@ -92,7 +100,8 @@ const customViewLabel = (params: WorkshopViewParams): string => {
 
 const sameParams = (a: WorkshopViewParams, b: WorkshopViewParams): boolean =>
     a.t === b.t && a.c === b.c && a.bit === b.bit && a.color === b.color && a.tol === b.tol
-    && (a.seed ?? 1) === (b.seed ?? 1) && a.bits === b.bits && a.index === b.index;
+    && (a.seed ?? 1) === (b.seed ?? 1) && a.bits === b.bits && a.index === b.index
+    && a.other === b.other && (a.other_frame ?? 0) === (b.other_frame ?? 0) && a.gain === b.gain && a.opacity === b.opacity;
 
 interface WorkshopView {
     id: string;
@@ -132,6 +141,60 @@ interface ActionResult {
 }
 
 type BusyAction = 'derive' | 'qr' | 'ocr' | null;
+
+/** Image de la galerie proposée à la comparaison. */
+interface GalleryImageRef {
+    id: number;
+    title: string;
+    url: string;
+    derivationType: string;
+}
+
+interface CompareChoice {
+    image: GalleryImageRef;
+    frame: number;
+}
+
+interface CompareBox {
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+}
+
+interface CompareStats {
+    same_size: boolean;
+    error?: string;
+    other: { id: number; format: string | null; width: number; height: number; frame_count: number; warnings: string[] };
+    identical?: boolean;
+    total_pixels?: number;
+    differing_pixels?: number;
+    differing_ratio?: number;
+    alpha_only_pixels?: number;
+    max_delta?: number;
+    bbox?: CompareBox | null;
+    notes?: string[];
+}
+
+/** Nom de l'image comparée dans les intitulés (mêmes libellés que le backend). */
+const comparisonName = (choice: CompareChoice, otherFrameCount: number, imageId: number): string => {
+    const self = choice.image.id === imageId;
+    let name = self ? 'la frame' : (choice.image.title ? `« ${choice.image.title} »` : `l'image #${choice.image.id}`);
+    if (otherFrameCount > 1) {
+        name += self ? ` ${choice.frame + 1}` : `, frame ${choice.frame + 1}`;
+    }
+    return name;
+};
+
+const comparisonLabel = (params: WorkshopViewParams, name: string): string => {
+    if (params.t === 'xor') {
+        return `XOR avec ${name}`;
+    }
+    if (params.t === 'diff') {
+        return `Différence avec ${name} (${params.gain === undefined ? 'gain automatique' : `gain × ${params.gain}`})`;
+    }
+    return `Superposition de ${name} (${params.opacity ?? 50} %)`;
+};
 
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 32;
@@ -236,7 +299,7 @@ interface StegWorkshopViewProps {
 
 const viewQuery = (params: WorkshopViewParams, frame: number): string => {
     const query = new URLSearchParams({ t: params.t, frame: String(frame) });
-    for (const key of ['c', 'bit', 'color', 'tol', 'seed', 'bits', 'index'] as const) {
+    for (const key of ['c', 'bit', 'color', 'tol', 'seed', 'bits', 'index', 'other', 'other_frame', 'gain', 'opacity'] as const) {
         const value = params[key];
         if (value !== undefined) {
             query.set(key, String(value));
@@ -282,6 +345,12 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
     const [amplifyBits, setAmplifyBits] = React.useState(1);
     const [showAllColors, setShowAllColors] = React.useState(false);
     const nextSeedRef = React.useRef(2);
+    // Comparaison (lot 6) : image choisie, écarts, clignotement.
+    const [compareWith, setCompareWith] = React.useState<CompareChoice | null>(null);
+    const [compareStats, setCompareStats] = React.useState<CompareStats | null>(null);
+    const [compareError, setCompareError] = React.useState<string | null>(null);
+    const [blink, setBlink] = React.useState<{ auto: boolean; showOther: boolean } | null>(null);
+    const [otherPixel, setOtherPixel] = React.useState<PixelInfo | null>(null);
 
     const stageRef = React.useRef<HTMLDivElement | null>(null);
     const imgRef = React.useRef<HTMLImageElement | null>(null);
@@ -321,12 +390,40 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
     const listedView = views[Math.min(viewIndex, Math.max(0, views.length - 1))] as WorkshopView | undefined;
     const view = customView ?? listedView;
     currentViewIdRef.current = listedView?.id ?? null;
+    const viewRef = React.useRef<WorkshopView | undefined>(view);
+    viewRef.current = view;
     const imageUrl = view ? `${apiBase}/render?${viewQuery(view.params, frame)}` : '';
 
+    // Clignotement : alterne les deux images telles qu'affichées (superposition à 0 et 100 %).
+    const canCompare = Boolean(compareWith && compareStats?.same_size);
+    const blinkUrl = (showOther: boolean): string => (compareWith
+        ? `${apiBase}/render?${viewQuery({ t: 'overlay', other: compareWith.image.id, other_frame: compareWith.frame, opacity: showOther ? 100 : 0 }, frame)}`
+        : '');
+    const displayUrl = blink && canCompare ? blinkUrl(blink.showOther) : imageUrl;
+    const blinkActiveRef = React.useRef(false);
+    blinkActiveRef.current = Boolean(blink);
+
     React.useEffect(() => {
-        setImageLoading(true);
+        // Pendant le clignotement, les deux images sont préchargées : pas d'image estompée.
+        if (!blink) {
+            setImageLoading(true);
+        }
         setImageError(null);
-    }, [imageUrl]);
+    }, [displayUrl]);
+
+    React.useEffect(() => {
+        if (!blink?.auto) {
+            return;
+        }
+        const timer = window.setInterval(() => setBlink(b => (b ? { ...b, showOther: !b.showOther } : b)), 500);
+        return () => window.clearInterval(timer);
+    }, [blink?.auto]);
+
+    React.useEffect(() => {
+        if (!canCompare) {
+            setBlink(null);
+        }
+    }, [canCompare]);
 
     // Précharge les vues voisines : les flèches répondent sans attente.
     React.useEffect(() => {
@@ -345,19 +442,124 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
             return;
         }
         // Depuis une vue personnalisée, les flèches reprennent la suite là où on l'avait quittée.
+        setBlink(null);
         setCustomView(null);
         setViewIndex(index => (index + delta + views.length) % views.length);
     }, [views.length]);
 
-    const jumpToView = React.useCallback((params: WorkshopViewParams) => {
+    const jumpToView = React.useCallback((params: WorkshopViewParams, label?: string) => {
+        setBlink(null);
         const index = views.findIndex(v => sameParams(v.params, params));
         if (index >= 0) {
             setCustomView(null);
             setViewIndex(index);
         } else {
-            setCustomView({ id: `custom-${viewQuery(params, 0)}`, label: customViewLabel(params), params });
+            setCustomView({ id: `custom-${viewQuery(params, 0)}`, label: label ?? customViewLabel(params), params });
         }
     }, [views]);
+    const jumpToViewRef = React.useRef(jumpToView);
+    jumpToViewRef.current = jumpToView;
+
+    // Écarts avec l'image comparée ; la vue suit la nouvelle image (Différence par défaut).
+    React.useEffect(() => {
+        setCompareStats(null);
+        setCompareError(null);
+        setOtherPixel(null);
+        if (!compareWith) {
+            const current = viewRef.current;
+            if (current && isComparison(current.params)) {
+                jumpToViewRef.current({ t: 'original' });
+            }
+            return;
+        }
+        let cancelled = false;
+        fetch(`${apiBase}/compare?other=${compareWith.image.id}&frame=${frame}&other_frame=${compareWith.frame}`, { credentials: 'include' })
+            .then(async res => {
+                if (!res.ok) {
+                    throw new Error(await readError(res));
+                }
+                return res.json() as Promise<CompareStats>;
+            })
+            .then(stats => {
+                if (cancelled) {
+                    return;
+                }
+                setCompareStats(stats);
+                const current = viewRef.current;
+                const showingComparison = Boolean(current && isComparison(current.params));
+                if (!stats.same_size) {
+                    if (showingComparison) {
+                        jumpToViewRef.current({ t: 'original' });
+                    }
+                    return;
+                }
+                if (stats.identical && !showingComparison) {
+                    return;
+                }
+                const base: WorkshopViewParams = showingComparison && current ? current.params : { t: 'diff' };
+                const params = { ...base, other: compareWith.image.id, other_frame: compareWith.frame };
+                jumpToViewRef.current(params, comparisonLabel(params, comparisonName(compareWith, stats.other.frame_count, imageId)));
+            })
+            .catch(e => {
+                if (!cancelled) {
+                    setCompareError(String(e instanceof Error ? e.message : e));
+                }
+            });
+        return () => { cancelled = true; };
+    }, [compareWith, frame, apiBase, imageId]);
+
+    const showComparison = React.useCallback((params: WorkshopViewParams) => {
+        if (!compareWith || !compareStats?.same_size) {
+            return;
+        }
+        const full = { ...params, other: compareWith.image.id, other_frame: compareWith.frame };
+        jumpToView(full, comparisonLabel(full, comparisonName(compareWith, compareStats.other.frame_count, imageId)));
+    }, [compareWith, compareStats, imageId, jumpToView]);
+
+    const preloadBlink = (): void => {
+        for (const showOther of [false, true]) {
+            const img = new Image();
+            img.src = blinkUrl(showOther);
+        }
+    };
+
+    /** Lance ou arrête le clignotement automatique (toutes les 500 ms) ; l'arrêt rend la vue en cours. */
+    const toggleAutoBlink = (): void => {
+        if (!canCompare) {
+            return;
+        }
+        if (blink?.auto) {
+            setBlink(null);
+        } else {
+            preloadBlink();
+            setBlink({ auto: true, showOther: blink?.showOther ?? false });
+        }
+    };
+
+    /** Barre d'espace : bascule à la main d'une image à l'autre. */
+    const stepBlink = React.useCallback((): boolean => {
+        if (!canCompare) {
+            return false;
+        }
+        setBlink(b => (b ? { auto: false, showOther: !b.showOther } : { auto: false, showOther: true }));
+        return true;
+    }, [canCompare]);
+
+    /** Zoom sur la zone où les images diffèrent. */
+    const zoomToBox = (box: CompareBox): void => {
+        const stage = stageRef.current;
+        if (!stage) {
+            return;
+        }
+        const width = Math.max(1, box.x1 - box.x0);
+        const height = Math.max(1, box.y1 - box.y0);
+        const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min(stage.clientWidth / width, stage.clientHeight / height) * 0.7));
+        pendingScrollRef.current = {
+            left: (box.x0 + width / 2) * next - stage.clientWidth / 2,
+            top: (box.y0 + height / 2) * next - stage.clientHeight / 2,
+        };
+        setZoom(next);
+    };
 
     /** Nouveau tirage de la palette aléatoire (ou des couleurs d'indices, si c'est la vue affichée). */
     const reroll = React.useCallback(() => {
@@ -435,6 +637,12 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                 setInvertDisplay(value => !value);
             } else if (event.key === 'r' || event.key === 'R') {
                 reroll();
+            } else if (event.key === ' ') {
+                if (!stepBlink()) {
+                    return;
+                }
+            } else if (event.key === 'Escape' && blinkActiveRef.current) {
+                setBlink(null);
             } else {
                 return;
             }
@@ -442,7 +650,7 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
         };
         hostNode.addEventListener('keydown', onKeyDown);
         return () => hostNode.removeEventListener('keydown', onKeyDown);
-    }, [hostNode, goTo, reroll]);
+    }, [hostNode, goTo, reroll, stepBlink]);
 
     // Zoom à la molette autour du curseur (écouteur natif pour pouvoir bloquer le défilement).
     React.useEffect(() => {
@@ -500,10 +708,20 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                 throw new Error(await readError(res));
             }
             setPixel(await res.json() as PixelInfo);
+            setOtherPixel(null);
+            if (compareWith && compareStats?.same_size) {
+                const other = await fetch(
+                    `${backendBaseUrl}/api/geocache-images/${compareWith.image.id}/steg/pixel?x=${x}&y=${y}&frame=${compareWith.frame}`,
+                    { credentials: 'include' },
+                );
+                if (other.ok) {
+                    setOtherPixel(await other.json() as PixelInfo);
+                }
+            }
         } catch (e) {
             messages.error(`Pixel illisible : ${String(e)}`);
         }
-    }, [apiBase, frame, messages]);
+    }, [apiBase, backendBaseUrl, frame, messages, compareWith, compareStats]);
 
     const onMouseDown = (event: React.MouseEvent<HTMLDivElement>): void => {
         if (event.button !== 0 || !stageRef.current) {
@@ -647,7 +865,10 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
 
     const isPlane = view.params.t === 'bitplane';
     // Vues où chaque pixel compte : jamais lissées par le navigateur.
-    const isExactView = ['bitplane', 'color_isolate', 'index_isolate', 'palette_index', 'random_colormap', 'amplify'].includes(view.params.t);
+    const isExactView = ['bitplane', 'color_isolate', 'index_isolate', 'palette_index', 'random_colormap', 'amplify', 'xor', 'diff']
+        .includes(view.params.t);
+    const otherName = compareWith && compareStats ? comparisonName(compareWith, compareStats.other.frame_count, imageId) : '';
+    const shownLabel = blink && canCompare ? `Clignotement — ${blink.showOther ? otherName : 'cette image'}` : view.label;
     const imageStyle: React.CSSProperties = zoom === null
         ? { maxWidth: '100%', maxHeight: '100%' }
         : { width: info.width * zoom, height: info.height * zoom, maxWidth: 'none', maxHeight: 'none' };
@@ -666,9 +887,10 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                         <span className='codicon codicon-chevron-left' />
                     </button>
                     <div className='geoapp-steg-workshop-view-label'>
-                        {view.label}
+                        {shownLabel}
                         <span className='geoapp-steg-workshop-view-count'>
-                            {customView ? 'hors de la suite' : `${viewIndex + 1} / ${views.length}`}
+                            {blink ? (blink.auto ? 'toutes les 500 ms · Espace : à la main · Échap : arrêter' : 'Espace : autre image · Échap : arrêter')
+                                : customView ? 'hors de la suite' : `${viewIndex + 1} / ${views.length}`}
                         </span>
                     </div>
                     <button className='theia-button secondary' type='button' onClick={() => goTo(1)} title='Vue suivante (→)'>
@@ -692,8 +914,8 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                 >
                     <img
                         ref={imgRef}
-                        src={imageUrl}
-                        alt={view.label}
+                        src={displayUrl}
+                        alt={shownLabel}
                         draggable={false}
                         style={imageStyle}
                         className={imageLoading ? 'is-loading' : ''}
@@ -756,9 +978,30 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                         className={sideTab === 'extract' ? 'is-active' : ''} onClick={() => setSideTab('extract')}>
                         Extraction
                     </button>
+                    <button type='button' role='tab' aria-selected={sideTab === 'compare'}
+                        className={sideTab === 'compare' ? 'is-active' : ''} onClick={() => setSideTab('compare')}>
+                        Comparer
+                    </button>
                 </div>
 
-                {sideTab === 'extract' ? (
+                {sideTab === 'compare' ? (
+                    <ComparePanel
+                        backendBaseUrl={backendBaseUrl}
+                        geocacheId={geocacheId}
+                        imageId={imageId}
+                        frameCount={info.frame_count}
+                        frame={frame}
+                        choice={compareWith}
+                        stats={compareStats}
+                        error={compareError}
+                        view={view}
+                        blink={blink}
+                        onChoose={setCompareWith}
+                        onView={showComparison}
+                        onToggleBlink={toggleAutoBlink}
+                        onZoomToBox={zoomToBox}
+                    />
+                ) : sideTab === 'extract' ? (
                     <ExtractionPanel
                         apiBase={apiBase}
                         frame={frame}
@@ -844,6 +1087,13 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                                     ))}
                                 </tbody>
                             </table>
+                            {otherPixel ? (
+                                <div className='geoapp-steg-workshop-other-pixel' title='Même pixel dans l’image comparée'>
+                                    <span className='geoapp-steg-workshop-swatch' style={{ background: otherPixel.hex }} />
+                                    Image comparée : {otherPixel.hex}{otherPixel.alpha < 255 ? ` · alpha ${otherPixel.alpha}` : ''}
+                                    {' · '}{otherPixel.values.map(v => `${v.channel} ${v.value}`).join(' ')}
+                                </div>
+                            ) : undefined}
                             <button type='button' className='theia-button secondary geoapp-steg-workshop-isolate'
                                 onClick={() => isolateColor(pixel.hex)}
                                 title='Masque des pixels de cette couleur (tolérance réglable dans l’onglet Couleurs)'>
@@ -864,7 +1114,7 @@ const StegWorkshopView: React.FC<StegWorkshopViewProps> = ({ context, hostNode, 
                 ) : undefined}
 
                 <section className='geoapp-steg-workshop-hint'>
-                    ← → : vue précédente / suivante · molette : zoom · glisser : déplacer · 0 : ajuster · 1 : 100 % · I : inverser · R : nouveau tirage de couleurs
+                    ← → : vue précédente / suivante · molette : zoom · glisser : déplacer · 0 : ajuster · 1 : 100 % · I : inverser · R : nouveau tirage de couleurs · Espace : clignotement (onglet Comparer)
                 </section>
             </aside>
         </div>
@@ -1386,6 +1636,220 @@ const ExtractionPanel: React.FC<ExtractionPanelProps> = ({ apiBase, frame, initi
                         <div className='geoapp-steg-workshop-hint'>Ce texte ressemble à un message chiffré : essayez le MetaSolver.</div>
                     ) : undefined}
                     {showHex ? <pre className='geoapp-steg-workshop-result geoapp-steg-extract-hex'>{summary.hex_dump}</pre> : undefined}
+                </div>
+            ) : undefined}
+        </section>
+    );
+};
+
+// ----------------------------------------------------------------------
+// Onglet Comparer (lot 6)
+// ----------------------------------------------------------------------
+
+interface ComparePanelProps {
+    backendBaseUrl: string;
+    geocacheId: number;
+    imageId: number;
+    frameCount: number;
+    frame: number;
+    choice: CompareChoice | null;
+    stats: CompareStats | null;
+    error: string | null;
+    view: WorkshopView;
+    blink: { auto: boolean; showOther: boolean } | null;
+    onChoose: (choice: CompareChoice | null) => void;
+    onView: (params: WorkshopViewParams) => void;
+    onToggleBlink: () => void;
+    onZoomToBox: (box: CompareBox) => void;
+}
+
+const DIFF_GAINS = [1, 4, 16, 64, 255];
+
+const DERIVATION_LABELS: Record<string, string> = { original: 'originale' };
+
+const ComparePanel: React.FC<ComparePanelProps> = props => {
+    const { backendBaseUrl, geocacheId, imageId, frameCount, frame, choice, stats, error, view, blink } = props;
+    const [images, setImages] = React.useState<GalleryImageRef[] | null>(null);
+    const [listError, setListError] = React.useState<string | null>(null);
+    const [gain, setGain] = React.useState<number | undefined>(undefined);
+    const [opacity, setOpacity] = React.useState(50);
+    // Le curseur d'opacité ne recalcule la vue qu'une fois relâché un instant.
+    const opacityTimerRef = React.useRef<number | undefined>(undefined);
+    React.useEffect(() => () => window.clearTimeout(opacityTimerRef.current), []);
+
+    React.useEffect(() => {
+        let cancelled = false;
+        fetch(`${backendBaseUrl}/api/geocaches/${geocacheId}/images`, { credentials: 'include' })
+            .then(async res => {
+                if (!res.ok) {
+                    throw new Error(await readError(res));
+                }
+                return res.json() as Promise<any[]>;
+            })
+            .then(list => {
+                if (cancelled) {
+                    return;
+                }
+                setImages((Array.isArray(list) ? list : []).map(item => {
+                    const url = typeof item.url === 'string' && item.url
+                        ? (item.url.startsWith('http') ? item.url : `${backendBaseUrl}${item.url.startsWith('/') ? '' : '/'}${item.url}`)
+                        : `${backendBaseUrl}/api/geocache-images/${item.id}/steg/render?t=original`;
+                    return {
+                        id: Number(item.id),
+                        title: typeof item.title === 'string' ? item.title.trim() : '',
+                        url,
+                        derivationType: String(item.derivation_type || 'original'),
+                    };
+                }));
+            })
+            .catch(e => {
+                if (!cancelled) {
+                    setListError(String(e instanceof Error ? e.message : e));
+                }
+            });
+        return () => { cancelled = true; };
+    }, [backendBaseUrl, geocacheId]);
+
+    // L'image ouverte n'est proposée que si elle a plusieurs frames (comparer ses frames entre elles).
+    const candidates = (images ?? []).filter(img => img.id !== imageId || frameCount > 1);
+    const ready = Boolean(choice && stats?.same_size);
+    const t = isComparison(view.params) ? view.params.t : null;
+    const otherFrames = stats?.other.frame_count ?? 1;
+    const percent = (ratio: number): string => {
+        const value = ratio * 100;
+        return value < 0.1 ? '< 0,1' : value.toLocaleString('fr-FR', { maximumFractionDigits: value < 10 ? 1 : 0 });
+    };
+
+    const choose = (img: GalleryImageRef): void => {
+        const self = img.id === imageId;
+        props.onChoose({ image: img, frame: self ? (frame === 0 ? 1 : 0) : 0 });
+    };
+
+    return (
+        <section className='geoapp-steg-compare'>
+            <div className='geoapp-steg-workshop-hint'>
+                Deux images de même taille, ou deux frames d'un GIF : leurs écarts révèlent ce qui a été modifié.
+            </div>
+
+            {listError ? <div className='geoapp-steg-workshop-error'>{listError}</div> : undefined}
+            {!images && !listError ? (
+                <div className='geoapp-steg-workshop-hint'><span className='codicon codicon-loading codicon-modifier-spin' /> Images de la géocache…</div>
+            ) : undefined}
+            {images && !candidates.length ? (
+                <div className='geoapp-steg-workshop-hint'>Aucune autre image dans la galerie de cette géocache.</div>
+            ) : undefined}
+            {candidates.length ? (
+                <div className='geoapp-steg-compare-list'>
+                    {candidates.map(img => {
+                        const self = img.id === imageId;
+                        const name = self ? 'Cette image (autre frame)' : (img.title || `Image #${img.id}`);
+                        const kind = DERIVATION_LABELS[img.derivationType] ?? 'dérivée';
+                        return (
+                            <button key={img.id} type='button'
+                                className={`geoapp-steg-compare-item${choice?.image.id === img.id ? ' is-active' : ''}`}
+                                onClick={() => choose(img)} title={name}>
+                                <img src={img.url} alt='' loading='lazy' />
+                                <span className='geoapp-steg-compare-name'>{name}</span>
+                                <span className='geoapp-steg-compare-kind'>{self ? `${frameCount} frames` : kind}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+            ) : undefined}
+
+            {choice ? (
+                <div className='geoapp-steg-compare-choice'>
+                    <div className='geoapp-steg-compare-choice-head'>
+                        <strong>{choice.image.id === imageId ? 'Frames de cette image' : (choice.image.title || `Image #${choice.image.id}`)}</strong>
+                        <button type='button' className='theia-button secondary' onClick={() => props.onChoose(null)} title='Ne plus comparer'>
+                            <span className='codicon codicon-close' />
+                        </button>
+                    </div>
+                    {otherFrames > 1 ? (
+                        <label className='geoapp-steg-extract-field'>
+                            <span>{choice.image.id === imageId ? `Comparer la frame ${frame + 1} avec la frame` : 'Frame de l’image comparée'}</span>
+                            <select value={choice.frame} onChange={e => props.onChoose({ ...choice, frame: Number(e.target.value) })}>
+                                {Array.from({ length: otherFrames }, (_, i) => (
+                                    <option key={i} value={i} disabled={choice.image.id === imageId && i === frame}>{i + 1} / {otherFrames}</option>
+                                ))}
+                            </select>
+                        </label>
+                    ) : undefined}
+
+                    {error ? <div className='geoapp-steg-workshop-error'>{error}</div> : undefined}
+                    {!stats && !error ? (
+                        <div className='geoapp-steg-workshop-hint'><span className='codicon codicon-loading codicon-modifier-spin' /> Comparaison…</div>
+                    ) : undefined}
+                    {stats && !stats.same_size ? (
+                        <div className='geoapp-steg-colors-alerts'><span className='codicon codicon-warning' /> {stats.error}</div>
+                    ) : undefined}
+                    {stats?.same_size ? (
+                        <div className='geoapp-steg-compare-stats'>
+                            {stats.identical ? (
+                                <div><span className='codicon codicon-check' /> Identiques pixel pour pixel.</div>
+                            ) : (
+                                <>
+                                    <div>
+                                        <strong>{formatCount(stats.differing_pixels ?? 0)}</strong> pixel{(stats.differing_pixels ?? 0) > 1 ? 's' : ''} diffère{(stats.differing_pixels ?? 0) > 1 ? 'nt' : ''}
+                                        {' '}({percent(stats.differing_ratio ?? 0)} %) · écart maximal {stats.max_delta} niveau{(stats.max_delta ?? 0) > 1 ? 'x' : ''}
+                                    </div>
+                                    {stats.bbox ? (
+                                        <div className='geoapp-steg-compare-box'>
+                                            Zone : x {stats.bbox.x0}–{stats.bbox.x1 - 1}, y {stats.bbox.y0}–{stats.bbox.y1 - 1}
+                                            <button type='button' className='theia-button secondary' onClick={() => props.onZoomToBox(stats.bbox as CompareBox)}
+                                                title='Zoomer sur la zone où les images diffèrent'>
+                                                <span className='codicon codicon-zoom-in' /> Zoomer
+                                            </button>
+                                        </div>
+                                    ) : undefined}
+                                </>
+                            )}
+                            {(stats.notes ?? []).map(note => <div key={note} className='geoapp-steg-workshop-hint'>{note}</div>)}
+                        </div>
+                    ) : undefined}
+
+                    {ready ? (
+                        <>
+                            <div className='geoapp-steg-workshop-shortcuts'>
+                                <button type='button' className={`theia-button secondary${t === 'xor' ? ' is-active' : ''}`}
+                                    onClick={() => props.onView({ t: 'xor' })}
+                                    title='OU exclusif des composantes : noir là où les images sont identiques'>
+                                    XOR
+                                </button>
+                                <button type='button' className={`theia-button secondary${blink?.auto ? ' is-active' : ''}`}
+                                    onClick={props.onToggleBlink} title='Alterner les deux images toutes les 500 ms (Espace : à la main)'>
+                                    <span className={`codicon ${blink?.auto ? 'codicon-debug-pause' : 'codicon-play'}`} /> {blink?.auto ? 'Arrêter' : 'Clignoter'}
+                                </button>
+                            </div>
+                            <div className='geoapp-steg-colors-amplify'>
+                                <span>Différence</span>
+                                <select value={gain === undefined ? 'auto' : String(gain)}
+                                    onChange={e => {
+                                        const next = e.target.value === 'auto' ? undefined : Number(e.target.value);
+                                        setGain(next);
+                                        props.onView({ t: 'diff', gain: next });
+                                    }}
+                                    title='Amplification des écarts'>
+                                    <option value='auto'>gain automatique</option>
+                                    {DIFF_GAINS.map(g => <option key={g} value={g}>{g === 255 ? 'tout écart en blanc' : `× ${g}`}</option>)}
+                                </select>
+                                <button type='button' className={`theia-button secondary${t === 'diff' ? ' is-active' : ''}`}
+                                    onClick={() => props.onView({ t: 'diff', gain })}>
+                                    Voir
+                                </button>
+                            </div>
+                            <label className='geoapp-steg-colors-tolerance' title='Opacité de l’image comparée, posée par-dessus'>
+                                Superposition {opacity} %
+                                <input type='range' min={0} max={100} step={5} value={opacity}
+                                    onChange={e => {
+                                        const next = Number(e.target.value);
+                                        setOpacity(next);
+                                        window.clearTimeout(opacityTimerRef.current);
+                                        opacityTimerRef.current = window.setTimeout(() => props.onView({ t: 'overlay', opacity: next }), 200);
+                                    }} />
+                            </label>
+                        </>
+                    ) : undefined}
                 </div>
             ) : undefined}
         </section>

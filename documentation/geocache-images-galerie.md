@@ -163,6 +163,14 @@ L'onglet **Extraction** lit un message caché dans les bits faibles des pixels :
 - **Paramètres** pour les cas particuliers : canaux et leur ordre (ex. `BGR`), bits lus, lecture par colonnes ou à l'envers, premier pixel, fin du message (octet nul ou longueur en tête), décodage du texte.
 - **Extraire** affiche le texte trouvé (et les coordonnées éventuelles en vert), ou le type de fichier reconnu (archive ZIP…). **Télécharger** enregistre le flux, **Copier** copie le texte, **MetaSolver** ouvre le MetaSolver sur ce texte s'il est encore chiffré.
 
+L'onglet **Comparer** confronte l'image à une autre image de la cache, ou deux frames d'un GIF animé :
+
+- Choisissez une **vignette** : l'atelier affiche aussitôt la **différence** entre les deux images, avec le nombre de pixels qui changent et la zone concernée (bouton **Zoomer**). Un mot écrit à un seul niveau d'écart, invisible à l'œil, apparaît en blanc.
+- **XOR**, **Différence** (avec son amplification) et **Superposition** (curseur d'opacité) : trois façons de voir les écarts.
+- **Clignoter** alterne les deux images toutes les demi-secondes ; la **barre d'espace** passe de l'une à l'autre à la main, `Échap` arrête.
+- Les deux images doivent avoir **la même taille** : l'atelier refuse de comparer sinon, car redimensionner déplacerait les pixels.
+- Un clic sur l'image montre aussi le pixel correspondant de l'image comparée.
+
 En bas, trois boutons agissent sur la vue affichée :
 
 | Bouton | Action |

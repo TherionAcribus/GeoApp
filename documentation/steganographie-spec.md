@@ -3,7 +3,7 @@
 > Spec du 2026-12-14. Elle découle d'un tour d'horizon fait par un autre assistant, relu et corrigé contre le code de GeoApp. Les points marqués **vérifié** ont été testés dans le venv du backend (Pillow 12.2, Python 3.12).
 > À implémenter lot par lot. Chaque lot doit être utilisable et testé avant de passer au suivant.
 >
-> **Avancement** : lot 1 livré le 2026-12-14, lots 2 à 5 le 2026-12-15 (voir [steganographie-technique.md](steganographie-technique.md)). Prochain : lot 6.
+> **Avancement** : lot 1 livré le 2026-12-14, lots 2 à 6 le 2026-12-15 (voir [steganographie-technique.md](steganographie-technique.md)). Les 6 lots de la spec sont livrés ; restent les pistes « Plus tard ».
 >
 > **Écarts au lot 5** : ajouts non prévus, chacun calibré sur images réelles — plans de bits « structurés » (dessin possible, QR lu seulement là), couleurs sous la transparence, signature de Steganography Online (le décodage à largeur variable n'est tenté qu'en sa présence), filtre de langue pour les combinaisons exotiques, bouton « Voir dans l'atelier ». Le décalage de départ n'est pas cherché automatiquement. Le JPEG reste à l'analyse du fichier seule dans les deux modes automatiques.
 >
@@ -223,6 +223,11 @@ Même mécanisme que `split_animated_gif` : `write_image_file` + `GeocacheImage(
 ### Lot 6 — Comparaison de deux images
 
 Transformations `xor`, `diff` (valeur absolue, amplifiée), `overlay` (transparence réglable). Clignotement entre les deux images dans le widget (bascule toutes les 500 ms, ou à la main avec la barre d'espace). La seconde image se choisit parmi celles de la cache, frames de GIF comprises. Si les tailles diffèrent, on refuse avec un message ; pas de redimensionnement.
+
+> **Écarts du lot 6** :
+> - les frames sont comparées **telles qu'elles s'affichent** (recomposées), et non décodées seules comme dans le reste de l'atelier : un GIF enregistre souvent ses frames suivantes rognées sur la zone qui change ;
+> - ajouts : route `compare` (nombre de pixels qui diffèrent, zone, écart maximal, notes), bouton « Zoomer » sur la zone, pixel de l'image comparée à l'inspection, `Échap` pour arrêter le clignotement ;
+> - le clignotement alterne deux vues `overlay` (opacité 0 et 100) plutôt que les « Original » : elles ont la même taille et la même composition des frames que les autres vues de comparaison.
 
 ---
 

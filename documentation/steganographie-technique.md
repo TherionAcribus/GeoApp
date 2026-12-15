@@ -1,6 +1,6 @@
 # Stéganographie des images — documentation technique
 
-> État au 2026-12-15 : **lots 1 à 5 livrés** (structure du fichier et métadonnées ; atelier, socle ; couleurs et palettes ; extraction LSB ; analyse automatique). Spec et lots suivants : [steganographie-spec.md](steganographie-spec.md).
+> État au 2026-12-15 : **lots 1 à 6 livrés** (structure du fichier et métadonnées ; atelier, socle ; couleurs et palettes ; extraction LSB ; analyse automatique ; comparaison de deux images). Spec et lots suivants : [steganographie-spec.md](steganographie-spec.md).
 
 ## 1. Vue d'ensemble
 
@@ -8,7 +8,7 @@
 |---|---|---|
 | Moteur | `backend/gc_backend/steganography/` | Reçoit des octets et rend des résultats sérialisables. Ni Flask ni base, sauf `loader.py` et `workshop.py`. |
 | Plugin | `plugins/official/steg_image_analyzer/` | Modes `rapide`, `approfondi` et `personnalise`. Lit les entrées, charge les octets via `loader`, appelle le moteur, met en forme. `heavy_cpu` : exécuté dans le sous-processus worker. |
-| Routes | `backend/gc_backend/blueprints/steganography.py` | `carve` (lot 1) ; `info`, `render`, `pixel`, `derive` (atelier, lot 2). |
+| Routes | `backend/gc_backend/blueprints/steganography.py` | `carve` (lot 1) ; `info`, `render`, `pixel`, `derive` (atelier, lot 2) ; `colors` (lot 3) ; `extract` (lot 4) ; `compare` (lot 6). |
 | Galerie | `frontend/.../geocache-images-steg.tsx` + `geocache-images-panel.tsx` | Actions « Analyse stégano » et « Atelier stégano… », badge `STEG`, section de l'inspecteur, bouton Extraire. |
 | Atelier | `frontend/.../geocache-steg-workshop-widget.tsx` + `geocache-steg-workshop-contribution.ts` | Onglet de la zone principale, un par image (§ 7). |
 
@@ -20,7 +20,8 @@
 | `image_context.py` | `ImageContext` : octets, structure, format, taille, mode natif, profondeur (lue dans IHDR pour un PNG). `native(frame)` rend l'image **sans conversion**. Les frames d'un GIF animé sont décodées isolément (`gif_frame_bytes`, § 7.2). Limite de 50 Mpx. |
 | `png16.py` | `decode_png16` : PNG à 16 bits par composante décodé en Python pur (zlib + annulation des 5 filtres), chaque canal en deux plans d'octets (fort, faible). Limite de 4 Mpx (~2,4 s pour 2 Mpx en filtre Paeth). `encode_png16` sert aux tests. |
 | `transforms.py` | `WorkshopImage` (frames découpées en canaux R, G, B, A, L, I), `views()`, `render(ViewParams)`, `pixel(x, y)`, `info()`. |
-| `workshop.py` | `open_workshop_image(id)` (avec cache), `render_png`, `render_etag`. Lit la version de l'image en base. |
+| `workshop.py` | `open_workshop_image(id)` (avec cache), `render_png`, `render_etag`, `render_view`, `view_label_for`, `comparison_stats_for`. Lit la version de l'image en base (et celle de l'image comparée). |
+| `compare.py` | Comparaison de deux frames affichées (§ 10) : `render_comparison` (`xor`, `diff`, `overlay`), `compare_stats`, refus des tailles différentes. |
 | `cache.py` | `LruCache` ; `workshop_images` (3 images ouvertes), `rendered_pngs` (64 Mo de rendus). |
 | `search.py` | Analyse automatique (§ 9) : combinaisons LSB, plans de bits structurés et QR, couleurs sous la transparence, signature de Steganography Online. Rend des `SearchHit`, convertis en résultats par `analysis.py`. |
 | `lsb.py` | Extraction LSB paramétrable (`LsbParams`, `parse_lsb_params`, `extract`), préréglages, décodeur à largeur variable de Steganography Online, `summarize` et `hex_dump` (§ 8). |
@@ -86,7 +87,8 @@ Une image dérivée ou ajoutée à la main n'est lue que sur le disque. Les URL 
 | `backend/tests/test_steganography_colors.py` | Couleurs et palettes : isolement, palette aléatoire, indices, amplification, égalisation, alertes et absence d'alerte (27 tests). |
 | `backend/tests/test_steganography_lsb.py` | Extraction LSB : corpus (8 combinaisons de paramètres), fichiers réels Steganography Online, largeur variable (12 textes typographiés + limites), paramètres, mode personnalisé (45 tests). |
 | `backend/tests/test_steganography_search.py` | Analyse automatique : messages du corpus en tête dans le mode qui les couvre, aucune alerte sur les images propres (deux modes), dessins dans les plans, transparence, couleurs, QR (lecture simulée), signature et texte Steganography Online, filtres de texte (58 tests). |
-| `backend/tests/test_steganography_routes.py` | Routes `carve`, `info`, `render` (ETag, 304, cache), `pixel`, `derive`, `colors`, `extract` (29 tests). |
+| `backend/tests/test_steganography_routes.py` | Routes `carve`, `info`, `render` (ETag, 304, cache), `pixel`, `derive`, `colors`, `extract`, `compare` et vues de comparaison (35 tests). |
+| `backend/tests/test_steganography_compare.py` | Comparaison : le mot caché ressort au pixel près (différence, XOR, statistiques, zone), superposition à 0 et 100 %, images identiques, écart de transparence seule, tailles refusées, frames de GIF rognées (13 tests). |
 | `backend/tests/fixtures/steganography/real/` | 3 fichiers produits par Steganography Online (recadrés aux 4 premières lignes, pixels intacts) et `expected.json` (textes, empreinte des originaux). |
 | `plugins/official/steg_image_analyzer/test_steg_image_analyzer.py` | Plugin : base en mémoire et faux réseau (8 tests). |
 
@@ -238,3 +240,31 @@ Bit 0 de R, G, B : au moins 8 bits à 1, et tous situés dans les 2 % du début 
 
 - Menus : « Analyse stégano rapide » et « Analyse stégano approfondie (≈15 s) ». Plugin sur toute une cache (`geocache_id`) : l'approfondi repasse en rapide (note dans le résumé).
 - Inspecteur : chaque indice qui se vérifie dans l'atelier a un bouton **Voir dans l'atelier**, qui ouvre l'atelier sur le plan (`structured_plane`, `qr_code`), la transparence révélée, l'onglet Couleurs ou l'onglet Extraction réglé et lancé avec les paramètres trouvés (`data.lsb`). L'événement `open-geocache-steg-workshop` porte alors `target` et `requestId` (nouvelle ouverture de l'onglet) ; la cible n'est pas mémorisée pour la restauration des onglets.
+
+## 10. Comparaison de deux images (lot 6)
+
+### 10.1 Moteur et routes
+
+- On compare les frames **telles qu'elles s'affichent** : `WorkshopImage.composited(frame)`, en RGBA 8 bits. Pour un GIF animé, c'est la frame recomposée par Pillow comme pendant l'animation. Un GIF enregistre souvent ses frames suivantes **rognées** sur la zone qui change (Pillow le fait toujours) : décodée seule (§ 7.2), la frame 2 aurait l'image de fond partout ailleurs, et la différence n'aurait aucun sens.
+- Vues de `render` (avec `other=<image_id>` et `other_frame`) :
+  - `xor` : OU exclusif octet par octet, brut comme StegSolve (entiers géants : Pillow ne fait le XOR que sur des images 1 bit) ;
+  - `diff` : écart absolu par composante, multiplié par `gain` (1 à 255). Sans gain, l'écart maximal est étiré jusqu'à 255 : un écart de 1 niveau devient blanc ;
+  - `overlay` : `Image.blend`, `opacity` de 0 à 100 (50 par défaut). 0 et 100 rendent chaque image seule : le clignotement alterne ces deux vues.
+- Les couleurs ignorent la transparence (RVB des pixels transparents compris) ; les statistiques, elles, la comptent.
+- `GET …/steg/compare?other=&frame=&other_frame=` : `same_size`, l'autre image (`format`, taille, `frame_count`, avertissements), puis `identical`, `differing_pixels`, `differing_ratio`, `alpha_only_pixels`, écarts par canal, `max_delta`, `bbox` (rectangle des écarts, bornes exclusives) et des notes (écarts de 1 à 2 niveaux, transparence seule, plus de la moitié des pixels, JPEG). Tailles différentes : réponse 200 avec `same_size: false` et `error` (le widget a besoin du nombre de frames de l'autre image) ; les vues, elles, répondent 400.
+- La même image et la même frame des deux côtés : 400. Clé de cache et `ETag` d'une vue de comparaison : elles comprennent la **version de l'autre image**.
+- `derive` accepte ces vues ; le titre nomme l'autre image : « Moulin — Différence avec « Moulin bis » (gain automatique) », « Anim — XOR avec la frame 2 — frame 1 ».
+- Durées sur 12 Mpx : statistiques 0,3 s, XOR 0,15 s, différence 0,07 s (plus l'encodage PNG).
+
+### 10.2 Onglet Comparer
+
+- Vignettes des images de la cache (`GET /api/geocaches/<id>/images`). L'image ouverte n'est proposée que si elle a plusieurs frames, pour comparer ses frames entre elles.
+- Une fois l'image choisie, la vue passe d'elle-même sur **Différence** (gain automatique), sauf si les images sont identiques. Si une vue de comparaison est déjà affichée, elle suit la nouvelle image ou la nouvelle frame.
+- Statistiques, notes, bouton **Zoomer** sur la zone des écarts. Boutons **XOR**, **Différence** (gain automatique, × 1 à × 64, « tout écart en blanc »), curseur **Superposition** (appliqué 200 ms après le dernier mouvement).
+- **Clignotement** : bouton (alternance toutes les 500 ms ; l'arrêt rend la vue en cours) ou barre d'espace (une image puis l'autre, à la main). `Échap`, les flèches ou le choix d'une vue l'arrêtent. Les deux images sont préchargées et ne sont pas estompées pendant le chargement.
+- Un clic sur l'image affiche aussi le pixel de l'image comparée (route `pixel` de l'autre image ; pour un GIF, valeurs de la frame décodée seule).
+
+### 10.3 Vérifications (2026-12-15)
+
+- Corpus : photo et copie avec un mot à +1 niveau ; GIF de deux frames, mot écrit avec l'indice voisin (couleur à un niveau d'écart), frame 2 rognée par Pillow. Dans les deux cas, différence, XOR, nombre de pixels et rectangle des écarts correspondent **exactement** au masque du mot.
+- Copie de la base de l'utilisateur : 58 paires d'images de même taille dans une même cache, 0,05 à 0,08 s par comparaison ; les photos différentes sont signalées « différentes partout » (notes JPEG et « plus de la moitié »), un doublon exact « identique ». Aucun GIF animé stocké localement : les frames ne sont vérifiées que sur le corpus.

@@ -4,6 +4,7 @@
 - Lot 2 : atelier — ``info``, ``render``, ``pixel``, ``derive``.
 - Lot 3 : ``colors`` (inventaire des couleurs et de la palette) ; nouvelles vues de ``render``.
 - Lot 4 : ``extract`` (extraction LSB paramétrable, préréglages).
+- Lot 6 : ``compare`` (écarts entre deux images) ; vues ``xor``, ``diff``, ``overlay`` de ``render``.
 """
 
 from __future__ import annotations
@@ -15,7 +16,16 @@ from ..database import db
 from ..steganography.loader import ImageLoadError, load_gallery_image
 from ..steganography.signatures import identify
 from ..steganography.transforms import ViewError, encode_png, parse_view_params
-from ..steganography.workshop import color_report_for, lsb_extract_for, open_workshop_image, render_etag, render_png
+from ..steganography.workshop import (
+    color_report_for,
+    comparison_stats_for,
+    lsb_extract_for,
+    open_workshop_image,
+    render_etag,
+    render_png,
+    render_view,
+    view_label_for,
+)
 
 bp = Blueprint('steganography', __name__)
 
@@ -88,6 +98,25 @@ def workshop_colors(image_id: int):
         return _workshop_error(exc)
 
 
+@bp.get('/api/geocache-images/<int:image_id>/steg/compare')
+def workshop_compare(image_id: int):
+    """Écarts avec une autre image de la galerie (``other``), ou une autre frame (``other_frame``).
+
+    Si les tailles diffèrent, ``same_size`` vaut ``false`` et ``error`` l'explique :
+    la réponse décrit quand même l'autre image (nombre de frames…).
+    """
+    try:
+        other = int(request.args.get('other', ''))
+        frame = int(request.args.get('frame') or 0)
+        other_frame = int(request.args.get('other_frame') or 0)
+    except ValueError:
+        return jsonify({'error': 'Paramètres other/frame/other_frame invalides'}), 400
+    try:
+        return jsonify(comparison_stats_for(image_id, other, frame, other_frame))
+    except Exception as exc:  # noqa: BLE001
+        return _workshop_error(exc)
+
+
 @bp.post('/api/geocache-images/<int:image_id>/steg/extract')
 def workshop_extract(image_id: int):
     """Extraction LSB (corps JSON : ``preset`` et paramètres du § 7 de la spec).
@@ -129,8 +158,8 @@ def workshop_derive(image_id: int):
     try:
         params = parse_view_params(payload)
         workshop, _ = open_workshop_image(image_id)
-        png = encode_png(workshop.render(params))
-        label = workshop.view_label(params)
+        png = encode_png(render_view(image_id, params))
+        label = view_label_for(image_id, params)
     except Exception as exc:  # noqa: BLE001
         return _workshop_error(exc)
 
