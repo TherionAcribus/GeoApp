@@ -27,6 +27,16 @@ Méthodes, dans un budget de temps commun :
 3. **recherche itérée** sur les longueurs les plus prometteuses : quelques
    valeurs de clé tirées au hasard, nouvelle montée.
 
+Deux généralisations, décrites par ``PeriodicCipher`` :
+
+- **tables** (Porta) : le déchiffrement n'est pas une addition mais une table
+  par valeur de clé (``tables[k][c] = p``), et plusieurs lettres de clé peuvent
+  donner la même valeur (``letter_key`` : A et B -> 0, C et D -> 1…) ;
+- **autoclave** (Autokey) : la clé saisie (l'amorce) ne sert qu'aux L
+  premières lettres, la suite de la clé est le clair (ou le chiffré) décalé de
+  L. Chaque colonne reste fixée par une seule lettre de l'amorce : la même
+  recherche s'applique, sans réduction à la période minimale.
+
 Une clé trouvée à la longueur 2L, 3L… est ramenée à sa période minimale. Le
 classement retranche ``KEY_LENGTH_PENALTY x L / lettres`` : sur un texte court
 sans espaces, une clé trop longue « tord » sinon quelques lettres d'un
@@ -66,6 +76,8 @@ ILS_PATIENCE = 80  # perturbations sans gain avant d'abandonner une longueur
 ASCENT_SWEEPS = 6
 AUTO_LANGUAGES = ("fr", "en")
 KEY_LENGTH_PENALTY = 1.0
+AUTOKEY_LENGTH_PENALTY = 2.0
+AUTOKEY_MIN_COLUMN_LETTERS = 4
 # Prime « vrais mots » (part des lettres dans des mots courants), comme dans
 # substitution_solver : sans elle, un texte court se fait battre par du
 # charabia « prononçable ».
@@ -81,18 +93,32 @@ EXHAUSTIVE_MAX_KEYS = 20000  # clés numériques : jusqu'à 4 chiffres (11 110 c
 
 @dataclass(frozen=True)
 class PeriodicCipher:
-    """Formule de déchiffrement P = text_sign*C + key_sign*K (mod 26)."""
+    """Formule de déchiffrement P = text_sign*C + key_sign*K (mod 26).
+
+    ``tables`` remplace la formule : P = tables[K][C]. ``letter_key`` donne la
+    valeur de clé de chaque lettre A-Z quand elle n'est pas son rang.
+    ``autokey`` : ``"plaintext"`` ou ``"ciphertext"`` (clé = amorce, puis clair
+    ou chiffré décalé de la longueur de l'amorce), None pour une clé répétée.
+    """
 
     name: str
     text_sign: int
     key_sign: int
     key_values: Tuple[int, ...] = tuple(range(26))
+    tables: Optional[Tuple[Tuple[int, ...], ...]] = None
+    letter_key: Optional[Tuple[int, ...]] = None
+    autokey: Optional[str] = None
+    # Classement : objectif - length_penalty x L / lettres ; L <= lettres / min_column_letters.
+    length_penalty: float = KEY_LENGTH_PENALTY
+    min_column_letters: int = MIN_COLUMN_LETTERS
 
     @property
     def alphabetic_key(self) -> bool:
-        return len(self.key_values) == 26
+        return self.letter_key is not None or len(self.key_values) == 26
 
     def key_text(self, key: Sequence[int]) -> str:
+        if self.letter_key is not None:
+            return "".join(ALPHABET[self.letter_key.index(k)] for k in key)
         if self.alphabetic_key:
             return "".join(ALPHABET[k] for k in key)
         return "".join(str(k) for k in key)
@@ -100,14 +126,55 @@ class PeriodicCipher:
     def key_from_text(self, raw: str) -> List[int]:
         """Clé saisie -> valeurs (lettres A-Z ou chiffres 0-9 selon le chiffre), [] si vide."""
         if self.alphabetic_key:
-            return [ord(ch) - 65 for ch in str(raw).upper() if "A" <= ch <= "Z"]
+            letters = [ord(ch) - 65 for ch in str(raw).upper() if "A" <= ch <= "Z"]
+            return [self.letter_key[v] for v in letters] if self.letter_key is not None else letters
         return [int(ch) for ch in str(raw) if ch.isdigit()]
+
+    def reduce(self, key: Sequence[int]) -> List[int]:
+        """Période minimale d'une clé répétée ; une amorce d'autoclave est gardée telle quelle."""
+        return list(key) if self.autokey else minimal_period(key)
 
 
 VIGENERE = PeriodicCipher("vigenere", 1, -1)
 BEAUFORT = PeriodicCipher("beaufort", -1, 1)
 BEAUFORT_GERMAN = PeriodicCipher("beaufort_german", 1, 1)
 GRONSFELD = PeriodicCipher("gronsfeld", 1, -1, tuple(range(10)))
+
+
+def _porta_tables() -> Tuple[Tuple[int, ...], ...]:
+    """Tables de Porta (réciproques) : la paire de clé k (AB=0 … YZ=12) échange
+    la 1re moitié de l'alphabet avec la 2de, décalée de k."""
+    tables = []
+    for k in range(13):
+        row = []
+        for p in range(26):
+            row.append(13 + (p + k) % 13 if p < 13 else (p - 13 - k) % 13)
+        tables.append(tuple(row))
+    return tuple(tables)
+
+
+PORTA = PeriodicCipher(
+    "porta", 1, 1, tuple(range(13)), tables=_porta_tables(), letter_key=tuple(i // 2 for i in range(26))
+)
+
+
+def autokey_cipher(base: PeriodicCipher, source: str = "plaintext") -> PeriodicCipher:
+    """Version autoclave d'un chiffre additif (Vigenère, Beaufort…)."""
+    if source not in ("plaintext", "ciphertext"):
+        raise ValueError(f"Source d'autoclave inconnue : {source} (plaintext ou ciphertext)")
+    if base.tables is not None or not base.alphabetic_key:
+        raise ValueError("L'autoclave ne s'applique qu'à un chiffre additif à clé alphabétique.")
+    # Les L premières lettres du clair sont libres (une par lettre d'amorce) : sur un
+    # texte court, une amorce longue « tord » le début du texte pour gagner du score.
+    return PeriodicCipher(
+        f"{base.name}_autokey_{source}",
+        base.text_sign,
+        base.key_sign,
+        base.key_values,
+        autokey=source,
+        length_penalty=AUTOKEY_LENGTH_PENALTY,
+        min_column_letters=AUTOKEY_MIN_COLUMN_LETTERS,
+    )
 
 
 @dataclass
@@ -202,6 +269,17 @@ def key_length_estimates(stream: Sequence[int], max_length: int, top: int = 3) -
 
 
 @lru_cache(maxsize=8)
+def _dictionary_bulk(cipher: PeriodicCipher, languages: Tuple[str, ...]) -> List[Tuple[Tuple[int, ...], str]]:
+    """Mots du dictionnaire en valeurs de clé du chiffre, avec le mot affiché ;
+    une seule entrée par clé (Porta : beaucoup de mots donnent la même)."""
+    seen: Dict[Tuple[int, ...], str] = {}
+    for word in dictionary_keys(languages):
+        values = tuple(cipher.letter_key[v] for v in word) if cipher.letter_key is not None else word
+        seen.setdefault(values, "".join(ALPHABET[v] for v in word))
+    return list(seen.items())
+
+
+@lru_cache(maxsize=8)
 def dictionary_keys(languages: Tuple[str, ...]) -> Tuple[Tuple[int, ...], ...]:
     """Mots courants des langues, utilisables comme clés (A-Z, 3 à 15 lettres), sans doublon."""
     keys: Dict[str, Tuple[int, ...]] = {}
@@ -249,11 +327,31 @@ class _Search:
         self.rng = rng
 
     def decrypt(self, key: Sequence[int], letters: Optional[Sequence[int]] = None) -> List[int]:
+        """Clair de ``letters`` (préfixe du texte signé, tout le texte par défaut)."""
         signed = self.signed if letters is None else letters
         length = len(key)
+        if self.cipher.autokey:
+            return self._decrypt_autokey(key, signed)
+        tables = self.cipher.tables
+        if tables is not None:
+            return [tables[key[i % length]][c] for i, c in enumerate(signed)]
         if self.key_sign < 0:
             return [(c - key[i % length]) % 26 for i, c in enumerate(signed)]
         return [(c + key[i % length]) % 26 for i, c in enumerate(signed)]
+
+    def _decrypt_autokey(self, key: Sequence[int], signed: Sequence[int]) -> List[int]:
+        length = len(key)
+        sign = self.key_sign
+        # Clé courante : l'amorce, puis le clair (ou le chiffré brut) décalé de L.
+        plain = [(c + sign * k) % 26 for c, k in zip(signed[:length], key)]
+        if self.cipher.autokey == "plaintext":
+            append = plain.append
+            for i in range(length, len(signed)):
+                append((signed[i] + sign * plain[i - length]) % 26)
+        else:
+            stream = self.stream
+            plain.extend((signed[i] + sign * stream[i - length]) % 26 for i in range(length, len(signed)))
+        return plain
 
     def objective(self, plain: List[int], model: LanguageModel) -> float:
         total = model.quadgram_mean(plain)
@@ -269,12 +367,29 @@ class _Search:
     def frequency_key(self, length: int, model: LanguageModel) -> List[int]:
         log_freq = [math.log(f) for f in model.letter_frequencies]
         sign = self.key_sign
+        tables = self.cipher.tables
         key = []
         for column in range(length):
             letters = self.signed[column::length]
-            key.append(
-                max(self.cipher.key_values, key=lambda k: sum(log_freq[(c + sign * k) % 26] for c in letters))
-            )
+            if self.cipher.autokey == "plaintext":
+                # Toute la colonne découle de la lettre d'amorce, en chaîne.
+                def chained(k: int, letters=letters) -> float:
+                    total = 0.0
+                    for c in letters:
+                        k = (c + sign * k) % 26
+                        total += log_freq[k]
+                    return total
+
+                key.append(max(self.cipher.key_values, key=chained))
+            elif self.cipher.autokey == "ciphertext":
+                # Seule la 1re lettre de la colonne dépend de l'amorce.
+                key.append(max(self.cipher.key_values, key=lambda k, c=letters[0]: log_freq[(c + sign * k) % 26]))
+            elif tables is not None:
+                key.append(max(self.cipher.key_values, key=lambda k: sum(log_freq[tables[k][c]] for c in letters)))
+            else:
+                key.append(
+                    max(self.cipher.key_values, key=lambda k: sum(log_freq[(c + sign * k) % 26] for c in letters))
+                )
         return key
 
     def ascend(self, key: List[int], model: LanguageModel, deadline: float) -> float:
@@ -338,16 +453,20 @@ def crack_periodic(
     n = len(search.stream)
     if n < MIN_LETTERS:
         raise ValueError(f"Texte trop court pour un cassage sans clé ({n} lettres, minimum {MIN_LETTERS}).")
-    max_length = max(1, min(int(max_key_length), n // MIN_COLUMN_LETTERS))
+    max_length = max(1, min(int(max_key_length), n // cipher.min_column_letters))
     deadline = time.perf_counter() + budget
     models = [m for m in (language_model(lang) for lang in languages) if m is not None]
     candidates: Dict[str, CrackCandidate] = {}
 
-    def record(key: Sequence[int], model: LanguageModel, method: str, objective: Optional[float] = None) -> None:
-        key = minimal_period(key)
+    def record(
+        key: Sequence[int], model: LanguageModel, method: str, objective: Optional[float] = None, label: str = ""
+    ) -> None:
+        full_length = len(key)
+        key = cipher.reduce(key)
         plain = search.decrypt(key)
         value = search.objective(plain, model) if objective is None else objective
-        key_text = cipher.key_text(key)
+        # Mot du dictionnaire : affiché tel quel (Porta : sinon une lettre par paire).
+        key_text = label if label and len(key) == full_length else cipher.key_text(key)
         output = render(key_text)
         existing = candidates.get(output)
         if existing is None or value > existing.objective:
@@ -367,31 +486,31 @@ def crack_periodic(
         key = cipher.key_from_text(raw_key)
         if key:
             for model in models:
-                record(key, model, "clé candidate")
-    bulk: List[Tuple[int, ...]] = []
+                record(key, model, "clé candidate", label=str(raw_key).strip().upper())
+    bulk: List[Tuple[Tuple[int, ...], str]] = []
     bulk_method = ""
     if cipher.alphabetic_key and use_dictionary:
-        bulk, bulk_method = list(dictionary_keys(tuple(languages))), "dictionnaire"
+        bulk, bulk_method = _dictionary_bulk(cipher, tuple(languages)), "dictionnaire"
     elif not cipher.alphabetic_key:
-        bulk, bulk_method = exhaustive_keys(cipher, max_length), "exhaustif"
+        bulk, bulk_method = [(key, "") for key in exhaustive_keys(cipher, max_length)], "exhaustif"
     if bulk and models:
         scan = search.signed[:SCAN_LETTERS]
         first = models[0]
         scored = sorted(
-            ((first.quadgram_mean(search.decrypt(key, scan)), key) for key in bulk),
+            ((first.quadgram_mean(search.decrypt(key, scan)), key, label) for key, label in bulk),
             key=lambda item: item[0],
             reverse=True,
         )
-        for _, key in scored[:SHORTLIST]:
+        for _, key, label in scored[:SHORTLIST]:
             for model in models:
-                record(key, model, bulk_method)
+                record(key, model, bulk_method, label=label)
 
     # 3. Recherche itérée sur les longueurs les plus prometteuses.
     per_length.sort(key=lambda item: item[0], reverse=True)
     seen: set = set()
     shortlist = []
     for value, key, model in per_length:
-        reduced = minimal_period(key)
+        reduced = cipher.reduce(key)
         if (len(reduced), model.lang) in seen:
             continue
         seen.add((len(reduced), model.lang))
@@ -407,13 +526,13 @@ def crack_periodic(
         record(best_key, model, "statistique", best)
 
     ranked = sorted(
-        candidates.values(), key=lambda c: c.objective - KEY_LENGTH_PENALTY * len(c.key) / n, reverse=True
+        candidates.values(), key=lambda c: c.objective - cipher.length_penalty * len(c.key) / n, reverse=True
     )
     info = {
         "letters": n,
         "max_key_length": max_length,
         "index_of_coincidence": round(index_of_coincidence(search.stream), 4),
-        "key_length_estimates": key_length_estimates(search.stream, max_length),
+        "key_length_estimates": [] if cipher.autokey else key_length_estimates(search.stream, max_length),
         "bulk_keys_tried": len(bulk),
         "word_boundaries": bool(search.word_spans),
         "cipher": cipher.name,
@@ -427,8 +546,10 @@ __all__ = [
     "CrackCandidate",
     "CrackReport",
     "GRONSFELD",
+    "PORTA",
     "PeriodicCipher",
     "VIGENERE",
+    "autokey_cipher",
     "crack_periodic",
     "index_of_coincidence",
     "key_length_estimates",

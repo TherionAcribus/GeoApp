@@ -1,0 +1,156 @@
+{
+  "name": "trithemius_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Chiffre de Trithémius (1508) : décalage progressif, la 1re lettre décalée de 0, la 2e de 1, la 3e de 2… Départ et pas réglables ; sans réglage, toutes les combinaisons sont essayées et classées.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "AlphabetsDecryption",
+    "ClassicCiphers"
+  ],
+  "kinds": [
+    "code"
+  ],
+  "brute_force": true,
+  "enable_scoring": false,
+  "accept_accents": false,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 15,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : GFQFEHNL",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Déchiffrer (sans réglage = toutes les combinaisons)"
+        },
+        {
+          "value": "encode",
+          "label": "Chiffrer"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "start": {
+      "type": "string",
+      "label": "Décalage de la 1re lettre",
+      "default": "",
+      "placeholder": "0 (vide = tous au déchiffrement)",
+      "description": "En nombre (0-25) ou en lettre (A = 0, B = 1…)."
+    },
+    "step": {
+      "type": "string",
+      "label": "Pas du décalage",
+      "default": "",
+      "placeholder": "1 (vide = tous au déchiffrement)",
+      "description": "Ajouté au décalage à chaque lettre ; -1 décale dans l'autre sens."
+    },
+    "advance_on_all": {
+      "type": "select",
+      "label": "Le décalage avance sur",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Auto (les deux, au déchiffrement sans réglage)"
+        },
+        {
+          "value": "letters",
+          "label": "Les lettres seulement"
+        },
+        {
+          "value": "all",
+          "label": "Tous les caractères (espaces, ponctuation)"
+        }
+      ],
+      "default": "auto"
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue du clair (sans réglage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Auto (français + anglais)"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        },
+        {
+          "value": "pt",
+          "label": "Portugais"
+        },
+        {
+          "value": "pl",
+          "label": "Polonais"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte transformé"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": [
+      "classic",
+      "polyalphabetic",
+      "no_key",
+      "progressive"
+    ],
+    "priority": 55,
+    "family": "caesar_variant",
+    "preferred_when": [
+      "letters_only",
+      "long_input"
+    ],
+    "requires_key": false
+  }
+}

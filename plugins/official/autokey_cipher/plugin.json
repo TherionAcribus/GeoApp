@@ -1,0 +1,184 @@
+{
+  "name": "autokey_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Chiffre autoclave (Autokey, Vigenère 1586) : la clé est une amorce suivie du texte clair lui-même (ou du chiffré). Tableau de Vigenère ou de Beaufort. Chiffre, déchiffre avec l'amorce, et casse sans clé (statistique des colonnes + mots courants essayés comme amorce).",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "AlphabetsDecryption",
+    "ClassicCiphers"
+  ],
+  "kinds": [
+    "code"
+  ],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": true,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : QNXEPVYTWTWP",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Déchiffrer (sans clé = cassage automatique)"
+        },
+        {
+          "value": "encode",
+          "label": "Chiffrer avec la clé"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "key": {
+      "type": "string",
+      "label": "Amorce (vide = cassage automatique)",
+      "placeholder": "Ex : QUEENLY",
+      "default": ""
+    },
+    "source": {
+      "type": "select",
+      "label": "Suite de la clé",
+      "options": [
+        {
+          "value": "plaintext",
+          "label": "Le texte clair (autoclave classique)"
+        },
+        {
+          "value": "ciphertext",
+          "label": "Le texte chiffré"
+        }
+      ],
+      "default": "plaintext"
+    },
+    "variant": {
+      "type": "select",
+      "label": "Tableau",
+      "options": [
+        {
+          "value": "vigenere",
+          "label": "Vigenère (C = P + K)"
+        },
+        {
+          "value": "beaufort",
+          "label": "Beaufort (C = K - P)"
+        },
+        {
+          "value": "beaufort_german",
+          "label": "Beaufort allemand (C = P - K)"
+        }
+      ],
+      "default": "vigenere"
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue du clair (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Auto (français + anglais)"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        },
+        {
+          "value": "pt",
+          "label": "Portugais"
+        },
+        {
+          "value": "pl",
+          "label": "Polonais"
+        },
+        {
+          "value": "all",
+          "label": "Toutes (plus lent)"
+        }
+      ],
+      "default": "auto"
+    },
+    "max_key_length": {
+      "type": "number",
+      "label": "Longueur de clé maximale (cassage)",
+      "min": 1,
+      "max": 40,
+      "default": 20,
+      "description": "Bornée aussi à un tiers du nombre de lettres du texte."
+    },
+    "use_dictionary": {
+      "type": "boolean",
+      "label": "Essayer les mots du dictionnaire comme clé (cassage)",
+      "default": true
+    },
+    "candidate_keys": {
+      "type": "string",
+      "label": "Clés candidates (cassage)",
+      "placeholder": "Ex : CACHE, TRESOR"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte transformé"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": [
+      "classic",
+      "polyalphabetic",
+      "no_key"
+    ],
+    "priority": 40,
+    "family": "vigenere_variant",
+    "preferred_when": [
+      "letters_only",
+      "long_input"
+    ],
+    "requires_key": false
+  }
+}
