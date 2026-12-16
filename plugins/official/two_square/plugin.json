@@ -1,0 +1,146 @@
+{
+  "name": "two_square",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Chiffre Two-square de Delastelle (double Playfair) : paires de lettres chiffrées avec deux carrés 5×5 à clé, disposés verticalement ou horizontalement. Alphabet I=J ou sans Q.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "ClassicCiphers",
+    "Substitution",
+    "Polygraphic"
+  ],
+  "kinds": [
+    "code"
+  ],
+  "brute_force": false,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 10,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : HEDLXWSDJYANHOTKDG",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Déchiffrer"
+        },
+        {
+          "value": "encode",
+          "label": "Chiffrer"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "key1": {
+      "type": "string",
+      "label": "Clé 1 (carré du haut / de gauche)",
+      "placeholder": "Ex : EXAMPLE",
+      "required": true
+    },
+    "key2": {
+      "type": "string",
+      "label": "Clé 2 (carré du bas / de droite)",
+      "placeholder": "Ex : KEYWORD",
+      "required": true
+    },
+    "arrangement": {
+      "type": "select",
+      "label": "Disposition",
+      "options": [
+        {
+          "value": "vertical",
+          "label": "Verticale (l'un au-dessus de l'autre)"
+        },
+        {
+          "value": "horizontal",
+          "label": "Horizontale (côte à côte)"
+        },
+        {
+          "value": "auto",
+          "label": "Les deux (déchiffrement)"
+        }
+      ],
+      "default": "vertical"
+    },
+    "same_row": {
+      "type": "select",
+      "label": "Horizontale : lettres sur la même ligne",
+      "options": [
+        {
+          "value": "reverse",
+          "label": "Paire inversée (Wikipédia)"
+        },
+        {
+          "value": "keep",
+          "label": "Paire inchangée"
+        }
+      ],
+      "default": "reverse",
+      "description": "L'inversion rend certaines paires ambiguës au déchiffrement : le plugin choisit la lecture la plus vraisemblable et montre les autres."
+    },
+    "alphabet_mode": {
+      "type": "select",
+      "label": "Alphabet de 25 lettres",
+      "options": [
+        {
+          "value": "I=J",
+          "label": "I = J"
+        },
+        {
+          "value": "Q_OMITTED",
+          "label": "Sans Q (exemples de Wikipédia)"
+        }
+      ],
+      "default": "I=J"
+    },
+    "filler": {
+      "type": "string",
+      "label": "Lettre de remplissage (nombre impair de lettres)",
+      "default": "X"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte transformé"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": [
+      "classic",
+      "polygraphic",
+      "delastelle"
+    ],
+    "priority": 30,
+    "family": "digram_substitution",
+    "preferred_when": [
+      "letters_only"
+    ],
+    "requires_key": true
+  }
+}

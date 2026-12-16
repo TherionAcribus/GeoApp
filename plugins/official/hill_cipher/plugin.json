@@ -1,0 +1,115 @@
+{
+  "name": "hill_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Chiffre de Hill : blocs de lettres multipliés par une matrice clé (2×2 à 6×6, en lettres comme HILL ou en nombres comme 3 3 2 5), conventions colonne (Wikipédia, dCode) ou ligne, alphabet personnalisable. Sans clé, casse les matrices 2×2 et 3×3 (alphabet A-Z).",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["ClassicCiphers", "Substitution", "Polygraphic"],
+  "kinds": ["code"],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": true,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : APADJ TFTWLFJ",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Déchiffrer (sans clé = cassage 2×2 / 3×3)"},
+        {"value": "encode", "label": "Chiffrer"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "key": {
+      "type": "string",
+      "label": "Clé (vide = cassage automatique)",
+      "placeholder": "Ex : HILL, GYBNQKURP, 3 3 2 5 ou [[3,3],[2,5]]",
+      "description": "n² lettres ou nombres, lus ligne par ligne. Le déterminant doit être premier avec la taille de l'alphabet."
+    },
+    "convention": {
+      "type": "select",
+      "label": "Convention",
+      "options": [
+        {"value": "column", "label": "Colonne : C = K × P (Wikipédia, dCode)"},
+        {"value": "row", "label": "Ligne : C = P × K"},
+        {"value": "auto", "label": "Les deux (déchiffrement)"}
+      ],
+      "default": "column"
+    },
+    "key_size": {
+      "type": "select",
+      "label": "Taille de matrice (cassage)",
+      "options": [
+        {"value": "auto", "label": "2×2 et 3×3"},
+        {"value": "2", "label": "2×2"},
+        {"value": "3", "label": "3×3"}
+      ],
+      "default": "auto"
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue du clair (cassage)",
+      "options": [
+        {"value": "auto", "label": "Auto (français + anglais)"},
+        {"value": "fr", "label": "Français"},
+        {"value": "en", "label": "Anglais"},
+        {"value": "de", "label": "Allemand"},
+        {"value": "nl", "label": "Néerlandais"},
+        {"value": "es", "label": "Espagnol"},
+        {"value": "it", "label": "Italien"},
+        {"value": "pt", "label": "Portugais"},
+        {"value": "pl", "label": "Polonais"},
+        {"value": "all", "label": "Toutes (plus lent)"}
+      ],
+      "default": "auto"
+    },
+    "alphabet": {
+      "type": "string",
+      "label": "Alphabet",
+      "default": "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+      "description": "Ordre des symboles (A = 0). Ex. à 29 caractères : ABCDEFGHIJKLMNOPQRSTUVWXYZ.? (espace compris)."
+    },
+    "filler": {
+      "type": "string",
+      "label": "Lettre de remplissage (chiffrement)",
+      "default": "X"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte transformé"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": ["classic", "polygraphic", "no_key"],
+    "priority": 30,
+    "family": "polygraphic",
+    "preferred_when": ["letters_only", "long_input"],
+    "requires_key": false
+  }
+}

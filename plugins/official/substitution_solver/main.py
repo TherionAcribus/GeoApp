@@ -100,6 +100,8 @@ EFFORT_SETTINGS = {
     "approfondi": {"budget": 12.0, "patience": 300, "restart_every": 40, "initial_restarts": 8, "rounds": 4},
 }
 MIN_RUN_BUDGET = 0.2
+# Part du budget du 1er tour (toutes langues / placements) ; le reste va à la meilleure piste.
+FIRST_ROUND_SHARE = 0.45
 
 
 # ----------------------------------------------------------------------
@@ -702,23 +704,34 @@ class SubstitutionSolverPlugin(CipherPluginBase):
 
         runs = [(lang, constraints) for constraints in constraint_sets for lang in languages]
         word_lengths = [len(word) for word in cipher.words]
-        budget_end = time.perf_counter() + settings["budget"]
+        start_clock = time.perf_counter()
+        budget_end = start_clock + settings["budget"]
         candidates: Dict[str, _Candidate] = {}
         skipped = 0
-        for index, (lang, constraints) in enumerate(runs):
-            now = time.perf_counter()
-            if now >= budget_end:
-                skipped = len(runs) - index
-                break
-            share = max(MIN_RUN_BUDGET, (budget_end - now) / (len(runs) - index))
-            model = language_model(lang)
-            search = _Search(cipher.stream, len(cipher.units), model, constraints, rng, word_lengths)
-            for objective, mean_logp, signature in search.run(min(budget_end, now + share), settings):
+
+        def search_once(lang: str, constraints: Dict[int, int], deadline: float) -> None:
+            search = _Search(cipher.stream, len(cipher.units), language_model(lang), constraints, rng, word_lengths)
+            for objective, mean_logp, signature in search.run(deadline, settings):
                 key = _complete_key(signature)
                 output = _render(cipher, key)
                 existing = candidates.get(output)
                 if existing is None or objective > existing.objective:
                     candidates[output] = _Candidate(output, lang, objective, mean_logp, key, constraints)
+
+        # 1er tour sur toutes les recherches avec une partie du budget, puis le reste
+        # du temps à la plus prometteuse : en « auto », un texte anglais n'a pas à
+        # partager son temps à parts égales avec le français.
+        first_round_end = start_clock + (FIRST_ROUND_SHARE if len(runs) > 1 else 1.0) * settings["budget"]
+        for index, (lang, constraints) in enumerate(runs):
+            now = time.perf_counter()
+            if now >= first_round_end:
+                skipped = len(runs) - index
+                break
+            share = max(MIN_RUN_BUDGET, (first_round_end - now) / (len(runs) - index))
+            search_once(lang, constraints, min(budget_end, now + share))
+        if len(runs) > 1 and candidates and time.perf_counter() < budget_end - MIN_RUN_BUDGET:
+            leader = max(candidates.values(), key=lambda c: c.objective)
+            search_once(leader.lang, leader.constraints, budget_end)
         if skipped:
             warnings.append(f"Budget de temps atteint : {skipped} recherche(s) non lancée(s) (essayez l'effort « approfondi »).")
         if not candidates:

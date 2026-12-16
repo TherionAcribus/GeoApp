@@ -18,6 +18,7 @@ Utilisé par les plugins ``substitution_solver`` et ``vigenere_cipher``.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Dict, Optional, Sequence, Tuple
@@ -39,6 +40,7 @@ class LanguageModel:
     lang: str
     table: Tuple[float, ...]  # index ((a*26+b)*26+c)*26+d
     letter_frequencies: Tuple[float, ...]  # 26 fréquences, somme 1
+    bigram_log: Tuple[float, ...]  # 676 log naturels P(ab), index a*26+b, déduits des quadrigrammes
     frequency_order: Tuple[int, ...]  # lettres de la plus à la moins fréquente
     words: frozenset  # mots courants, en tuples d'entiers 0-25
     segment_vocab: Dict[str, float]  # mot en minuscules -> coût de découpage
@@ -87,15 +89,20 @@ def language_model(lang: str) -> Optional[LanguageModel]:
         return None
     table = [UNKNOWN_LOGP] * (26 ** 4)
     unigram = [0.0] * 26
+    bigram = [0.0] * 676
     for gram, logp in quadgrams.items():
         if len(gram) != 4 or not all("A" <= ch <= "Z" for ch in gram):
             continue
         a, b, c, d = (ord(ch) - 65 for ch in gram)
         table[((a * 26 + b) * 26 + c) * 26 + d] = logp
-        unigram[a] += 10.0 ** logp
+        probability = 10.0 ** logp
+        unigram[a] += probability
+        bigram[a * 26 + b] += probability
     total = sum(unigram) or 1.0
     frequencies = tuple(max(value / total, 1e-6) for value in unigram)
     order = tuple(sorted(range(26), key=lambda letter: -unigram[letter]))
+    bigram_total = sum(bigram) or 1.0
+    bigram_log = tuple(math.log(max(value / bigram_total, 1e-7)) for value in bigram)
     words = frozenset(
         tuple(ord(ch) - 65 for ch in word.upper())
         for word in load_common_words(lang)
@@ -106,6 +113,7 @@ def language_model(lang: str) -> Optional[LanguageModel]:
         lang=lang,
         table=tuple(table),
         letter_frequencies=frequencies,
+        bigram_log=bigram_log,
         frequency_order=order,
         words=words,
         segment_vocab=segment_vocab,
