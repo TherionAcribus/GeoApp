@@ -1,0 +1,151 @@
+{
+  "name": "trifid_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Chiffre trifide de Delastelle : alphabet de 27 symboles dans un cube 3×3×3, coordonnées mélangées par groupes de N lettres (la période, souvent 5 ou 7). Chiffre et déchiffre avec une clé ; essaie toutes les périodes si elle est inconnue, et les mots courants comme clé si la clé est inconnue.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "ClassicCiphers",
+    "Substitution",
+    "Transposition"
+  ],
+  "kinds": [
+    "code"
+  ],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": true,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : FMJFV OISSU FTFPU FEQQC",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Déchiffrer (sans clé = mots du dictionnaire comme clé)"
+        },
+        {
+          "value": "encode",
+          "label": "Chiffrer"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "key": {
+      "type": "string",
+      "label": "Clé (facultative au déchiffrement)",
+      "placeholder": "Ex : FELIX MARIE DELASTELLE"
+    },
+    "period": {
+      "type": "string",
+      "label": "Période (taille des groupes)",
+      "default": "auto",
+      "placeholder": "5, 7… ou auto",
+      "description": "« auto » : au déchiffrement, toutes les périodes de 2 à 20 avec une clé, 5 et 7 avec le dictionnaire ; au chiffrement, 5."
+    },
+    "extra_symbol": {
+      "type": "string",
+      "label": "27e symbole",
+      "default": "+",
+      "description": "« + » comme Wikipédia ; dCode utilise « _ »."
+    },
+    "alphabet": {
+      "type": "string",
+      "label": "Alphabet complet de 27 symboles (remplace la clé)",
+      "placeholder": "Ex : FELIXMARDSTBCGHJKNOPQUVWYZ+"
+    },
+    "encode_spaces": {
+      "type": "boolean",
+      "label": "Coder les espaces avec le 27e symbole (comme dCode)",
+      "default": false
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue du clair (sans clé)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Auto (français + anglais)"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        },
+        {
+          "value": "pt",
+          "label": "Portugais"
+        },
+        {
+          "value": "pl",
+          "label": "Polonais"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte transformé"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": [
+      "classic",
+      "delastelle",
+      "fractionation"
+    ],
+    "priority": 25,
+    "family": "fractionation",
+    "preferred_when": [
+      "letters_only",
+      "long_input"
+    ],
+    "requires_key": false
+  }
+}
