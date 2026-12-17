@@ -1,0 +1,165 @@
+{
+  "name": "scytale",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Scytale (Sparte) : texte écrit en lignes le long d'un bâton, lu colonne par colonne sur la bande déroulée. Le diamètre est le nombre de lettres par tour. Sans diamètre : tous sont essayés, dans les deux sens de lecture.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "ClassicCiphers",
+    "Transposition"
+  ],
+  "kinds": [
+    "code"
+  ],
+  "brute_force": true,
+  "enable_scoring": false,
+  "accept_accents": false,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 20,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : IRYYATBHMVAEHEDLURLP",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Déchiffrer (sans diamètre = tous les diamètres)"
+        },
+        {
+          "value": "encode",
+          "label": "Chiffrer"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "turns": {
+      "type": "string",
+      "label": "Lettres par tour (diamètre)",
+      "default": "",
+      "placeholder": "Ex : 4 (vide = tous au déchiffrement)"
+    },
+    "direction": {
+      "type": "select",
+      "label": "Sens de lecture",
+      "options": [
+        {
+          "value": "columns",
+          "label": "Écrit en lignes, lu par colonnes (Wikipédia)"
+        },
+        {
+          "value": "rows",
+          "label": "Écrit par colonnes, lu en lignes"
+        }
+      ],
+      "default": "columns",
+      "description": "Sans diamètre, les deux sens sont essayés."
+    },
+    "filler": {
+      "type": "string",
+      "label": "Remplissage au chiffrement (vide = dernière ligne incomplète)",
+      "placeholder": "Ex : X",
+      "default": ""
+    },
+    "characters": {
+      "type": "select",
+      "label": "Caractères transposés",
+      "options": [
+        {
+          "value": "letters_digits",
+          "label": "Lettres et chiffres (espaces et ponctuation retirés)"
+        },
+        {
+          "value": "all",
+          "label": "Tous les caractères, espaces compris"
+        }
+      ],
+      "default": "letters_digits"
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue du clair (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Auto (français + anglais)"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        },
+        {
+          "value": "pt",
+          "label": "Portugais"
+        },
+        {
+          "value": "pl",
+          "label": "Polonais"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte transformé"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": [
+      "classic",
+      "transposition",
+      "no_key"
+    ],
+    "priority": 50,
+    "family": "transposition",
+    "preferred_when": [
+      "letters_only",
+      "long_input"
+    ],
+    "requires_key": false
+  }
+}

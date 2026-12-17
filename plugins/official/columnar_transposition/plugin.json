@@ -1,0 +1,184 @@
+{
+  "name": "columnar_transposition",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Transposition par colonnes : texte écrit en lignes sous une clé, relu colonne par colonne dans l'ordre alphabétique de la clé. Variante Myszkowski (lettres répétées relues ensemble) et double transposition. Sans clé : toutes les clés jusqu'à 8 colonnes, recherche locale au-delà, et mots courants essayés comme clé.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "ClassicCiphers",
+    "Transposition"
+  ],
+  "kinds": [
+    "code"
+  ],
+  "brute_force": true,
+  "enable_scoring": false,
+  "accept_accents": false,
+  "heavy_cpu": true,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 45,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : EVLNACDTESEAROFODEECWIREE",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Déchiffrer (sans clé = cassage automatique)"
+        },
+        {
+          "value": "encode",
+          "label": "Chiffrer avec la clé"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "key": {
+      "type": "string",
+      "label": "Clé (vide = cassage automatique)",
+      "placeholder": "Ex : ZEBRAS ou 6 3 2 4 1 5",
+      "default": "",
+      "description": "Un mot, ou l'ordre de lecture des colonnes en chiffres."
+    },
+    "variant": {
+      "type": "select",
+      "label": "Variante",
+      "options": [
+        {
+          "value": "standard",
+          "label": "Classique (lettres répétées numérotées de gauche à droite)"
+        },
+        {
+          "value": "myszkowski",
+          "label": "Myszkowski (lettres répétées relues ensemble, ligne par ligne)"
+        }
+      ],
+      "default": "standard"
+    },
+    "key2": {
+      "type": "string",
+      "label": "2e clé (double transposition)",
+      "placeholder": "Ex : STRIPE",
+      "default": ""
+    },
+    "filler": {
+      "type": "string",
+      "label": "Remplissage au chiffrement (vide = grille irrégulière)",
+      "placeholder": "Ex : X ou QKJEU",
+      "default": ""
+    },
+    "characters": {
+      "type": "select",
+      "label": "Caractères transposés",
+      "options": [
+        {
+          "value": "letters_digits",
+          "label": "Lettres et chiffres (espaces et ponctuation retirés)"
+        },
+        {
+          "value": "all",
+          "label": "Tous les caractères, espaces compris"
+        }
+      ],
+      "default": "letters_digits"
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue du clair (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Auto (français + anglais)"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        },
+        {
+          "value": "pt",
+          "label": "Portugais"
+        },
+        {
+          "value": "pl",
+          "label": "Polonais"
+        }
+      ],
+      "default": "auto"
+    },
+    "max_key_length": {
+      "type": "number",
+      "label": "Nombre de colonnes maximal (cassage)",
+      "min": 2,
+      "max": 20,
+      "default": 12,
+      "description": "Borné aussi au tiers du nombre de caractères (au moins 3 lignes)."
+    },
+    "use_dictionary": {
+      "type": "boolean",
+      "label": "Essayer les mots du dictionnaire comme clé (cassage)",
+      "default": true
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte transformé"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": [
+      "classic",
+      "transposition",
+      "no_key"
+    ],
+    "priority": 45,
+    "family": "transposition",
+    "preferred_when": [
+      "letters_only",
+      "long_input"
+    ],
+    "requires_key": false
+  }
+}
