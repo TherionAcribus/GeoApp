@@ -1,0 +1,91 @@
+{
+  "name": "julian_day",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Convertit une date en jour julien (JD, JDN, jour julien modifié MJD, quantième AAJJJ) et inversement. Calendrier julien avant le 15 octobre 1582, grégorien ensuite (ou forcé). Temps universel.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "Conversion",
+    "Date",
+    "Time"
+  ],
+  "kinds": [
+    "code",
+    "calculator"
+  ],
+  "brute_force": false,
+  "enable_scoring": false,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 15,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "string",
+      "label": "Date ou nombre de jours",
+      "placeholder": "14 juillet 1789  ou  2451545.25  ou  MJD 60000",
+      "required": true,
+      "description": "Une date (JJ/MM/AAAA, AAAA-MM-JJ, mois en lettres, heure facultative, « av. J.-C. » accepté) ou un nombre : jour julien, jour julien modifié (préfixe MJD ou JJM) ou quantième AAJJJ / AAAAJJJ."
+    },
+    "mode": {
+      "type": "select",
+      "label": "Sens",
+      "options": [
+        {"value": "auto", "label": "Automatique (nombre ou date)"},
+        {"value": "to_jd", "label": "Date -> jour julien"},
+        {"value": "to_date", "label": "Jour julien -> date"}
+      ],
+      "default": "auto"
+    },
+    "number_type": {
+      "type": "select",
+      "label": "Type de nombre",
+      "options": [
+        {"value": "auto", "label": "Deviner (toutes les lectures plausibles)"},
+        {"value": "jd", "label": "Jour julien (JD)"},
+        {"value": "mjd", "label": "Jour julien modifié (MJD)"},
+        {"value": "ordinal", "label": "Quantième (AAJJJ ou AAAAJJJ)"}
+      ],
+      "default": "auto",
+      "description": "Pour la conversion d'un nombre en date."
+    },
+    "calendar": {
+      "type": "select",
+      "label": "Calendrier",
+      "options": [
+        {"value": "auto", "label": "Julien avant le 15/10/1582, grégorien ensuite"},
+        {"value": "gregorian", "label": "Grégorien (même avant 1582)"},
+        {"value": "julian", "label": "Julien (même après 1582)"}
+      ],
+      "default": "auto"
+    },
+    "day_first": {
+      "type": "boolean",
+      "label": "Jour en premier (JJ/MM/AAAA)",
+      "default": true,
+      "description": "Lève l'ambiguïté entre JJ/MM et MM/JJ pour les dates numériques."
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Résultat"
+    }
+  },
+  "metasolver": {
+    "eligible": false
+  }
+}
