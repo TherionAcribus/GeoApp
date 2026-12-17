@@ -2,7 +2,7 @@
   "name": "julian_day",
   "version": "1.0.0",
   "plugin_api_version": "2.0",
-  "description": "Convertit une date en jour julien (JD, JDN, jour julien modifié MJD, quantième AAJJJ) et inversement, et entre les calendriers julien, grégorien, républicain, hébreu, musulman, persan, copte, éthiopien et le compte long maya. Temps universel.",
+  "description": "Convertit une date en jour julien (JD, JDN, jour julien modifié MJD, quantième AAJJJ) et inversement, en numéro de série Excel, et entre les calendriers julien, grégorien, républicain, hébreu, musulman, persan, zoroastrien (Yazdegard), copte, éthiopien, le compte long maya et le Potrzebie de MAD. Temps universel.",
   "author": "MysterAI",
   "plugin_type": "python",
   "entry_point": "main.py",
@@ -50,12 +50,14 @@
         {"value": "hebrew", "label": "Hébreu"},
         {"value": "islamic", "label": "Musulman (hégire)"},
         {"value": "persian", "label": "Persan (hégire solaire)"},
+        {"value": "zoroastrian", "label": "Zoroastrien (ère de Yazdegard, Y.Z.)"},
         {"value": "coptic", "label": "Copte"},
         {"value": "ethiopian", "label": "Éthiopien"},
-        {"value": "maya", "label": "Compte long maya"}
+        {"value": "maya", "label": "Compte long maya"},
+        {"value": "potrzebie", "label": "Potrzebie (MAD, C.M. / B.M.)"}
       ],
       "default": "auto",
-      "description": "À préciser pour une date en chiffres (JJ/MM/AAAA) d'un autre calendrier, ou pour le mois Tir (persan ou éthiopien)."
+      "description": "À préciser pour une date en chiffres (JJ/MM/AAAA) d'un autre calendrier, ou pour le mois Tir (persan ou éthiopien). En automatique, une date zoroastrienne se reconnaît à « Y.Z. » et une date Potrzebie à « C.M. » ou « B.M. »."
     },
     "mode": {
       "type": "select",
@@ -74,7 +76,9 @@
         {"value": "auto", "label": "Deviner (toutes les lectures plausibles)"},
         {"value": "jd", "label": "Jour julien (JD)"},
         {"value": "mjd", "label": "Jour julien modifié (MJD)"},
-        {"value": "ordinal", "label": "Quantième (AAJJJ ou AAAAJJJ)"}
+        {"value": "ordinal", "label": "Quantième (AAJJJ ou AAAAJJJ)"},
+        {"value": "excel", "label": "Numéro de série Excel (système 1900)"},
+        {"value": "excel1904", "label": "Numéro de série Excel (système 1904, anciens Mac)"}
       ],
       "default": "auto",
       "description": "Pour la conversion d'un nombre en date."

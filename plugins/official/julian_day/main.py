@@ -12,10 +12,16 @@
   même nom circule dans les énigmes.
 
 Autres calendriers (``calendars.py``) : républicain, hébreu, musulman arithmétique,
-persan (hégire solaire), copte, éthiopien et compte long maya. Une date écrite
-dans l'un d'eux est reconnue au nom du mois (« 15 Nissan 5784 », « 18 brumaire
-an VIII ») ou au compte long (« 13.0.0.0.0 ») ; toute date est aussi donnée
-dans chacun d'eux, quand sa période la couvre.
+persan (hégire solaire), zoroastrien (Yazdegard), copte, éthiopien, compte long
+maya et Potrzebie (MAD). Une date écrite dans l'un d'eux est reconnue au nom du
+mois (« 15 Nissan 5784 », « 18 brumaire an VIII »), à son ère (« Y.Z. »,
+« C.M. ») ou au compte long (« 13.0.0.0.0 ») ; toute date est aussi donnée dans
+chacun d'eux, quand sa période la couvre.
+
+Numéro de série Excel : système 1900 avec le 29 février 1900 fictif hérité de
+Lotus 1-2-3 (n° 60), comme Excel et LibreOffice ; système 1904 des anciens Mac.
+Le sens date -> n° de GC Wizard est décalé d'un jour après février 1900 ; ici
+2000-01-01 donne 36526, comme Excel.
 
 Calendrier : par défaut, julien jusqu'au 4 octobre 1582 et grégorien à partir
 du 15 octobre 1582 (réforme grégorienne), comme l'Observatoire naval américain
@@ -55,7 +61,39 @@ MJD_OFFSET = Decimal("2400000.5")
 MIN_YEAR, MAX_YEAR = -4712, 9999
 SECONDS_PER_DAY = 86400
 CALENDARS = ("auto", "gregorian", "julian")
-NUMBER_TYPES = ("auto", "jd", "mjd", "ordinal")
+NUMBER_TYPES = ("auto", "jd", "mjd", "ordinal", "excel", "excel1904")
+# Excel (système 1900) reprend le bogue de Lotus 1-2-3 : 1900 y est bissextile. Le n° 60 est un 29 février 1900
+# qui n'a pas existé ; à partir du n° 61 (1er mars 1900), le n° est le nombre de jours depuis le 30 décembre 1899.
+EXCEL_1900_BASE = jdn_from_date(1899, 12, 30, "gregorian")
+EXCEL_1904_BASE = jdn_from_date(1904, 1, 1, "gregorian")  # système 1904 des anciens Mac : n° 0 = 1er janvier 1904
+EXCEL_FICTITIOUS_DAY = 60
+EXCEL_MAX_SERIAL = 2958465  # 31 décembre 9999
+EXCEL_LABELS = {"excel": "Numéro de série Excel", "excel1904": "Numéro de série Excel (système 1904)"}
+
+
+def excel_serial(jdn: int, system: str = "excel") -> Optional[int]:
+    """Numéro de série Excel d'un jour, ou None avant le début du système."""
+    if system == "excel1904":
+        return jdn - EXCEL_1904_BASE if jdn >= EXCEL_1904_BASE else None
+    serial = jdn - EXCEL_1900_BASE
+    if serial >= EXCEL_FICTITIOUS_DAY + 1:
+        return serial
+    return serial - 1 if serial >= 2 else None  # 1er janvier 1900 = 1 … 28 février 1900 = 59
+
+
+def jdn_from_excel(serial: int, system: str = "excel") -> int:
+    if serial > EXCEL_MAX_SERIAL:
+        raise ValueError(f"Excel s'arrête au 31 décembre 9999 (n° {EXCEL_MAX_SERIAL}).")
+    if system == "excel1904":
+        if serial < 0:
+            raise ValueError("Dans le système 1904, les numéros commencent à 0 (1er janvier 1904).")
+        return EXCEL_1904_BASE + serial
+    if serial == EXCEL_FICTITIOUS_DAY:
+        raise ValueError("Le n° 60 est le 29 février 1900 d'Excel, un jour qui n'a pas existé "
+                         "(bogue de Lotus 1-2-3 repris par Excel).")
+    if serial < 1:
+        raise ValueError("Les numéros de série Excel commencent à 1 (1er janvier 1900).")
+    return EXCEL_1900_BASE + serial + (1 if serial < EXCEL_FICTITIOUS_DAY else 0)
 
 MONTHS_FR = (
     "janvier", "février", "mars", "avril", "mai", "juin",
@@ -334,16 +372,25 @@ class JulianDayPlugin(CipherPluginBase):
             ("other_calendar", iso_date(*other_date), f"Même jour dans le calendrier {CALENDAR_LABELS[other]}",
              french_date(*other_date)),
         ]
+        serial = excel_serial(jdn)
+        if serial is not None and serial <= EXCEL_MAX_SERIAL:
+            value = str(serial) if not seconds else format_decimal(Decimal(serial) + Decimal(seconds) / SECONDS_PER_DAY)
+            serial_1904 = excel_serial(jdn, "excel1904")
+            note = "système 1900 (par défaut sous Windows et dans LibreOffice)"
+            if serial_1904 is not None:
+                note += f" ; système 1904 (anciens Mac) : {serial_1904}"
+            entries.append(("excel", value, EXCEL_LABELS["excel"], note))
         if foreign is not None:
             entries.append(("date", iso_date(year, month, day), f"Date dans le calendrier {CALENDAR_LABELS[used]}",
                             described))
             common["read_as"] = foreign.calendar
-            order = ["date", "jdn", "jd", "mjd", "ordinal", "other_calendar"]
+            order = ["date", "jdn", "jd", "mjd", "excel", "ordinal", "other_calendar"]
         elif had_time:
-            order = ["jd", "jdn", "mjd", "ordinal", "other_calendar"]
+            order = ["jd", "jdn", "mjd", "excel", "ordinal", "other_calendar"]
         else:
-            order = ["jdn", "jd", "mjd", "ordinal", "other_calendar"]
+            order = ["jdn", "jd", "mjd", "excel", "ordinal", "other_calendar"]
         by_kind = {entry[0]: entry for entry in entries}
+        order = [kind for kind in order if kind in by_kind]
         results = []
         for kind in order:
             _, value, label, note = by_kind[kind]
@@ -418,6 +465,8 @@ class JulianDayPlugin(CipherPluginBase):
             if len(plain) == 7 and 1900 <= int(plain[:4]) <= 2199 and 1 <= int(plain[4:]) <= 366:
                 scored.append((4, "ordinal"))
         scored.append((3 if value >= 1721424 else 0.5, "jd"))  # 1721424 = 1er janvier de l'an 1
+        if 1 <= value < 100000 and int(value) != EXCEL_FICTITIOUS_DAY:
+            scored.append((2.5, "excel"))  # 1900 à 2173 ; plus courant dans les énigmes que le MJD
         if -100000 < value < 100000:
             scored.append((2, "mjd"))
         scored.sort(key=lambda item: item[0], reverse=True)
@@ -427,20 +476,30 @@ class JulianDayPlugin(CipherPluginBase):
     def _reading(self, kind: str, value: Decimal, digits: str, calendar: str) -> Dict[str, Any]:
         if kind == "ordinal":
             return self._ordinal_reading(value, digits, calendar)
-        jd = value + MJD_OFFSET if kind == "mjd" else value
-        if jd < 0:
-            raise ValueError("Le jour julien doit être positif (JD 0 = 1er janvier 4713 av. J.-C.).")
-        shifted = jd + Decimal("0.5")
-        jdn = int(shifted.to_integral_value(rounding="ROUND_FLOOR"))
-        seconds = int(((shifted - jdn) * SECONDS_PER_DAY).to_integral_value(rounding=ROUND_HALF_EVEN))
-        if seconds == SECONDS_PER_DAY:
-            jdn, seconds = jdn + 1, 0
+        if kind in EXCEL_LABELS:
+            if value < 0:
+                raise ValueError("Un numéro de série Excel est positif.")
+            whole = int(value.to_integral_value(rounding="ROUND_FLOOR"))
+            jdn = jdn_from_excel(whole, kind)
+            seconds = int(((value - whole) * SECONDS_PER_DAY).to_integral_value(rounding=ROUND_HALF_EVEN))
+            if seconds == SECONDS_PER_DAY:
+                jdn, seconds = jdn + 1, 0
+            jd = Decimal(jdn) - Decimal("0.5") + Decimal(seconds) / SECONDS_PER_DAY
+        else:
+            jd = value + MJD_OFFSET if kind == "mjd" else value
+            if jd < 0:
+                raise ValueError("Le jour julien doit être positif (JD 0 = 1er janvier 4713 av. J.-C.).")
+            shifted = jd + Decimal("0.5")
+            jdn = int(shifted.to_integral_value(rounding="ROUND_FLOOR"))
+            seconds = int(((shifted - jdn) * SECONDS_PER_DAY).to_integral_value(rounding=ROUND_HALF_EVEN))
+            if seconds == SECONDS_PER_DAY:
+                jdn, seconds = jdn + 1, 0
         used = calendar_for_jdn(jdn, calendar)
         year, month, day = date_from_jdn(jdn, used)
         if year > MAX_YEAR:
             raise ValueError(f"Date au-delà de l'an {MAX_YEAR}.")
         other = "julian" if used == "gregorian" else "gregorian"
-        label = "Jour julien modifié (MJD)" if kind == "mjd" else "Jour julien (JD)"
+        label = EXCEL_LABELS.get(kind) or ("Jour julien modifié (MJD)" if kind == "mjd" else "Jour julien (JD)")
         text_output = iso_date(year, month, day) + (f" {format_time(seconds)} UT" if seconds else "")
         metadata = {
             "kind": kind,

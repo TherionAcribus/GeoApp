@@ -10,7 +10,14 @@ Tout passe par le JDN (entier, un par jour civil). Sources des algorithmes :
   1800 à 2256 ;
 - républicain : dates historiques du 1er vendémiaire des ans I à XV (années
   sextiles III, VII et XI fixées par l'équinoxe), puis règle de Romme ;
-- maya : compte long, corrélation GMT (13.0.0.0.0 = JDN 584283, 21 décembre 2012).
+- maya : compte long, corrélation GMT (13.0.0.0.0 = JDN 584283, 21 décembre 2012) ;
+- zoroastrien : ère de Yazdegard (1er farvardin 1 Y.Z. = JDN 1952063), années de
+  365 jours, jours gathas après Aban jusqu'en 375 Y.Z. puis en fin d'année
+  (comput Qadimi, celui de GC Wizard) ;
+- Potrzebie (Knuth, MAD) : jours comptés depuis le 1er octobre 1952, années de
+  10 mois de 10 jours, à rebours avant cette date (B.M.) comme GC Wizard. Le
+  sens date Potrzebie -> jour est l'inverse exact (celui de GC Wizard décale
+  de 10 jours).
 """
 
 from __future__ import annotations
@@ -390,6 +397,74 @@ def maya_to_jdn(digits: Sequence[int]) -> int:
 
 
 # ----------------------------------------------------------------------
+# Zoroastrien (ère de Yazdegard III, comput Qadimi de GC Wizard)
+# ----------------------------------------------------------------------
+ZOROASTRIAN_EPOCH = 1952063  # 1er farvardin de l'an 1 Y.Z. = 16 juin 632 (julien)
+ZOROASTRIAN_REFORM_YEAR = 376  # à partir de 376 Y.Z. (1007), les épagomènes passent de la fin d'Aban à la fin de l'année
+ZOROASTRIAN_MONTHS = (
+    "Farvardin", "Ardibehesht", "Khordad", "Tir", "Amordad", "Shahrivar",
+    "Mehr", "Aban", "Azar", "Dey", "Bahman", "Esfand",
+)
+GATHA_DAYS = ("Ahunavad", "Ushtavad", "Spentamad", "Vohukhshathra", "Vahishtoisht")
+
+
+def _gatha_position(year: int) -> int:
+    return 240 if year < ZOROASTRIAN_REFORM_YEAR else 360
+
+
+def zoroastrian_to_jdn(year: int, month: int, day: int) -> int:
+    """Mois 13 = les cinq jours gathas (épagomènes)."""
+    start = ZOROASTRIAN_EPOCH + (year - 1) * 365
+    if month == 13:
+        return start + _gatha_position(year) + day - 1
+    shift = 5 if 30 * (month - 1) >= _gatha_position(year) else 0
+    return start + 30 * (month - 1) + day - 1 + shift
+
+
+def zoroastrian_from_jdn(jdn: int) -> Tuple[int, int, int]:
+    offset = jdn - ZOROASTRIAN_EPOCH
+    year, rest = offset // 365 + 1, offset % 365
+    gathas = _gatha_position(year)
+    if gathas <= rest < gathas + 5:
+        return year, 13, rest - gathas + 1
+    if rest >= gathas + 5:
+        rest -= 5
+    return year, rest // 30 + 1, rest % 30 + 1
+
+
+def zoroastrian_text(year: int, month: int, day: int) -> str:
+    if month == 13:
+        return f"{GATHA_DAYS[day - 1]} {year} Y.Z."
+    return f"{day} {ZOROASTRIAN_MONTHS[month - 1]} {year} Y.Z."
+
+
+# ----------------------------------------------------------------------
+# Potrzebie (Donald Knuth, MAD n° 33, 1957) : jours comptés depuis le 1er octobre 1952
+# ----------------------------------------------------------------------
+POTRZEBIE_EPOCH = jdn_from_date(1952, 10, 1, "gregorian")  # premier numéro de MAD : 1 Tales 0 C.M.
+POTRZEBIE_MONTHS = ("Tales", "Calculated", "To", "Drive", "You", "Humor", "In", "A", "Jugular", "Vein")
+
+
+def potrzebie_from_jdn(jdn: int) -> Tuple[int, int, int, bool]:
+    """(cowznofski, mingo, clarke, avant MAD). Avant l'époque, le compte repart en arrière (B.M.), comme GC Wizard."""
+    offset = jdn - POTRZEBIE_EPOCH
+    before = offset < 0
+    offset = abs(offset)
+    return offset // 100, offset % 100 // 10 + 1, offset % 10 + 1, before
+
+
+def potrzebie_to_jdn(year: int, month: int, day: int, before: bool) -> int:
+    offset = 100 * year + 10 * (month - 1) + day - 1
+    if before and offset == 0:
+        raise ValueError("Le jour 1 Tales 0 est C.M. (premier numéro de MAD), pas B.M.")
+    return POTRZEBIE_EPOCH - offset if before else POTRZEBIE_EPOCH + offset
+
+
+def potrzebie_text(year: int, month: int, day: int, before: bool) -> str:
+    return f"{POTRZEBIE_MONTHS[month - 1]} {day}, {year} {'B.M.' if before else 'C.M.'}"
+
+
+# ----------------------------------------------------------------------
 # Description d'un jour dans chaque calendrier
 # ----------------------------------------------------------------------
 @dataclass(frozen=True)
@@ -406,10 +481,13 @@ CALENDAR_LABELS = {
     "hebrew": "Calendrier hébreu",
     "islamic": "Calendrier musulman (hégire)",
     "persian": "Calendrier persan (hégire solaire)",
+    "zoroastrian": "Calendrier zoroastrien (ère de Yazdegard)",
     "coptic": "Calendrier copte",
     "ethiopian": "Calendrier éthiopien",
     "maya": "Compte long maya",
+    "potrzebie": "Calendrier Potrzebie (MAD)",
 }
+_MONTH_NAME_CALENDARS = ("republican", "hebrew", "islamic", "persian", "coptic", "ethiopian")
 FOREIGN_CALENDARS = tuple(CALENDAR_LABELS)
 
 
@@ -473,7 +551,28 @@ def describe(calendar: str, jdn: int) -> Optional[CalendarDate]:
         return CalendarDate(calendar, label, f"{long_count} ({tzolkin}, {haab})",
                             "corrélation GMT 584283 (13.0.0.0.0 = 21 décembre 2012)",
                             {"long_count": long_count, "tzolkin": tzolkin, "haab": haab})
+    if calendar == "zoroastrian":
+        if jdn < ZOROASTRIAN_EPOCH:
+            return None
+        y, m, d = zoroastrian_from_jdn(jdn)
+        note = ("comput Qadimi (Iran, GC Wizard), 365 jours sans année bissextile ; chez les Parsis (Shahanshahi), "
+                "un mois plus tard depuis le XIIe siècle")
+        if m == 13:
+            note = f"{_nth_fr(d)} des cinq jours gathas (épagomènes) ; {note}"
+        return CalendarDate(calendar, label, zoroastrian_text(y, m, d), note, {"year": y, "month": m, "day": d})
+    if calendar == "potrzebie":
+        y, m, d, before = potrzebie_from_jdn(jdn)
+        return CalendarDate(
+            calendar, label, potrzebie_text(y, m, d, before),
+            "système humoristique de Donald Knuth : années (cowznofski) de 10 mois (mingo) de 10 jours (clarke), "
+            "comptées depuis le premier numéro de MAD (1er octobre 1952)",
+            {"cowznofski": y, "mingo": m, "clarke": d, "before_mad": before},
+        )
     raise KeyError(calendar)
+
+
+def _nth_fr(value: int) -> str:
+    return "1er" if value == 1 else f"{value}e"
 
 
 # ----------------------------------------------------------------------
@@ -520,6 +619,19 @@ _MONTH_PATTERNS: Dict[str, Tuple[Tuple[str, int], ...]] = {
         (r"ham[ie]?le", 11), (r"n[ae]hase", 12), (r"pagu?e?men?", 13),
     ),
 }
+_MONTH_PATTERNS["zoroastrian"] = _MONTH_PATTERNS["persian"][:1] + (
+    (r"ard?ibehe?sht|ordibehe?sht", 2),
+) + _MONTH_PATTERNS["persian"][2:]
+_MONTH_PATTERNS["potrzebie"] = (
+    (r"tales|tal", 1), (r"calculated|cal", 2), (r"to", 3), (r"drive|dri", 4), (r"you", 5),
+    (r"humou?r|hum", 6), (r"in", 7), (r"a", 8), (r"jugular|jug", 9), (r"vein|vei", 10),
+)
+_GATHA_PATTERNS = (
+    (r"ahunavai?d", 1), (r"ushtavai?d", 2), (r"spenta?mai?d|spentomad", 3),
+    (r"vohu\s*kh?sh?athra", 4), (r"vahishtoi?sht", 5),
+)
+_ZOROASTRIAN_MARK = re.compile(r"\by\s*\.?\s*z\b\.?|yazde[gj]e?r?d|zoroastr")
+_POTRZEBIE_MARK = re.compile(r"\b([cb])\s*\.\s*m\b\.?|\b()potrzebie|\b()cowznofski")
 _COMPILED = {
     calendar: tuple((re.compile(rf"\b(?:{pattern})\b"), month) for pattern, month in patterns)
     for calendar, patterns in _MONTH_PATTERNS.items()
@@ -584,6 +696,8 @@ def _to_jdn(calendar: str, year: int, month: int, day: int, raw: str) -> int:
             return coptic_to_jdn(y, m, d, ETHIOPIAN_EPOCH)
     elif calendar == "republican":
         length, convert = republican_month_length(year, month), republican_to_jdn
+    elif calendar == "zoroastrian":
+        length, convert = (5 if month == 13 else 30), zoroastrian_to_jdn
     else:
         raise KeyError(calendar)
     if not 1 <= month <= 13:
@@ -607,7 +721,21 @@ def parse_foreign(raw: str, source: str) -> Optional[ForeignDate]:
         if source == "maya":
             raise ValueError("Compte long maya attendu, par exemple 13.0.0.0.0.")
 
-    candidates = FOREIGN_CALENDARS[:-1] if source == "auto" else (source,)
+    # Potrzebie et zoroastrien se reconnaissent à leur ère (C.M. / B.M., Y.Z.) : leurs noms de mois
+    # sont des mots anglais courants (To, In, A…) ou ceux du calendrier persan.
+    if source == "potrzebie" or (source == "auto" and _POTRZEBIE_MARK.search(text)):
+        return _parse_potrzebie(text, raw)
+    if source == "zoroastrian" or (source == "auto" and _ZOROASTRIAN_MARK.search(text)):
+        gatha = next(((day, m) for pattern, day in _GATHA_PATTERNS if (m := re.search(rf"\b(?:{pattern})\b", text))), None)
+        if gatha:
+            day, match = gatha
+            tokens = re.findall(r"\d+", text[:match.start()] + " " + text[match.end():])
+            if not tokens:
+                raise ValueError(f"Année manquante : {raw!r}")
+            return ForeignDate("zoroastrian", _to_jdn("zoroastrian", int(tokens[0]), 13, day, raw), raw.strip())
+        candidates: Tuple[str, ...] = ("zoroastrian",)
+    else:
+        candidates = _MONTH_NAME_CALENDARS if source == "auto" else (source,)
     found = [(calendar, hit) for calendar in candidates if (hit := _find_month(text, calendar))]
     if source == "auto" and len(found) > 1:
         names = {c for c, _ in found}
@@ -646,6 +774,28 @@ def parse_foreign(raw: str, source: str) -> Optional[ForeignDate]:
 
     day, year = _day_and_year(re.findall(r"\d+", rest), raw)
     return ForeignDate(calendar, _to_jdn(calendar, year, month, day, raw), raw.strip())
+
+
+def _parse_potrzebie(text: str, raw: str) -> ForeignDate:
+    """« Calculated 7, 201 C.M. » ou « 7 Cal 201 B.M. » : le premier nombre est le jour, le second l'année."""
+    mark = _POTRZEBIE_MARK.search(text)
+    before = bool(mark and (mark.group(1) or mark.group(2)) == "b")
+    rest = _POTRZEBIE_MARK.sub(" ", text)
+    hit = _find_month(rest, "potrzebie")
+    if hit:
+        month, match = hit
+        tokens = re.findall(r"\d+", rest[:match.start()] + " " + rest[match.end():])
+        if len(tokens) < 2:
+            raise ValueError(f"Date Potrzebie incomplète : {raw!r} (jour et année attendus, ex. Calculated 7, 201 C.M.)")
+        day, year = int(tokens[0]), int(tokens[1])
+    else:
+        tokens = re.findall(r"\d+", rest)
+        if len(tokens) < 3:
+            raise ValueError(f"Date Potrzebie non reconnue : {raw!r} (ex. Calculated 7, 201 C.M.)")
+        day, month, year = int(tokens[0]), int(tokens[1]), int(tokens[2])
+    if not 1 <= month <= 10 or not 1 <= day <= 10:
+        raise ValueError(f"Date Potrzebie invalide : {raw!r} (10 mois de 10 jours).")
+    return ForeignDate("potrzebie", potrzebie_to_jdn(year, month, day, before), raw.strip())
 
 
 def _republican_named_day(text: str) -> Optional[int]:

@@ -27,7 +27,7 @@ def _date(text: str, **inputs: Any) -> str:
 
 def _readings(text: str) -> List[str]:
     """Lectures d'un nombre, dans l'ordre (sans les conversions de la meilleure lecture)."""
-    return [r["metadata"]["kind"] for r in _run(text=text)["results"] if r["metadata"]["kind"] in {"jd", "mjd", "ordinal"}]
+    return [r["metadata"]["kind"] for r in _run(text=text)["results"] if r["metadata"]["kind"] in {"jd", "mjd", "ordinal", "excel", "excel1904"}]
 
 
 def _gregorian(text: str, **inputs: Any) -> str:
@@ -99,7 +99,7 @@ def test_auto_ranks_the_plausible_readings() -> None:
     assert modern_jd[0]["text_output"] == "2023-02-25"
 
     five_digits = _readings("24123")
-    assert five_digits[:2] == ["ordinal", "mjd"]
+    assert five_digits[:3] == ["ordinal", "excel", "mjd"]
 
     seven_digits = _readings("2024123")
     assert seven_digits[:2] == ["ordinal", "jd"]
@@ -180,7 +180,7 @@ def test_calendars_absent_before_their_epoch() -> None:
 
 def test_every_calendar_text_reads_back() -> None:
     for kind, result in _by_kind(text="2024-09-16", mode="to_jd").items():
-        if kind in {"hebrew", "islamic", "persian", "coptic", "ethiopian", "republican", "maya"}:
+        if kind in {"hebrew", "islamic", "persian", "zoroastrian", "coptic", "ethiopian", "republican", "maya", "potrzebie"}:
             assert _gregorian(result["text_output"], source_calendar=kind) == "2024-09-16", kind
 
 
@@ -196,3 +196,50 @@ def test_invalid_dates_in_other_calendars() -> None:
     assert _run(text="31 Mehr 1403", mode="to_jd")["status"] == "error"  # mois de 30 jours
     assert _run(text="6 Nasie 1741", mode="to_jd")["status"] == "error"  # 1741 : 5 jours épagomènes
     assert _run(text="13.20.0.0.0", mode="to_jd")["status"] == "error"
+    assert _run(text="11 Tales 5 C.M.", mode="to_jd")["status"] == "error"  # mingos de 10 jours
+
+
+# ----------------------------------------------------------------------
+# Excel, zoroastrien (Yazdegard), Potrzebie
+# ----------------------------------------------------------------------
+def test_excel_serial_numbers() -> None:
+    assert _by_kind(text="01/01/2000", mode="to_jd")["excel"]["text_output"] == "36526"
+    assert _by_kind(text="01/01/2024", mode="to_jd")["excel"]["text_output"] == "45292"
+    assert _by_kind(text="01/01/2000 12:00", mode="to_jd")["excel"]["text_output"] == "36526.5"
+    assert "35064" in _by_kind(text="01/01/2000", mode="to_jd")["excel"]["metadata"]["note"]  # système 1904
+    # Bogue de Lotus 1-2-3 : le n° 60 est un 29 février 1900 fictif.
+    assert _by_kind(text="28/02/1900", mode="to_jd")["excel"]["text_output"] == "59"
+    assert _by_kind(text="01/03/1900", mode="to_jd")["excel"]["text_output"] == "61"
+    assert "excel" not in _by_kind(text="31/12/1899", mode="to_jd")
+
+
+def test_excel_serial_to_date() -> None:
+    assert _date("45292", number_type="excel") == "2024-01-01"
+    assert _date("36526.75", number_type="excel") == "2000-01-01 18:00:00 UT"
+    assert _date("59", number_type="excel") == "1900-02-28"
+    assert _date("61", number_type="excel") == "1900-03-01"
+    assert _date("35064", number_type="excel1904") == "2000-01-01"
+    fictitious = _run(text="60", mode="to_date", number_type="excel")
+    assert fictitious["status"] == "error" and "29 février 1900" in fictitious["summary"]
+
+
+def test_zoroastrian_yazdegerd_era() -> None:
+    assert _by_kind(text="1 Farvardin 1 Y.Z.", mode="to_jd")["jdn"]["text_output"] == "1952063"  # 16 juin 632
+    assert _gregorian("1 Farvardin 1370 Y.Z.") == "2000-07-22"  # Norouz Qadimi (Wikipédia)
+    assert _by_kind(text="22/07/2000", mode="to_jd")["zoroastrian"]["text_output"] == "1 Farvardin 1370 Y.Z."
+    # Jusqu'en 375 Y.Z., les cinq jours gathas suivent le mois d'Aban ; ensuite, la fin de l'année.
+    assert _gregorian("1 Azar 375 Y.Z.", calendar="julian") == "1006-11-15"
+    assert _gregorian("Ahunavad 375 Y.Z.", calendar="julian") == "1006-11-10"
+    assert _gregorian("Vahishtoisht 1393 Y.Z.") == "2024-07-15"
+    assert _gregorian("1 Farvardin 1394 Y.Z.") == "2024-07-16"  # 1370 + 24 ans de 365 jours
+    # Sans « Y.Z. », Farvardin reste le mois persan.
+    assert _gregorian("1 Farvardin 1394") == "2015-03-21"
+
+
+def test_potrzebie() -> None:
+    assert _by_kind(text="01/10/1952", mode="to_jd")["potrzebie"]["text_output"] == "Tales 1, 0 C.M."
+    assert _by_kind(text="30/09/1952", mode="to_jd")["potrzebie"]["text_output"] == "Tales 2, 0 B.M."
+    assert _gregorian("Calculated 7, 201 C.M.") == "2007-10-29"
+    assert _gregorian("7 Cal 201 C.M.") == "2007-10-29"
+    assert _gregorian("Tales 2, 0 B.M.") == "1952-09-30"
+    assert _run(text="Tales 1, 0 B.M.", mode="to_jd")["status"] == "error"
