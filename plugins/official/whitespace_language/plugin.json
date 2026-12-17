@@ -1,0 +1,82 @@
+{
+  "name": "whitespace_language",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Interpréteur du langage Whitespace, dont les programmes ne sont faits que d'espaces, de tabulations et de retours à la ligne cachés dans un texte. Lit les vrais blancs d'une description HTML, les lettres S T L (ou L T U), les crochets [Space] [Tab] [LF] ; génère aussi un programme qui affiche un texte.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["EsotericLanguages", "Programming", "Steganography"],
+  "kinds": ["code", "solver", "text"],
+  "brute_force": false,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {
+    "analyze": true,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Programme Whitespace (ou description HTML de la cache)",
+      "placeholder": "Blancs, lettres S T L (« SSSTSSTSSSL TLSS LLL ») ou [Space][Tab][LF]",
+      "required": true,
+      "default_value_source": "geocache_description"
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Exécuter le programme"},
+        {"value": "encode", "label": "Générer un programme qui affiche le texte"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "input_format": {
+      "type": "select",
+      "label": "Écriture du programme",
+      "options": [
+        {"value": "auto", "label": "Reconnaître"},
+        {"value": "whitespace", "label": "Vrais blancs (espaces, tabulations, retours)"},
+        {"value": "letters", "label": "Lettres S T L (N accepté pour L)"},
+        {"value": "letters_de", "label": "Lettres allemandes L T U"},
+        {"value": "brackets", "label": "Crochets [Space] [Tab] [LF]"},
+        {"value": "symbols", "label": "Symboles ␣ → ↵"}
+      ],
+      "default": "auto",
+      "description": "En vrais blancs, les autres caractères sont des commentaires ; le mode automatique essaie aussi chaque bloc de blancs séparément."
+    },
+    "output_format": {
+      "type": "select",
+      "label": "Résultat affiché (exécution)",
+      "options": [
+        {"value": "text", "label": "Ce qu'affiche le programme"},
+        {"value": "listing", "label": "Programme désassemblé"},
+        {"value": "letters", "label": "Programme en lettres S T L"}
+      ],
+      "default": "text"
+    },
+    "program_input": {
+      "type": "textarea",
+      "label": "Saisie (si le programme lit des caractères ou des nombres)",
+      "required": false
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Résultat"
+    }
+  }
+}

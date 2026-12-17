@@ -171,6 +171,9 @@ const buildSignatureBadges = (signature: MetasolverSignature): string[] => {
     if (signature.looks_like_braille) {
         badges.push('Braille probable');
     }
+    if (signature.has_invisible_chars) {
+        badges.push('Caractères invisibles');
+    }
     if (signature.looks_like_coordinate_fragment) {
         badges.push('Coordonnées possibles');
     }

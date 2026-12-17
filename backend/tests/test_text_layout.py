@@ -46,3 +46,13 @@ def test_words_and_letters() -> None:
     assert line_words("« L'arbre » — rendez-vous, 48°!") == ["L'arbre", "rendez-vous", "48"]
     assert line_words("l'arbre", split_apostrophes=True) == ["l", "arbre"]
     assert word_letters("rendez-vous") == "rendezvous"
+
+
+def test_html_source_text_keeps_every_blank():
+    from gc_backend.plugins.code_solving import html_source_text
+
+    html = '<p class="a b">Un\t \n  texte</p><!-- caché\t--><br />&#9;fin&nbsp;&zwnj;<script>x = 1;</script>'
+    assert html_source_text(html) == "Un\t \n  texte caché\t\tfin ‌"
+    # Un retour à la ligne par <br> ou fin de bloc, pour les lectures « fin de ligne ».
+    assert html_source_text("<p>ligne \t</p><p>suite</p>", line_breaks=True) == "ligne \t\nsuite\n"
+    assert html_source_text("pas de balise  \t") == "pas de balise  \t"

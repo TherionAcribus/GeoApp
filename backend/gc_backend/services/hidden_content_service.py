@@ -12,6 +12,7 @@ import html
 import re
 from html.parser import HTMLParser
 from typing import Dict, Any, List, Optional, Tuple
+from .text_stego_signals import detect_text_stego_signals
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -569,6 +570,8 @@ def extract_hidden_content_signals(description_html: str) -> Dict[str, Any]:
     """
     raw_html = description_html or ''
     signals: List[str] = []
+    # Caractères invisibles, programme Whitespace, SNOW : en tête, ce sont des indices forts.
+    signals.extend(detect_text_stego_signals(raw_html))
     hidden_items: List[Dict[str, str]] = []
     seen_hidden_items: set = set()
 

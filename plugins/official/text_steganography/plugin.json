@@ -1,0 +1,107 @@
+{
+  "name": "text_steganography",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Messages cachés dans un texte : caractères invisibles (Steganographr, 330k, zwsp-steg, zero-width-lib, StegCloak, étiquettes Unicode, sélecteurs de variante), blancs en fin de ligne (SNOW, avec compression et mot de passe), espaces doublés ou de sortes différentes, lettres déguisées en cyrillique ou en grec. Lit la description HTML brute ; encode aussi.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["Steganography", "Analysis", "Encoding"],
+  "kinds": ["analyze", "code", "text"],
+  "brute_force": false,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {
+    "analyze": true,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": true,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte (ou description HTML de la cache)",
+      "placeholder": "Collez le texte tel quel : les caractères invisibles et les blancs comptent",
+      "required": true,
+      "default_value_source": "geocache_description"
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Chercher un message caché"},
+        {"value": "encode", "label": "Cacher un message"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "method": {
+      "type": "select",
+      "label": "Procédé (recherche)",
+      "options": [
+        {"value": "auto", "label": "Tous, classés sur la langue"},
+        {"value": "invisible", "label": "Caractères invisibles"},
+        {"value": "snow", "label": "SNOW (blancs en fin de ligne)"},
+        {"value": "spaces", "label": "Espaces doublés, sortes d'espaces, fins de ligne"},
+        {"value": "homoglyphs", "label": "Lettres déguisées (homoglyphes)"}
+      ],
+      "default": "auto",
+      "description": "En automatique, une lecture devinée n'est retenue que si elle donne de la langue ; un procédé choisi montre aussi les lectures courtes et l'inventaire."
+    },
+    "password": {
+      "type": "string",
+      "label": "Mot de passe (StegCloak, SNOW)",
+      "required": false
+    },
+    "encode_method": {
+      "type": "select",
+      "label": "Procédé (encodage)",
+      "options": [
+        {"value": "steganographr", "label": "Steganographr (U+200B U+200C U+2060)"},
+        {"value": "k330", "label": "330k (U+200C U+200D U+202C U+FEFF)"},
+        {"value": "unicode_tags", "label": "Étiquettes Unicode (ASCII seulement)"},
+        {"value": "variation_selectors", "label": "Sélecteurs de variante (accrochés à un émoji)"},
+        {"value": "snow", "label": "SNOW (blancs en fin de ligne)"}
+      ],
+      "default": "steganographr"
+    },
+    "cover_text": {
+      "type": "textarea",
+      "label": "Texte de couverture (encodage)",
+      "required": false
+    },
+    "snow_compress": {
+      "type": "select",
+      "label": "Compression SNOW (encodage)",
+      "options": [
+        {"value": "no", "label": "Non"},
+        {"value": "yes", "label": "Oui (Huffman de SNOW, option -C)"}
+      ],
+      "default": "no",
+      "description": "À la lecture, les deux sont toujours essayées."
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Message caché"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "mixed",
+    "tags": ["no_key"],
+    "priority": 60,
+    "family": "steganography",
+    "preferred_when": ["invisible_chars"],
+    "requires_key": false
+  }
+}

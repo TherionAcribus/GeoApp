@@ -125,6 +125,36 @@ def html_to_text(source: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip("\n")
 
 
+_LINE_END_TAG = re.compile(
+    r"<br\s*/?>|</(?:p|div|li|tr|h[1-6]|pre|blockquote|dd|dt|section|article)\s*>", re.IGNORECASE
+)
+
+
+def html_source_text(source: str, line_breaks: bool = False) -> str:
+    """Texte source d'un HTML, **tous les blancs conservés** (rien n'est tassé ni rogné).
+
+    Pour les plugins qui lisent les blancs eux-mêmes (programme Whitespace, espaces en fin de
+    ligne de SNOW, espaces doublés entre les mots) ou les caractères invisibles : les balises
+    sont retirées entières (les espaces entre leurs attributs ne sont pas du texte), scripts et
+    styles aussi, les délimiteurs de commentaires seulement (leur contenu reste) ; les entités
+    sont décodées (``&#9;`` donne une vraie tabulation, ``&zwnj;`` un antiliant). Un texte brut
+    est rendu tel quel.
+
+    ``line_breaks`` : un ``<br>`` ou une fin de bloc (``</p>``, ``</div>``…) donne en plus un
+    retour à la ligne, pour les lectures « fin de ligne » d'un texte collé dans un éditeur
+    visuel qui met tout sur une seule ligne de source. À éviter pour un programme Whitespace,
+    où un retour à la ligne de plus est une instruction.
+    """
+    if not looks_like_html(source):
+        return source
+    text = re.sub(r"<(script|style)\b.*?</\1\s*>", "", source, flags=re.IGNORECASE | re.DOTALL)
+    text = text.replace("<!--", "").replace("-->", "")
+    if line_breaks:
+        text = _LINE_END_TAG.sub(lambda match: match.group(0) + "\n", text)
+    text = _TAG.sub("", text)
+    return html.unescape(text)
+
+
 def html_emphasis(source: str) -> Dict[str, str]:
     """Texte des passages en gras / italique / souligné / couleur, par type (vide pour un texte brut)."""
     if not looks_like_html(source):

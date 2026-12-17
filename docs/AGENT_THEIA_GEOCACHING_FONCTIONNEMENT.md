@@ -174,6 +174,7 @@ Et surtout une serie de drapeaux heuristiques :
 - `looks_like_prime_sequence`
 - `looks_like_bacon`
 - `looks_like_braille` (au moins la moitié des caractères sont des cases Braille Unicode)
+- `has_invisible_chars` (au moins 8 caractères invisibles hors émojis, ou des étiquettes Unicode / sélecteurs de variante : preset `all` et `text_steganography` en tête)
 - `looks_like_coordinate_fragment`
 
 ### Plugins actuellement mieux reconnus
@@ -508,6 +509,7 @@ Dans ce cas, le diagnostic aide a structurer la suite, mais l'orchestration fina
    - texte d elements caches par regles CSS simples sur classes / ids / tags
    - texte d elements caches par selecteurs structuraux simples de type descendant ou enfant direct
    - texte d elements caches via quelques feuilles de style externes chargees en best effort
+   - indices de steganographie de texte (`services/text_stego_signals.py`, places en tete des signaux) : caracteres invisibles en nombre (-> `text_steganography`), bloc de blancs ou espaces et tabulations alternent (programme Whitespace -> `whitespace_language`), lignes finies par espaces et tabulations melanges (SNOW -> `text_steganography`). Seuils cales sur 2 120 descriptions reelles sans aucun declenchement.
 5. Si un fragment structure est extrait, une recommandation metasolver est calculee sur ce fragment
 6. Le panneau peut ensuite injecter ce fragment dans le texte courant ou envoyer le diagnostic enrichi au chat GeoApp
 

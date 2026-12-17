@@ -48,6 +48,7 @@ from .params import (
 )
 from .text_layout import (
     html_emphasis,
+    html_source_text,
     html_to_text,
     line_words,
     looks_like_html,
@@ -85,6 +86,7 @@ __all__ = [
     "is_strict_digits",
     # text_layout
     "html_emphasis",
+    "html_source_text",
     "html_to_text",
     "line_words",
     "looks_like_html",

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
 
 from ..plugins import PluginManager
+from .text_stego_signals import invisible_summary
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -276,10 +277,13 @@ def analyze_metasolver_signature(text: str) -> Dict[str, Any]:
     looks_like_coordinate_fragment = bool(re.search(r'[NSEW]\s*\d|[0-9]+\s*[°º]|[0-9]+[.,][0-9]+', trimmed, re.IGNORECASE))
     braille_count = sum(1 for char in trimmed if 0x2800 <= ord(char) <= 0x28FF)
     looks_like_braille = braille_count >= 3 and braille_count * 2 >= total_non_space
+    # Caractères invisibles (espaces sans chasse, étiquettes Unicode…) : message caché probable.
+    invisible_info = invisible_summary(raw_text)
+    has_invisible_chars = bool(invisible_info['tags_or_selectors']) or int(invisible_info['count']) >= 8
 
     dominant_input_kind = _detect_dominant_input_kind(letter_count, digit_count, symbol_count, word_count)
 
-    if looks_like_postnet or looks_like_gold_bug:
+    if looks_like_postnet or looks_like_gold_bug or has_invisible_chars:
         suggested_preset = 'all'
     elif looks_like_morse or looks_like_braille:
         suggested_preset = 'symbols_only'
@@ -335,6 +339,7 @@ def analyze_metasolver_signature(text: str) -> Dict[str, Any]:
         'looks_like_pi_index_positions': looks_like_pi_index_positions,
         'looks_like_bacon': looks_like_bacon,
         'looks_like_braille': looks_like_braille,
+        'has_invisible_chars': has_invisible_chars,
         'looks_like_coordinate_fragment': looks_like_coordinate_fragment,
         'suggested_preset': suggested_preset,
     }
@@ -481,6 +486,10 @@ def score_metasolver_candidate(candidate: Dict[str, Any], signature: Dict[str, A
         score += 150
         reasons.append("Le texte est écrit en caractères Braille")
 
+    if signature.get('has_invisible_chars') and _candidate_name_matches(candidate, 'text_steganography'):
+        score += 200
+        reasons.append("Le texte contient des caractères invisibles")
+
     if signature.get('looks_like_decimal_sequence') and candidate_charset == 'digits':
         score += 15
         reasons.append("Entrée découpée en groupes numériques")
@@ -518,6 +527,7 @@ def score_metasolver_candidate(candidate: Dict[str, Any], signature: Dict[str, A
         'multitap_like': (bool(signature.get('looks_like_multitap')), "Le motif détecté correspond à du Multitap"),
         'bacon_like': (bool(signature.get('looks_like_bacon')), "Le motif détecté correspond à du Bacon"),
         'braille_like': (bool(signature.get('looks_like_braille')), "Le texte est écrit en caractères Braille"),
+        'invisible_chars': (bool(signature.get('has_invisible_chars')), "Le texte contient des caractères invisibles"),
         'digit_groups': (bool(signature.get('looks_like_decimal_sequence')), "L'entrée est segmentée en groupes numériques"),
         'coordinate_fragment': (bool(signature.get('looks_like_coordinate_fragment')), "L'entrée ressemble à un fragment de coordonnées"),
     }
