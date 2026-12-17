@@ -11,6 +11,12 @@
   123e jour de 2024). Rien à voir avec le jour julien astronomique, mais le
   même nom circule dans les énigmes.
 
+Autres calendriers (``calendars.py``) : républicain, hébreu, musulman arithmétique,
+persan (hégire solaire), copte, éthiopien et compte long maya. Une date écrite
+dans l'un d'eux est reconnue au nom du mois (« 15 Nissan 5784 », « 18 brumaire
+an VIII ») ou au compte long (« 13.0.0.0.0 ») ; toute date est aussi donnée
+dans chacun d'eux, quand sa période la couvre.
+
 Calendrier : par défaut, julien jusqu'au 4 octobre 1582 et grégorien à partir
 du 15 octobre 1582 (réforme grégorienne), comme l'Observatoire naval américain
 et Meeus (Astronomical Algorithms, chap. 7). Les dates sont en temps universel.
@@ -34,6 +40,16 @@ except ImportError:
     _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[3] / "backend"))
     from gc_backend.plugins.base import CipherPluginBase, parse_bool
 
+try:
+    from .calendars import (  # type: ignore[import-not-found]
+        FOREIGN_CALENDARS, ForeignDate, date_from_jdn, describe, jdn_from_date, parse_foreign,
+    )
+except ImportError:
+    from calendars import (  # type: ignore[no-redef]
+        FOREIGN_CALENDARS, ForeignDate, date_from_jdn, describe, jdn_from_date, parse_foreign,
+    )
+
+SOURCE_CALENDARS = ("auto", "civil") + FOREIGN_CALENDARS
 GREGORIAN_START_JDN = 2299161  # 15 octobre 1582 (grégorien) = lendemain du 4 octobre 1582 (julien)
 MJD_OFFSET = Decimal("2400000.5")
 MIN_YEAR, MAX_YEAR = -4712, 9999
@@ -69,32 +85,8 @@ _NUMBER_PREFIX = re.compile(r"^\s*(mjd|jjm|jdn|jd|jj)\s*[:=]?\s*", re.IGNORECASE
 
 
 # ----------------------------------------------------------------------
-# Calendriers <-> numéro de jour julien (arithmétique entière, division plancher)
+# Choix julien / grégorien
 # ----------------------------------------------------------------------
-def jdn_from_date(year: int, month: int, day: int, calendar: str) -> int:
-    """Numéro de jour julien d'une date (année astronomique : 1 av. J.-C. = 0)."""
-    a = (14 - month) // 12
-    y = year + 4800 - a
-    m = month + 12 * a - 3
-    jdn = day + (153 * m + 2) // 5 + 365 * y + y // 4
-    if calendar == "gregorian":
-        return jdn - y // 100 + y // 400 - 32045
-    return jdn - 32083
-
-
-def date_from_jdn(jdn: int, calendar: str) -> Tuple[int, int, int]:
-    """Inverse de ``jdn_from_date`` (algorithme de Richards)."""
-    f = jdn + 1401
-    if calendar == "gregorian":
-        f += (((4 * jdn + 274277) // 146097) * 3) // 4 - 38
-    e = 4 * f + 3
-    h = 5 * ((e % 1461) // 4) + 2
-    day = (h % 153) // 5 + 1
-    month = (h // 153 + 2) % 12 + 1
-    year = e // 1461 - 4716 + (14 - month) // 12
-    return year, month, day
-
-
 def calendar_for_date(year: int, month: int, day: int, calendar: str) -> str:
     if calendar != "auto":
         return calendar
@@ -246,6 +238,20 @@ def parse_number(raw: str) -> Tuple[Decimal, str, Optional[str]]:
         raise ValueError(f"Nombre illisible : {raw!r}") from None
 
 
+def read_foreign(text: str, source: str) -> Optional[ForeignDate]:
+    """Date écrite dans un calendrier autre que julien / grégorien, ou None.
+
+    En automatique, une date qui contient un mois français ou anglais ou « av. J.-C. » reste une date civile
+    (« av » serait sinon lu comme le mois hébreu Av)."""
+    if source == "civil":
+        return None
+    if source == "auto":
+        normalized = _strip_accents(text.lower())
+        if _BC.search(normalized) or any(word in _MONTH_NAMES for word in re.findall(r"[a-z]+", normalized)):
+            return None
+    return parse_foreign(text, source)
+
+
 def looks_like_number(text: str) -> bool:
     stripped = _NUMBER_PREFIX.sub("", text.strip())
     return bool(re.fullmatch(r"-?[\d  ]+(?:[.,]\d+)?", stripped.strip()))
@@ -271,11 +277,14 @@ class JulianDayPlugin(CipherPluginBase):
         number_type = str(inputs.get("number_type", "auto") or "auto").lower()
         if number_type not in NUMBER_TYPES:
             return self._error_response(f"Type de nombre inconnu : {number_type}.", start)
+        source = str(inputs.get("source_calendar", "auto") or "auto").lower()
+        if source not in SOURCE_CALENDARS:
+            return self._error_response(f"Calendrier de la date saisie inconnu : {source}.", start)
         if mode == "auto":
-            mode = "to_date" if looks_like_number(text) else "to_jd"
+            mode = "to_date" if source in ("auto", "civil") and looks_like_number(text) else "to_jd"
         try:
             if mode == "to_jd":
-                results, summary = self._date_to_days(text, calendar, parse_bool(inputs.get("day_first", True)))
+                results, summary = self._date_to_days(text, calendar, parse_bool(inputs.get("day_first", True)), source)
             else:
                 results, summary = self._days_to_date(text, calendar, number_type)
         except ValueError as exc:
@@ -285,12 +294,18 @@ class JulianDayPlugin(CipherPluginBase):
     # ------------------------------------------------------------------
     # Date -> jours
     # ------------------------------------------------------------------
-    def _date_to_days(self, text: str, calendar: str, day_first: bool) -> Tuple[List[Dict[str, Any]], str]:
-        year, month, day, seconds, had_time = parse_date(text, day_first)
-        used = calendar_for_date(year, month, day, calendar)
-        jdn = jdn_from_date(year, month, day, used)
-        if date_from_jdn(jdn, used) != (year, month, day):
-            raise ValueError(f"Le {day}/{month} n'existe pas en {year} (calendrier {CALENDAR_LABELS[used]}).")
+    def _date_to_days(self, text: str, calendar: str, day_first: bool, source: str = "auto") -> Tuple[List[Dict[str, Any]], str]:
+        foreign = read_foreign(text, source)
+        if foreign is not None:
+            jdn, seconds, had_time = foreign.jdn, 0, False
+            used = calendar_for_jdn(jdn, calendar)
+            year, month, day = date_from_jdn(jdn, used)
+        else:
+            year, month, day, seconds, had_time = parse_date(text, day_first)
+            used = calendar_for_date(year, month, day, calendar)
+            jdn = jdn_from_date(year, month, day, used)
+            if date_from_jdn(jdn, used) != (year, month, day):
+                raise ValueError(f"Le {day}/{month} n'existe pas en {year} (calendrier {CALENDAR_LABELS[used]}).")
         jd = Decimal(jdn) - Decimal("0.5") + Decimal(seconds) / SECONDS_PER_DAY
         mjd = jd - MJD_OFFSET
         jdn_at_time = int((jd + Decimal("0.5")).to_integral_value(rounding="ROUND_FLOOR"))
@@ -319,7 +334,12 @@ class JulianDayPlugin(CipherPluginBase):
             ("other_calendar", iso_date(*other_date), f"Même jour dans le calendrier {CALENDAR_LABELS[other]}",
              french_date(*other_date)),
         ]
-        if had_time:
+        if foreign is not None:
+            entries.append(("date", iso_date(year, month, day), f"Date dans le calendrier {CALENDAR_LABELS[used]}",
+                            described))
+            common["read_as"] = foreign.calendar
+            order = ["date", "jdn", "jd", "mjd", "ordinal", "other_calendar"]
+        elif had_time:
             order = ["jd", "jdn", "mjd", "ordinal", "other_calendar"]
         else:
             order = ["jdn", "jd", "mjd", "ordinal", "other_calendar"]
@@ -331,11 +351,30 @@ class JulianDayPlugin(CipherPluginBase):
             if kind == "ordinal":
                 metadata.update(day_of_year=day_of_year, yyyyddd=f"{year:04d}{day_of_year:03d}")
             results.append(self._make_result(value, 1.0, dict(params, output=kind), metadata, result_id=f"result_{kind}"))
+        results += self._calendar_results(jdn, 1.0, params, skip=foreign.calendar if foreign else None)
         summary = (
             f"{described} ({CALENDAR_LABELS[used]}) : JD {format_decimal(jd)}, JDN {jdn}, MJD {format_decimal(mjd)}, "
             f"{_nth(day_of_year)} jour de l'année"
         )
+        if foreign is not None:
+            summary = f"{describe(foreign.calendar, jdn).label} : {foreign.written} = {summary}"
         return results, summary
+
+    def _calendar_results(self, jdn: int, confidence: float, params: Dict[str, Any],
+                          skip: Optional[str] = None) -> List[Dict[str, Any]]:
+        """La même journée dans les autres calendriers (ceux dont la période la couvre)."""
+        results = []
+        for calendar in FOREIGN_CALENDARS:
+            if calendar == skip:
+                continue
+            day = describe(calendar, jdn)
+            if day is None:
+                continue
+            metadata = {"kind": calendar, "label": day.label, "note": day.note, "details": day.details,
+                        "summary": f"{day.label} : {day.text}"}
+            results.append(self._make_result(day.text, confidence, dict(params, output=calendar), metadata,
+                                             result_id=f"result_{calendar}"))
+        return results
 
     # ------------------------------------------------------------------
     # Jours -> date
@@ -360,8 +399,11 @@ class JulianDayPlugin(CipherPluginBase):
             results.append(result)
         if not results:
             raise ValueError(f"{text!r} ne correspond à aucune date entre {MIN_YEAR} et {MAX_YEAR}.")
-        best = results[0]["metadata"]
-        return results, f"{best['label']} {digits} : {best['date_fr']}"
+        best = results[0]
+        # La lecture la plus plausible est détaillée dans les autres calendriers ; les suivantes restent en une ligne.
+        expanded = self._calendar_results(best["metadata"]["jdn"], best["confidence"], best["parameters"])
+        results[1:1] = expanded
+        return results, f"{best['metadata']['label']} {digits} : {best['metadata']['date_fr']}"
 
     @staticmethod
     def _plausible_readings(value: Decimal, digits: str) -> List[Tuple[str, float]]:

@@ -2,7 +2,7 @@
   "name": "julian_day",
   "version": "1.0.0",
   "plugin_api_version": "2.0",
-  "description": "Convertit une date en jour julien (JD, JDN, jour julien modifié MJD, quantième AAJJJ) et inversement. Calendrier julien avant le 15 octobre 1582, grégorien ensuite (ou forcé). Temps universel.",
+  "description": "Convertit une date en jour julien (JD, JDN, jour julien modifié MJD, quantième AAJJJ) et inversement, et entre les calendriers julien, grégorien, républicain, hébreu, musulman, persan, copte, éthiopien et le compte long maya. Temps universel.",
   "author": "MysterAI",
   "plugin_type": "python",
   "entry_point": "main.py",
@@ -36,9 +36,26 @@
     "text": {
       "type": "string",
       "label": "Date ou nombre de jours",
-      "placeholder": "14 juillet 1789  ou  2451545.25  ou  MJD 60000",
+      "placeholder": "14 juillet 1789  ou  2451545.25  ou  18 brumaire an VIII  ou  13.0.0.0.0",
       "required": true,
-      "description": "Une date (JJ/MM/AAAA, AAAA-MM-JJ, mois en lettres, heure facultative, « av. J.-C. » accepté) ou un nombre : jour julien, jour julien modifié (préfixe MJD ou JJM) ou quantième AAJJJ / AAAAJJJ."
+      "description": "Une date (JJ/MM/AAAA, AAAA-MM-JJ, mois en lettres, heure facultative, « av. J.-C. » accepté), une date d'un autre calendrier (15 Nissan 5784, 1 Ramadan 1445, 1 Farvardin 1403, 18 brumaire an VIII, 13.0.0.0.0…) ou un nombre : jour julien, jour julien modifié (préfixe MJD ou JJM) ou quantième AAJJJ / AAAAJJJ."
+    },
+    "source_calendar": {
+      "type": "select",
+      "label": "Calendrier de la date saisie",
+      "options": [
+        {"value": "auto", "label": "Reconnaître d'après le nom du mois"},
+        {"value": "civil", "label": "Julien / grégorien"},
+        {"value": "republican", "label": "Républicain"},
+        {"value": "hebrew", "label": "Hébreu"},
+        {"value": "islamic", "label": "Musulman (hégire)"},
+        {"value": "persian", "label": "Persan (hégire solaire)"},
+        {"value": "coptic", "label": "Copte"},
+        {"value": "ethiopian", "label": "Éthiopien"},
+        {"value": "maya", "label": "Compte long maya"}
+      ],
+      "default": "auto",
+      "description": "À préciser pour une date en chiffres (JJ/MM/AAAA) d'un autre calendrier, ou pour le mois Tir (persan ou éthiopien)."
     },
     "mode": {
       "type": "select",
