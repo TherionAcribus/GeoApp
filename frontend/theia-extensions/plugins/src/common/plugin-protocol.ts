@@ -213,6 +213,7 @@ export interface MetasolverSignature {
     looks_like_postnet: boolean;
     looks_like_prime_sequence: boolean;
     looks_like_bacon: boolean;
+    looks_like_braille?: boolean;
     looks_like_coordinate_fragment: boolean;
     suggested_preset: string;
 }

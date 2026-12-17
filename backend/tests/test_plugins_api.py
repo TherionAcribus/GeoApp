@@ -304,6 +304,23 @@ class TestMetasolverRecommendationAPI:
         assert 'morse_code' in data['selected_plugins']
         assert data['recommendations'][0]['name'] == 'morse_code'
 
+    def test_recommend_metasolver_plugins_for_braille(self, client, app, caesar_plugin):
+        response = client.post(
+            '/api/plugins/metasolver/recommend',
+            data=json.dumps({
+                'text': '⠨⠛⠑⠕⠉⠁⠉⠓⠊⠝⠛ ⠼⠙⠓',
+                'preset': 'all',
+                'max_plugins': 5
+            }),
+            content_type='application/json'
+        )
+
+        assert response.status_code == 200
+        data = json.loads(response.data)
+
+        assert data['signature']['looks_like_braille'] is True
+        assert data['recommendations'][0]['name'] == 'braille'
+
     def test_recommend_metasolver_plugins_for_digits(self, client, app, caesar_plugin):
         response = client.post(
             '/api/plugins/metasolver/recommend',

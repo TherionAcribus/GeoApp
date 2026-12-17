@@ -173,6 +173,7 @@ Et surtout une serie de drapeaux heuristiques :
 - `looks_like_postnet`
 - `looks_like_prime_sequence`
 - `looks_like_bacon`
+- `looks_like_braille` (au moins la moitié des caractères sont des cases Braille Unicode)
 - `looks_like_coordinate_fragment`
 
 ### Plugins actuellement mieux reconnus

@@ -274,12 +274,14 @@ def analyze_metasolver_signature(text: str) -> Dict[str, Any]:
         and set(bacon_candidate) <= set('AB')
     )
     looks_like_coordinate_fragment = bool(re.search(r'[NSEW]\s*\d|[0-9]+\s*[°º]|[0-9]+[.,][0-9]+', trimmed, re.IGNORECASE))
+    braille_count = sum(1 for char in trimmed if 0x2800 <= ord(char) <= 0x28FF)
+    looks_like_braille = braille_count >= 3 and braille_count * 2 >= total_non_space
 
     dominant_input_kind = _detect_dominant_input_kind(letter_count, digit_count, symbol_count, word_count)
 
     if looks_like_postnet or looks_like_gold_bug:
         suggested_preset = 'all'
-    elif looks_like_morse:
+    elif looks_like_morse or looks_like_braille:
         suggested_preset = 'symbols_only'
     elif looks_like_tom_tom:
         suggested_preset = 'symbols_only'
@@ -332,6 +334,7 @@ def analyze_metasolver_signature(text: str) -> Dict[str, Any]:
         'looks_like_prime_sequence': looks_like_prime_sequence,
         'looks_like_pi_index_positions': looks_like_pi_index_positions,
         'looks_like_bacon': looks_like_bacon,
+        'looks_like_braille': looks_like_braille,
         'looks_like_coordinate_fragment': looks_like_coordinate_fragment,
         'suggested_preset': suggested_preset,
     }
@@ -474,6 +477,10 @@ def score_metasolver_candidate(candidate: Dict[str, Any], signature: Dict[str, A
         score += 150
         reasons.append("Le texte ressemble à du code Bacon")
 
+    if signature.get('looks_like_braille') and _candidate_name_matches(candidate, 'braille'):
+        score += 150
+        reasons.append("Le texte est écrit en caractères Braille")
+
     if signature.get('looks_like_decimal_sequence') and candidate_charset == 'digits':
         score += 15
         reasons.append("Entrée découpée en groupes numériques")
@@ -510,6 +517,7 @@ def score_metasolver_candidate(candidate: Dict[str, Any], signature: Dict[str, A
         'polybius_like': (bool(signature.get('looks_like_polybius')), "Le motif détecté correspond à du Polybius"),
         'multitap_like': (bool(signature.get('looks_like_multitap')), "Le motif détecté correspond à du Multitap"),
         'bacon_like': (bool(signature.get('looks_like_bacon')), "Le motif détecté correspond à du Bacon"),
+        'braille_like': (bool(signature.get('looks_like_braille')), "Le texte est écrit en caractères Braille"),
         'digit_groups': (bool(signature.get('looks_like_decimal_sequence')), "L'entrée est segmentée en groupes numériques"),
         'coordinate_fragment': (bool(signature.get('looks_like_coordinate_fragment')), "L'entrée ressemble à un fragment de coordonnées"),
     }

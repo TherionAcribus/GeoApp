@@ -482,6 +482,8 @@ def build_secret_fragment_evidence(signature: Dict[str, Any], source_name: str) 
         evidence.append("Tap code groups detected")
     if signature.get('looks_like_bacon'):
         evidence.append("Bacon pattern detected")
+    if signature.get('looks_like_braille'):
+        evidence.append("Braille characters detected")
     if signature.get('dominant_input_kind') in ('digits', 'symbols', 'mixed'):
         evidence.append(f"Dominant input kind: {signature.get('dominant_input_kind')}")
     if int(signature.get('group_count', 0)) > 1:
@@ -510,6 +512,8 @@ def score_secret_fragment(signature: Dict[str, Any], source_name: str) -> float:
         score += 50
     if signature.get('looks_like_bacon'):
         score += 50
+    if signature.get('looks_like_braille'):
+        score += 60
 
     dominant_kind = signature.get('dominant_input_kind')
     if dominant_kind in ('digits', 'symbols', 'mixed'):
@@ -610,6 +614,7 @@ def extract_secret_fragments(
         ('digit_groups', re.compile(r'(?<!\w)(?:\d{1,3}(?:[\s,;:/_-]+\d{1,3}){2,})(?!\w)')),
         ('tap_code', re.compile(r'(?<!\w)(?:[1-5]{2}(?:\s+[1-5]{2}){1,})(?!\w)')),
         ('bacon_like', re.compile(r'(?<!\w)(?:[AB]{5}(?:[\s,;:/_-]*[AB]{5})+)(?!\w)', flags=re.IGNORECASE)),
+        ('braille_like', re.compile(r'[\u2800-\u28FF](?:[\u2800-\u28FF \t]*[\u2800-\u28FF]){2,}')),
         ('t9_like', re.compile(r'(?<!\w)[2-9]{4,}(?!\w)')),
         ('hex_like', re.compile(r'(?<!\w)(?:0x)?[A-F0-9]{6,32}(?!\w)', flags=re.IGNORECASE)),
         ('mixed_code', re.compile(r'(?<!\w)[A-Z0-9]{5,24}(?!\w)')),

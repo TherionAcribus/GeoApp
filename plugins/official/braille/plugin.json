@@ -1,0 +1,122 @@
+{
+  "name": "braille",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Décode et encode le Braille écrit en texte : caractères ⠁⠃⠉, numéros de points (1245 15 135), binaire sur 6 bits ou Braille ASCII. Français (CBFU, chiffres Louis Braille ou Antoine), anglais intégral ou abrégé (contractions d'une case), allemand. Sans langue choisie, toutes sont essayées et classées.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "Substitution",
+    "Encoding"
+  ],
+  "kinds": [
+    "code"
+  ],
+  "brute_force": false,
+  "enable_scoring": false,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 20,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Braille ou texte",
+      "placeholder": "⠨⠛⠑⠕⠉⠁⠉⠓⠑  ou  46 1245 15 135  ou  (1,2,4,5)(1,5)",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Décoder le Braille"},
+        {"value": "encode", "label": "Encoder en Braille"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue",
+      "options": [
+        {"value": "auto", "label": "Toutes (classées sur la langue) ; français à l'encodage"},
+        {"value": "fr", "label": "Français (CBFU)"},
+        {"value": "en", "label": "Anglais intégral (UEB)"},
+        {"value": "en_grade2", "label": "Anglais abrégé (contractions d'une case)"},
+        {"value": "de", "label": "Allemand (Vollschrift)"}
+      ],
+      "default": "auto"
+    },
+    "input_format": {
+      "type": "select",
+      "label": "Forme du Braille",
+      "options": [
+        {"value": "auto", "label": "Reconnaître"},
+        {"value": "unicode", "label": "Caractères ⠁⠃⠉"},
+        {"value": "dots", "label": "Numéros de points"},
+        {"value": "binary", "label": "Binaire sur 6 bits"},
+        {"value": "braille_ascii", "label": "Braille ASCII (.brf)"}
+      ],
+      "default": "auto",
+      "description": "Le Braille ASCII n'est jamais reconnu automatiquement : un texte ordinaire en serait un."
+    },
+    "bit_order": {
+      "type": "select",
+      "label": "Ordre des bits (binaire)",
+      "options": [
+        {"value": "auto", "label": "Essayer les deux"},
+        {"value": "dots", "label": "Points 1 à 6 (colonne par colonne)"},
+        {"value": "rows", "label": "Ligne par ligne (1 4 / 2 5 / 3 6)"}
+      ],
+      "default": "auto"
+    },
+    "mirror": {
+      "type": "select",
+      "label": "Lecture en miroir",
+      "options": [
+        {"value": "no", "label": "Non"},
+        {"value": "auto", "label": "Essayer aussi"},
+        {"value": "yes", "label": "Oui (Braille vu du dos)"}
+      ],
+      "default": "no",
+      "description": "Le Braille lu du dos de la feuille a ses colonnes gauche et droite échangées."
+    },
+    "number_system": {
+      "type": "select",
+      "label": "Chiffres à l'encodage (français)",
+      "options": [
+        {"value": "louis_braille", "label": "Louis Braille (3456 puis a à j)"},
+        {"value": "antoine", "label": "Antoine (6 puis â à œ)"}
+      ],
+      "default": "louis_braille",
+      "description": "Au décodage, les deux notations sont toujours reconnues."
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Résultat"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "symbols",
+    "tags": ["frequent", "substitution", "no_key"],
+    "priority": 70,
+    "family": "symbol_code",
+    "preferred_when": ["braille_like"],
+    "requires_key": false
+  }
+}

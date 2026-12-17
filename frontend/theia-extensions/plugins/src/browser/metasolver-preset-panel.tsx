@@ -168,6 +168,9 @@ const buildSignatureBadges = (signature: MetasolverSignature): string[] => {
     if (signature.looks_like_bacon) {
         badges.push('Bacon probable');
     }
+    if (signature.looks_like_braille) {
+        badges.push('Braille probable');
+    }
     if (signature.looks_like_coordinate_fragment) {
         badges.push('Coordonnées possibles');
     }
