@@ -50,6 +50,8 @@ VALID_PREFERRED_WHEN_KEYS = frozenset({
     'bacon_like',
     'braille_like',
     'invisible_chars',
+    'maya_numerals_like',
+    'babylonian_numerals_like',
     'digit_groups',
     'coordinate_fragment',
 })

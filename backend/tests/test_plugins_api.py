@@ -321,6 +321,23 @@ class TestMetasolverRecommendationAPI:
         assert data['signature']['looks_like_braille'] is True
         assert data['recommendations'][0]['name'] == 'braille'
 
+    def test_recommend_metasolver_plugins_for_ancient_numerals(self, client, app, caesar_plugin):
+        cases = (
+            ('N \U0001D2E2\U0001D2E8° \U0001D2E2\U0001D2EB.\U0001D2E6\U0001D2E3', 'looks_like_maya_numerals', 'maya_numerals'),
+            ('\U00012079\U00012079 \U0001230B\U0001230B\U00012079\U00012079\U00012079 \U00012079\U00012079\U00012079',
+             'looks_like_babylonian_numerals', 'babylonian_numerals'),
+        )
+        for text, flag, plugin in cases:
+            response = client.post(
+                '/api/plugins/metasolver/recommend',
+                data=json.dumps({'text': text, 'preset': 'all', 'max_plugins': 5}),
+                content_type='application/json'
+            )
+            assert response.status_code == 200
+            data = json.loads(response.data)
+            assert data['signature'][flag] is True
+            assert data['recommendations'][0]['name'] == plugin
+
     def test_recommend_metasolver_plugins_for_invisible_characters(self, client, app, caesar_plugin):
         # « Hi » caché par Steganographr : U+200B = 0, U+200C = 1, U+2060 entre les octets.
         hidden = '﻿' + '‌​​‌​​​' + '⁠' \

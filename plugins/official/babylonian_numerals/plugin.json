@@ -1,0 +1,70 @@
+{
+  "name": "babylonian_numerals",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Numération babylonienne en base 60 : cunéiforme Unicode 𒁹 𒌋 (remplacé sur place dans le texte), clous ASCII « <<YYY », notation moderne « 2,23,3 » ou « 1;24,51,10 ». Propose aussi la lecture avec les unités en première position (pas de virgule chez les Babyloniens) et les lettres A = 1. Encode les nombres d'un texte.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["Conversion", "Numeral", "Decoder", "Encoder"],
+  "kinds": ["code", "calculator"],
+  "brute_force": false,
+  "enable_scoring": false,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 10,
+  "capabilities": {
+    "analyze": true,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": true,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Nombres babyloniens (ou nombres décimaux à encoder)",
+      "placeholder": "𒁹𒁹 𒌋𒌋𒁹𒁹𒁹 𒁹𒁹𒁹  ou  <<<<YYYYYYYY / <<<<<Y  ou  1;24,51,10",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Lire des nombres babyloniens"},
+        {"value": "encode", "label": "Écrire des nombres en babylonien"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "glyph_style": {
+      "type": "select",
+      "label": "Écriture cunéiforme (encodage)",
+      "options": [
+        {"value": "wedges", "label": "Clous et chevrons répétés (𒌋𒌋𒁹𒁹𒁹 = 23)"},
+        {"value": "compact", "label": "Signes groupés (𒎙𒐈 = 23)"}
+      ],
+      "default": "wedges"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Résultat"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "symbols",
+    "tags": ["numeral", "no_key"],
+    "priority": 55,
+    "family": "numeral_system",
+    "preferred_when": ["babylonian_numerals_like"],
+    "requires_key": false
+  }
+}

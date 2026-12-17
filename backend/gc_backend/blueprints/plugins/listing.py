@@ -1231,6 +1231,10 @@ def _build_secret_fragment_evidence(signature: Dict[str, Any], source_name: str)
         evidence.append("Bacon pattern detected")
     if signature.get('looks_like_braille'):
         evidence.append("Braille characters detected")
+    if signature.get('looks_like_maya_numerals'):
+        evidence.append("Maya numeral characters detected")
+    if signature.get('looks_like_babylonian_numerals'):
+        evidence.append("Babylonian cuneiform numerals detected")
     if signature.get('dominant_input_kind') in ('digits', 'symbols', 'mixed'):
         evidence.append(f"Dominant input kind: {signature.get('dominant_input_kind')}")
     if int(signature.get('group_count', 0)) > 1:
@@ -1259,6 +1263,8 @@ def _score_secret_fragment(signature: Dict[str, Any], source_name: str) -> float
     if signature.get('looks_like_bacon'):
         score += 50
     if signature.get('looks_like_braille'):
+        score += 60
+    if signature.get('looks_like_maya_numerals') or signature.get('looks_like_babylonian_numerals'):
         score += 60
 
     dominant_kind = signature.get('dominant_input_kind')
@@ -1387,6 +1393,8 @@ def _extract_secret_fragments(
         ('tap_code', re.compile(r'(?<!\w)(?:[1-5]{2}(?:\s+[1-5]{2}){1,})(?!\w)')),
         ('bacon_like', re.compile(r'(?<!\w)(?:[AB]{5}(?:[\s,;:/_-]*[AB]{5})+)(?!\w)', flags=re.IGNORECASE)),
         ('braille_like', re.compile(r'[\u2800-\u28FF](?:[\u2800-\u28FF \t]*[\u2800-\u28FF]){2,}')),
+        ('maya_numerals_like', re.compile(r'[\U0001D2E0-\U0001D2F3](?:[\U0001D2E0-\U0001D2F3 ]*[\U0001D2E0-\U0001D2F3])+')),
+        ('babylonian_numerals_like', re.compile(r'[\U00012079\U0001222B\U0001230B\U0001230D\U00012399\U00012408-\U00012410\U00012415-\U0001241D\U00012471\U00012472](?:(?:[\U00012079\U0001222B\U0001230B\U0001230D\U00012399\U00012408-\U00012410\U00012415-\U0001241D\U00012471\U00012472]| )*[\U00012079\U0001222B\U0001230B\U0001230D\U00012399\U00012408-\U00012410\U00012415-\U0001241D\U00012471\U00012472])+')),
         ('t9_like', re.compile(r'(?<!\w)[2-9]{4,}(?!\w)')),
         ('hex_like', re.compile(r'(?<!\w)(?:0x)?[A-F0-9]{6,32}(?!\w)', flags=re.IGNORECASE)),
         ('mixed_code', re.compile(r'(?<!\w)[A-Z0-9]{5,24}(?!\w)')),

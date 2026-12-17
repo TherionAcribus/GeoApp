@@ -1,0 +1,71 @@
+{
+  "name": "maya_numerals",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Numération maya en base 20 : glyphes Unicode 𝋠…𝋳 remplacés sur place dans le texte, points et barres (en ligne ou en colonne, « 0 » pour la coquille), chiffres séparés « 12.0.5 ». Donne aussi le compte long du calendrier (1 tun = 360 jours) et les lettres A = 1. Encode les nombres d'un texte.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["Conversion", "Numeral", "Decoder", "Encoder"],
+  "kinds": ["code", "calculator"],
+  "brute_force": false,
+  "enable_scoring": false,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 10,
+  "capabilities": {
+    "analyze": true,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": true,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Nombres mayas (ou nombres décimaux à encoder)",
+      "placeholder": "N 𝋢𝋨° 𝋢𝋱.𝋦𝋣  ou  •• — / ●●● ——  ou  2.8 2.11 6.3",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Lire des nombres mayas"},
+        {"value": "encode", "label": "Écrire des nombres en maya"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "layout": {
+      "type": "select",
+      "label": "Disposition des points et barres",
+      "options": [
+        {"value": "auto", "label": "Reconnaître"},
+        {"value": "inline", "label": "En ligne : positions séparées par des espaces, nombres par « / »"},
+        {"value": "vertical", "label": "En colonne : un étage par bloc, étages séparés par une ligne vide"}
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Résultat"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "symbols",
+    "tags": ["numeral", "no_key"],
+    "priority": 55,
+    "family": "numeral_system",
+    "preferred_when": ["maya_numerals_like"],
+    "requires_key": false
+  }
+}

@@ -17,6 +17,10 @@ from typing import Dict, Any, List, Optional, Tuple
 from ..plugins import PluginManager
 from .text_stego_signals import invisible_summary
 
+# Chiffres mayas et chiffres cunéiformes babyloniens (𒁹 𒈫 𒌋 𒌍 𒎙, 𒐈…𒐐, 𒐕…𒐝, 𒑱 𒑲).
+MAYA_NUMERAL_PATTERN = re.compile(r'[\U0001D2E0-\U0001D2F3]')
+CUNEIFORM_NUMERAL_PATTERN = re.compile(r'[\U00012079\U0001222B\U0001230B\U0001230D\U00012399\U00012408-\U00012410\U00012415-\U0001241D\U00012471\U00012472]')
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Constantes
@@ -279,13 +283,16 @@ def analyze_metasolver_signature(text: str) -> Dict[str, Any]:
     looks_like_braille = braille_count >= 3 and braille_count * 2 >= total_non_space
     # Caractères invisibles (espaces sans chasse, étiquettes Unicode…) : message caché probable.
     invisible_info = invisible_summary(raw_text)
+    # Chiffres mayas (U+1D2E0…U+1D2F3) et chiffres cunéiformes : jamais fortuits dans un texte.
+    looks_like_maya_numerals = len(MAYA_NUMERAL_PATTERN.findall(trimmed)) >= 2
+    looks_like_babylonian_numerals = len(CUNEIFORM_NUMERAL_PATTERN.findall(trimmed)) >= 2
     has_invisible_chars = bool(invisible_info['tags_or_selectors']) or int(invisible_info['count']) >= 8
 
     dominant_input_kind = _detect_dominant_input_kind(letter_count, digit_count, symbol_count, word_count)
 
     if looks_like_postnet or looks_like_gold_bug or has_invisible_chars:
         suggested_preset = 'all'
-    elif looks_like_morse or looks_like_braille:
+    elif looks_like_morse or looks_like_braille or looks_like_maya_numerals or looks_like_babylonian_numerals:
         suggested_preset = 'symbols_only'
     elif looks_like_tom_tom:
         suggested_preset = 'symbols_only'
@@ -340,6 +347,8 @@ def analyze_metasolver_signature(text: str) -> Dict[str, Any]:
         'looks_like_bacon': looks_like_bacon,
         'looks_like_braille': looks_like_braille,
         'has_invisible_chars': has_invisible_chars,
+        'looks_like_maya_numerals': looks_like_maya_numerals,
+        'looks_like_babylonian_numerals': looks_like_babylonian_numerals,
         'looks_like_coordinate_fragment': looks_like_coordinate_fragment,
         'suggested_preset': suggested_preset,
     }
@@ -486,6 +495,14 @@ def score_metasolver_candidate(candidate: Dict[str, Any], signature: Dict[str, A
         score += 150
         reasons.append("Le texte est écrit en caractères Braille")
 
+    if signature.get('looks_like_maya_numerals') and _candidate_name_matches(candidate, 'maya_numerals'):
+        score += 150
+        reasons.append("Le texte contient des chiffres mayas")
+
+    if signature.get('looks_like_babylonian_numerals') and _candidate_name_matches(candidate, 'babylonian_numerals'):
+        score += 150
+        reasons.append("Le texte contient des chiffres cunéiformes babyloniens")
+
     if signature.get('has_invisible_chars') and _candidate_name_matches(candidate, 'text_steganography'):
         score += 200
         reasons.append("Le texte contient des caractères invisibles")
@@ -528,6 +545,8 @@ def score_metasolver_candidate(candidate: Dict[str, Any], signature: Dict[str, A
         'bacon_like': (bool(signature.get('looks_like_bacon')), "Le motif détecté correspond à du Bacon"),
         'braille_like': (bool(signature.get('looks_like_braille')), "Le texte est écrit en caractères Braille"),
         'invisible_chars': (bool(signature.get('has_invisible_chars')), "Le texte contient des caractères invisibles"),
+        'maya_numerals_like': (bool(signature.get('looks_like_maya_numerals')), "Le texte contient des chiffres mayas"),
+        'babylonian_numerals_like': (bool(signature.get('looks_like_babylonian_numerals')), "Le texte contient des chiffres cunéiformes babyloniens"),
         'digit_groups': (bool(signature.get('looks_like_decimal_sequence')), "L'entrée est segmentée en groupes numériques"),
         'coordinate_fragment': (bool(signature.get('looks_like_coordinate_fragment')), "L'entrée ressemble à un fragment de coordonnées"),
     }

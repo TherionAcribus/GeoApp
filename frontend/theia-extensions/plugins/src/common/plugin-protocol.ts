@@ -215,6 +215,8 @@ export interface MetasolverSignature {
     looks_like_bacon: boolean;
     looks_like_braille?: boolean;
     has_invisible_chars?: boolean;
+    looks_like_maya_numerals?: boolean;
+    looks_like_babylonian_numerals?: boolean;
     looks_like_coordinate_fragment: boolean;
     suggested_preset: string;
 }

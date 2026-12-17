@@ -174,6 +174,12 @@ const buildSignatureBadges = (signature: MetasolverSignature): string[] => {
     if (signature.has_invisible_chars) {
         badges.push('Caractères invisibles');
     }
+    if (signature.looks_like_maya_numerals) {
+        badges.push('Chiffres mayas');
+    }
+    if (signature.looks_like_babylonian_numerals) {
+        badges.push('Chiffres cunéiformes');
+    }
     if (signature.looks_like_coordinate_fragment) {
         badges.push('Coordonnées possibles');
     }
