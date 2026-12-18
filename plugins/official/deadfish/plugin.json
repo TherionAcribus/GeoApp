@@ -1,0 +1,58 @@
+{
+  "name": "deadfish",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Interpréteur Deadfish (i d s o, et la variante XKCD x d k c) : donne les nombres affichés et, s'ils sont tous imprimables, le texte qu'ils codent ; écrit aussi un texte en Deadfish par le plus court chemin.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["EsotericLanguages", "Programming", "Decoder"],
+  "kinds": ["code", "solver", "text"],
+  "brute_force": false,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 10,
+  "capabilities": {"analyze": true, "decode": true, "encode": true},
+  "defaults": {"include_in_analysis": true, "include_in_decode": true},
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Programme Deadfish (ou texte à écrire)",
+      "placeholder": "iisiiiisiiiiiiiioiiiiiiiiiiiiiiiiiiiiiiiiiiiiio…",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Exécuter le programme"},
+        {"value": "encode", "label": "Écrire un texte en Deadfish"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "variant": {
+      "type": "select",
+      "label": "Variante",
+      "options": [
+        {"value": "auto", "label": "Reconnaître"},
+        {"value": "deadfish", "label": "Deadfish (i d s o)"},
+        {"value": "xkcd", "label": "XKCD (x d k c)"}
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {"text_output": {"type": "string", "label": "Résultat"}},
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": ["no_key"],
+    "priority": 40,
+    "family": "esoteric_language",
+    "requires_key": false
+  }
+}

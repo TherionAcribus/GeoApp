@@ -1,0 +1,58 @@
+{
+  "name": "karol_robot",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Robot Karol (Schritt, LinksDrehen, MarkeSetzen, Hinlegen… en allemand, anglais ou français) : exécute le programme, montre le dessin obtenu et reconnaît le texte tracé avec la police de GC Wizard ; dessine aussi un texte.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["EsotericLanguages", "Programming", "Decoder"],
+  "kinds": ["code", "solver", "text"],
+  "brute_force": false,
+  "enable_scoring": false,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 20,
+  "capabilities": {"analyze": true, "decode": true, "encode": true},
+  "defaults": {"include_in_analysis": true, "include_in_decode": true},
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Programme Robot Karol (ou texte à dessiner)",
+      "placeholder": "Schritt MarkeSetzen Schritt MarkeSetzen LinksDrehen …",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Exécuter le programme"},
+        {"value": "encode", "label": "Dessiner un texte"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue des instructions (dessin d'un texte)",
+      "options": [
+        {"value": "de", "label": "Allemand (Schritt, LinksDrehen, MarkeSetzen)"},
+        {"value": "en", "label": "Anglais (move, turnleft, putbeeper)"},
+        {"value": "fr", "label": "Français (etape, tournergauche, marqueetablie)"}
+      ],
+      "default": "de"
+    }
+  },
+  "output_types": {"text_output": {"type": "string", "label": "Résultat"}},
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "words",
+    "tags": ["no_key"],
+    "priority": 30,
+    "family": "esoteric_language",
+    "requires_key": false
+  }
+}

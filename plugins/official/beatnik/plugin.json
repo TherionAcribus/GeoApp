@@ -1,0 +1,64 @@
+{
+  "name": "beatnik",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Interpréteur Beatnik : chaque mot vaut son score au Scrabble (anglais, français ou allemand) et ce score est l'instruction. Suit l'interpréteur de référence et les exemples d'esolangs.org ; écrit aussi un texte en vraies phrases de la langue choisie.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["EsotericLanguages", "Programming", "Decoder"],
+  "kinds": ["code", "solver", "text"],
+  "brute_force": false,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {"analyze": true, "decode": true, "encode": true},
+  "defaults": {"include_in_analysis": true, "include_in_decode": true},
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Programme Beatnik (ou texte à écrire)",
+      "placeholder": "Soars, larkspurs, rains. Indistinctness. …",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Exécuter le programme"},
+        {"value": "encode", "label": "Écrire un texte en Beatnik"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "scrabble": {
+      "type": "select",
+      "label": "Valeurs des lettres",
+      "options": [
+        {"value": "auto", "label": "Essayer les trois (encodage : anglais)"},
+        {"value": "en", "label": "Scrabble anglais (celui du langage)"},
+        {"value": "fr", "label": "Scrabble français"},
+        {"value": "de", "label": "Scrabble allemand"}
+      ],
+      "default": "auto"
+    },
+    "program_input": {
+      "type": "textarea",
+      "label": "Saisie (si le programme lit des caractères)",
+      "required": false
+    }
+  },
+  "output_types": {"text_output": {"type": "string", "label": "Résultat"}},
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "words",
+    "tags": ["no_key"],
+    "priority": 30,
+    "family": "esoteric_language",
+    "requires_key": false
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "name": "brainfuck_derivatives",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Variantes de Brainfuck où les huit instructions sont écrites autrement : Alph**k, BinaryFuck, Ternary, Triplet, MorseF**k, ReverseF**k, HoHoHo!, Roadrunner, PewLang, ZZZ, UwU, ScreamCode, Fluffle Puff, GERMAN, Mierda, Omam, Revolution 9, Ook!, Blub, Nak, PikaLang… (38 tables vérifiées sur esolangs.org). Reconnaît la variante, exécute le programme ; écrit aussi un texte dans la variante choisie.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["EsotericLanguages", "Programming", "Decoder"],
+  "kinds": ["code", "solver", "text"],
+  "brute_force": false,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {
+    "analyze": true,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": true,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Programme (ou texte à écrire)",
+      "placeholder": "Ex : meeP Meep mEEp … ou 010011000… ou HoHoho! HoHoHo! …",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Exécuter le programme"},
+        {"value": "encode", "label": "Écrire un texte dans la variante"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "variant": {
+      "type": "select",
+      "label": "Variante",
+      "options": [
+        {"value": "auto", "label": "Reconnaître (encodage : Ook!)"},
+        {"value": "brainfuck", "label": "Brainfuck"},
+        {"value": "reversefuck", "label": "ReverseF**k"},
+        {"value": "ook", "label": "Ook!"},
+        {"value": "blub", "label": "Blub"},
+        {"value": "nak", "label": "Nak"},
+        {"value": "short_ook", "label": "Ook! court"},
+        {"value": "pikalang", "label": "PikaLang"},
+        {"value": "hohoho", "label": "HoHoHo!"},
+        {"value": "alphuck", "label": "Alph**k"},
+        {"value": "fuckbees", "label": "f**kbeEs"},
+        {"value": "gibmerol", "label": "GibMeRol"},
+        {"value": "wepmlrio", "label": "wepmlrIo"},
+        {"value": "htpf", "label": "HTPF"},
+        {"value": "binaryfuck", "label": "BinaryFuck"},
+        {"value": "ternary", "label": "Ternary"},
+        {"value": "triplet", "label": "Triplet"},
+        {"value": "morsefuck", "label": "MorseF**k"},
+        {"value": "kenny", "label": "Kenny Speak"},
+        {"value": "aaa", "label": "AAA"},
+        {"value": "pewlang", "label": "PewLang"},
+        {"value": "pewlang_gcwizard", "label": "PewLang (table de GC Wizard)"},
+        {"value": "roadrunner", "label": "Roadrunner"},
+        {"value": "zzz", "label": "ZZZ"},
+        {"value": "uwu", "label": "UwU"},
+        {"value": "screamcode", "label": "ScreamCode"},
+        {"value": "fluffle_puff", "label": "Fluffle Puff"},
+        {"value": "nagawooski", "label": "Nagawooski"},
+        {"value": "btjzxg", "label": "Btjzxgquartfrqifjlv"},
+        {"value": "colonoscopy", "label": "Colonoscopy"},
+        {"value": "bangfuck", "label": "!!F**k"},
+        {"value": "psscript", "label": "P***sScript"},
+        {"value": "konfuck", "label": "K-on F**k"},
+        {"value": "german", "label": "GERMAN"},
+        {"value": "german_gcwizard", "label": "GERMAN (table de GC Wizard)"},
+        {"value": "mierda", "label": "Mierda"},
+        {"value": "omam", "label": "Omam"},
+        {"value": "revolution9", "label": "Revolution 9"},
+        {"value": "detailedfuck", "label": "DetailedF**k"}
+      ],
+      "default": "auto"
+    },
+    "program_input": {
+      "type": "textarea",
+      "label": "Saisie (si le programme lit des caractères)",
+      "required": false
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Résultat"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "words",
+    "tags": ["no_key"],
+    "priority": 40,
+    "family": "esoteric_language",
+    "requires_key": false
+  }
+}

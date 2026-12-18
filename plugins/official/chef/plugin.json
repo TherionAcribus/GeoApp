@@ -1,0 +1,53 @@
+{
+  "name": "chef",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Interpréteur Chef : programmes écrits comme des recettes (ingrédients, bols, plats, « Serves »), en anglais ou dans l'allemand de GC Wizard et de kryptografie.de ; recettes de géocaches comprises. Génère aussi une recette qui affiche un texte.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["EsotericLanguages", "Programming", "Decoder"],
+  "kinds": ["code", "solver", "text"],
+  "brute_force": false,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {"analyze": true, "decode": true, "encode": true},
+  "defaults": {"include_in_analysis": true, "include_in_decode": true},
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Recette Chef (ou texte à écrire)",
+      "placeholder": "Hello World Souffle.\n\nIngredients.\n72 g haricot beans\n…\n\nMethod.\nPut … into the mixing bowl. …\n\nServes 1.",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Cuisiner la recette"},
+        {"value": "encode", "label": "Écrire une recette qui affiche le texte"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "program_input": {
+      "type": "textarea",
+      "label": "Saisie (nombres pour « Take … from refrigerator », séparés par des espaces)",
+      "required": false
+    }
+  },
+  "output_types": {"text_output": {"type": "string", "label": "Résultat"}},
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "words",
+    "tags": ["no_key"],
+    "priority": 30,
+    "family": "esoteric_language",
+    "requires_key": false
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "piet",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Interpréteur Piet : exécute les programmes en images façon Mondrian, pris dans les images de la cache ou à des adresses données. Tolère les images converties en JPEG par geocaching.com (couleurs ramenées à la palette Piet, taille des codels devinée).",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": ["Pillow"],
+  "categories": ["EsotericLanguages", "Programming", "Image"],
+  "kinds": ["image", "solver"],
+  "brute_force": false,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": true,
+  "needs_filesystem": false,
+  "timeout_seconds": 60,
+  "capabilities": {"analyze": true, "decode": true, "encode": false},
+  "defaults": {"include_in_analysis": false, "include_in_decode": true},
+  "input_types": {
+    "geocache_id": {
+      "type": "string",
+      "label": "ID de la géocache (toutes ses images d'origine sont essayées)",
+      "required": false,
+      "default_value_source": "geocache_id"
+    },
+    "image_urls": {
+      "type": "textarea",
+      "label": "Adresses d'images (une par ligne, à la place des images de la cache)",
+      "required": false
+    },
+    "codel_size": {
+      "type": "number",
+      "label": "Taille des codels en pixels (0 = deviner)",
+      "default": 0,
+      "required": false
+    },
+    "program_input": {
+      "type": "textarea",
+      "label": "Saisie (si le programme lit des nombres ou des caractères)",
+      "required": false
+    }
+  },
+  "output_types": {"text_output": {"type": "string", "label": "Résultat"}}
+}

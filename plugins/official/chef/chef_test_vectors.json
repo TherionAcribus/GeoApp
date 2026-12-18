@@ -1,0 +1,509 @@
+{
+ "source": "Tests de GC Wizard (MIT), test/tools/crypto_and_encodings/esoteric_programming_languages/chef_language/logic/chef_language_test.dart ; recettes de géocaches comprises",
+ "cases": [
+  {
+   "name": "test12",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Mum Heides delicious quiche.\n\nFind some own words to descripe the recipe. Keep it funny.\n\nIngredients.\n10 eggs\n13 g flour\n10 ml milk\n13 ml water\n10 g sugar\n110 g onions\n101 g beans\n116 g powdered-sugar\n97 g almonds\n105 g grapefruit\n100 ml sauce\n114 g pecans\n111 g peanuts\n75 pinch salt\n\nMethod.\nPut eggs into mixing bowl. Put flour into mixing bowl. Put milk into mixing bowl. Put water into mixing bowl. Put sugar into mixing bowl. Put flour into mixing bowl. Put eggs into mixing bowl. Put flour into mixing bowl. Put eggs into mixing bowl. Put flour into mixing bowl. Put onions into mixing bowl. Put beans into mixing bowl. Put powdered-sugar into mixing bowl. Put almonds into mixing bowl. Put onions into mixing bowl. Put grapefruit into mixing bowl. Put sauce into mixing bowl. Put pecans into mixing bowl. Put peanuts into mixing bowl. Put peanuts into mixing bowl. Put salt into mixing bowl. Liquefy contents of the mixing bowl. Pour contents of the mixing bowl into the baking dish.\n\nServes 1.\n\n",
+   "expected": "Koordinaten\r\n\r\n\r\n\r\n\r\n"
+  },
+  {
+   "name": "test13",
+   "language": "ENG",
+   "input": "",
+   "recipe": "A mysterious marmelade cake. \n\nGiving power to the brain while waiting for an idea.\n\nIngredients. \n56 garlic cloves\n48 almonds\n55 onions\n32 pinch salt\n101 eggs\n50 pinch pepper\n51 ml milk\n52 dashes lemon juice\n110 pinch baking soda\n\nMethod. \nPut garlic cloves into the mixing bowl.\nPut almonds into the mixing bowl.\nPut onions into the mixing bowl.\nPut salt into the mixing bowl.\nPut eggs into the mixing bowl.\nPut salt into the mixing bowl.\nPut pepper into the mixing bowl.\nPut milk into the mixing bowl.\nPut lemon juice into the mixing bowl.\nPut salt into the mixing bowl.\nPut baking soda into the mixing bowl.\nLiquefy contents of the mixing bowl.\nPour contents of the mixing bowl into the baking dish. \n\nServes 1.",
+   "expected": "n 432 e 708"
+  },
+  {
+   "name": "take",
+   "language": "ENG",
+   "input": "5",
+   "recipe": "Test TAKE.\n\nIngredients.\ninput\n\nMethod.\nTake input from refrigerator.\nPut input into mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "5"
+  },
+  {
+   "name": "put",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test PUT.\n\nIngredients.\n10 salt\n\nMethod.\nPut salt into mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "10"
+  },
+  {
+   "name": "fold",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test FOLD.\n\nIngredients.\n10 salt\npepper\n\nMethod.\nPut salt into mixing bowl.\nFold pepper into mixing bowl.\nPut pepper into mixing bowl.\nPut pepper into mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "1010"
+  },
+  {
+   "name": "add",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test ADD.\n\nIngredients.\n10 salt\n10 pepper\n\nMethod.\nPut salt into mixing bowl.\nPut salt into mixing bowl.\nAdd pepper into mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "2010"
+  },
+  {
+   "name": "remove",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test REMOVE.\n\nIngredients.\n10 salt\n10 pepper\n\nMethod.\nPut salt into mixing bowl.\nPut salt into mixing bowl.\nRemove pepper from mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "010"
+  },
+  {
+   "name": "combine",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test COMBINE.\n\nIngredients.\n10 salt\n10 pepper\n\nMethod.\nPut salt into mixing bowl.\nPut salt into mixing bowl.\nCombine pepper into mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "10010"
+  },
+  {
+   "name": "divide",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test DIVIDE.\n\nIngredients.\n10 salt\n10 pepper\n\nMethod.\nPut salt into mixing bowl.\nPut salt into mixing bowl.\nDivide pepper into mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "110"
+  },
+  {
+   "name": "addry",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test ADDRY.\n\nIngredients.\n10 salt\n10 pepper\n\nMethod.\nAdd dry ingredients to mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "20"
+  },
+  {
+   "name": "liquefyingredient",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test LIQUEFYINGREDIENT.\n\nIngredients.\n65 salt\n80 pepper\n\nMethod.\nPut salt into mixing bowl.\nPut pepper into mixing bowl.\nLiquefy salt.\nPut salt into mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "A8065"
+  },
+  {
+   "name": "liquefybowl",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test LIQUEFYBOWL.\n\nIngredients.\n65 salt\n80 pepper\n\nMethod.\nPut salt into mixing bowl.\nPut pepper into mixing bowl.\nLiquefy contents of the mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "PA"
+  },
+  {
+   "name": "stir",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test STIR.\n\nIngredients.\n1 sugar\n2 salt\n3 salmon\n4 pepper\n5 wine\n6 wodka\n\nMethod.\nPut sugar into mixing bowl.\nPut salt into mixing bowl.\nPut salmon into mixing bowl.\nPut pepper into mixing bowl.\nPut wine into mixing bowl.\nPut wodka into mixing bowl.\nStir for 2 minutes.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "546321"
+  },
+  {
+   "name": "stiringredient",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test STIRINGREDIENT INTO THE MIXING BOWL\n\nIngredients.\n1 sugar\n2 salt\n3 salmon\n4 pepper\n5 wine\n6 wodka\n\nMethod.\nPut sugar into mixing bowl.\nPut salt into mixing bowl.\nPut salmon into mixing bowl.\nPut pepper into mixing bowl.\nPut wine into mixing bowl.\nPut wodka into mixing bowl.\nPut salt into mixing bowl.\nStir salt into the mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "6524321"
+  },
+  {
+   "name": "clean",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test CLEAN.\n\nIngredients.\n65 salt\n80 pepper\n\nMethod.\nPut salt into mixing bowl.\nPut pepper into mixing bowl.\nClean mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": ""
+  },
+  {
+   "name": "loop",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test LOOP.\n\nIngredients.\n5 g salt\n80 g pepper\n\nMethod.\nCount the salt.\n   Put pepper into mixing bowl.\n   Add pepper into mixing bowl.\n   Fold pepper into mixing bowl.\nCount the salt until counted.\nPut pepper into mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "2560"
+  },
+  {
+   "name": "refrigeratenumber",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test REFRIGERATE.\n\nIngredients.\n65 salt\n80 pepper\n\nMethod.\nPut salt into mixing bowl.\nPut pepper into mixing bowl.\nLiquefy contents of the mixing bowl.\nPour contents of the mixing bowl into the baking dish.\nRefrigerate for 1 hours.\n\nServes 1.",
+   "expected": "PA"
+  },
+  {
+   "name": "testAddryNoIngredients",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test ADDRY.\n\nIngredients.\n10 ml salt\n10 ml pepper\n\nMethod.\nAdd dry ingredients to mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "0"
+  },
+  {
+   "name": "testLiquefyEmptyBowl",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test LIQUEFY empty bowl.\n\nIngredients.\n65 g salt\n80 g pepper\n\nMethod.\nLiquefy contents of the mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": ""
+  },
+  {
+   "name": "testStirNoIngredient",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test STIRINGREDIENT INTO THE MIXING BOWL\n\nIngredients.\n1 sugar\n2 salt\n3 salmon\n4 pepper\n5 wine\n6 wodka\n\nMethod.\nPut sugar into mixing bowl.\nPut salmon into mixing bowl.\nPut pepper into mixing bowl.\nPut wine into mixing bowl.\nStir salt into the mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "4351"
+  },
+  {
+   "name": "testStirEmptyIngredient",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Test STIRINGREDIENT INTO THE MIXING BOWL\n\nIngredients.\n1 sugar\nsalt\n3 salmon\n4 pepper\n5 wine\n6 wodka\n\nMethod.\nPut sugar into mixing bowl.\nPut salmon into mixing bowl.\nPut pepper into mixing bowl.\nPut wine into mixing bowl.\nStir salt into the mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "5431"
+  },
+  {
+   "name": "testDEUgenerated",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Mama Marias Meisterprobe.\n\nEinfach mal ausprobieren\n\nZutaten:\n116 l Orangensaft\n115 Tropfen Schmalz\n101 Prisen Sherry\n84 Tasse Süßkartoffeln\n\nGarzeit: 120 minuten.\n\nOfen auf 100 Grad Celsius vorheizen.\n\nZubereitung:\nOrangensaft in die Schüssel geben.\nSchmalz in die Schüssel geben.\nSherry in die Schüssel geben.\nSüßkartoffeln in die Schüssel geben.\nInhalt der Schüssel auf dem Stövchen erhitzen.\nSchüssel in eine Servierschale stürzen.\n\nPortionen: 1.",
+   "expected": "Test"
+  },
+  {
+   "name": "testDEUgenerateoNoAux",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Mama Marias Meisterprobe.\n\nEinfach mal ausprobieren\n\nZutaten:\n56 Prisen Milchschokolade\n48 l Marmelade\n55 Tropfen Ouzo\n32 Teelöffel Soda\n101 l Scotch Whisky\n51 Prisen Erbsen\n52 l Pfeffer\n110 g Eigelb\n\nGarzeit: 120 Minuten.\n\nOfen auf 100 Grad Celsius vorheizen.\n\nZubereitung:\nMilchschokolade in die Schüssel geben.\nMarmelade in die Schüssel geben.\nOuzo in die Schüssel geben.\nSoda in die Schüssel geben.\nScotch Whisky in die Schüssel geben.\nSoda in die Schüssel geben.\nOuzo in die Schüssel geben.\nErbsen in die Schüssel geben.\nPfeffer in die Schüssel geben.\nSoda in die Schüssel geben.\nEigelb in die Schüssel geben.\nInhalt der Schüssel auf dem Stövchen erhitzen.\nSchüssel in eine Servierschale stürzen.\n\nPortionen: 1.",
+   "expected": "n 437 e 708"
+  },
+  {
+   "name": "testDEUgeneratedAux",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Mama Marias Meisterprobe.\n\nEinfach mal ausprobieren\n\nZutaten:\n32 ml Ambra\n101 l Schmand\n110 Tropfen Eiweiß\n\nGarzeit: 120 minuten.\n\nOfen auf 100 Grad Celsius vorheizen.\n\nZubereitung:\nServiere mit schwere scharfe Currydressings.\nAmbra in die Schüssel geben.\nSchmand in die Schüssel geben.\nAmbra in die Schüssel geben.\nSchüssel in eine Servierschale stürzen.\n Schüssel abwaschen.\nServiere mit schwere bittere Currychips.\nAmbra in die Schüssel geben.\nEiweiß in die Schüssel geben.\nSchüssel in eine Servierschale stürzen.\n\nPortionen: 1.\n\nschwere scharfe Currydressings\n\nZutaten:\n59 kg Pfeffer\n12 kg Frischkäse\n\nZubereitung:\nPfeffer in die Schüssel geben.\nFrischkäse kombinieren.\n\nschwere bittere Currychips\n\nZutaten:\n19 g Guacamole\n23 g Kartoffeln\n\nZubereitung:\nGuacamole in die Schüssel geben.\nKartoffeln kombinieren.",
+   "expected": "n 437 e 708"
+  },
+  {
+   "name": "testDEUgeneratedAuxDouble",
+   "language": "DEU",
+   "input": "",
+   "recipe": "So kocht Kladow mt Beilagen.\n\nDer finale Spaß bei N48° 44.859 E008° 00.282\n\nZutaten:\n32 ml Ambra\n46 ml Tequila\n48 l Bitter Lemon\n176 l WodkaCalvados\n56 ml Öl\n69 l Gin\n44 g Bananenchips\n48 kg Anis\n78 Spritzer Rotwein\n\nGarzeit: 120 Minuten.\n\nOfen auf 30 Grad Celsius vorheizen.\n\nZubereitung:\nServiere mit cremige bittere Ketchuptoppings.\nTequila in die Schüssel geben.\nBitter Lemon in die Schüssel geben.\nAmbra in die Schüssel geben.\nWodkaCalvados in die Schüssel geben.\nÖl in die Schüssel geben.\nGin in die Schüssel geben.\nAmbra in die Schüssel geben.\nSchüssel in eine Servierschale stürzen.\n Schüssel abwaschen.\nServiere mit leichte bittere Currychips.\nTequila in die Schüssel geben.\nBananenchips in die Schüssel geben.\nAmbra in die Schüssel geben.\nWodkaCalvados in die Schüssel geben.\nAnis in die Schüssel geben.\nRotwein in die Schüssel geben.\nSchüssel in eine Servierschale stürzen.\n\nPortionen: 1.\n\ncremige bittere Ketchuptoppings\n\nZutaten:\n47 Prisen Zwiebeln\n6 Prisen Bohnen\n\nZubereitung:\nZwiebeln in die Schüssel geben.\nBohnen kombinieren.\n\nleichte bittere Currychips\n\nZutaten:\n342 g Eigelb\n517 g Salz\n\nZubereitung:\nEigelb in die Schüssel geben.\nSalz dazugeben.",
+   "expected": "N48° 44.859 E8° 0.282"
+  },
+  {
+   "name": "testENGgeneratedNoAux",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Mama Marias Masterpiece.\n\nJust try it\n\nIngredients.\n56 pinches dark chocolate\n48 ml ouzo\n55 l cucumber\n32 pinches pinches\n101 drops eggs\n51 pinches beer\n52 dashes fruit brandy\n110 teaspoons onions\n\nMethod.\nPut dark chocolate into the mixing bowl.\nPut ouzo into the mixing bowl.\nPut cucumber into the mixing bowl.\nPut beer into the mixing bowl.\nPut eggs into the mixing bowl.\nPut beer into the mixing bowl.\nPut cucumber into the mixing bowl.\nPut beer into the mixing bowl.\nPut fruit brandy into the mixing bowl.\nPut beer into the mixing bowl.\nPut onions into the mixing bowl.\nLiquefy contents of the mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "n34373e3708"
+  },
+  {
+   "name": "testENGgeneratedAux",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Mama Marias Masterpiece with a little help.\n\nJust try it\n\nIngredients.\n32 ml ambergris\n101 l grenadine\n110 ml agave nectar\n\nMethod.\nServe with fluffy hot ketchuptopping.\nPut ambergris into the mixing bowl.\nPut grenadine into the mixing bowl.\nPut ambergris into the mixing bowl.\nPour contents of the mixing bowl into the baking dish.\nClean mixing bowl.\nServe with light hot honeychips.\nPut ambergris into the mixing bowl.\nPut agave nectar into the mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.\n\nfluffy hot ketchuptopping\n\nIngredients.\n59 pinches tofu\n12 kg apple pieces \n\nMethod.\nPut tofu into the mixing bowl.\nCombine apple pieces into mixing bowl.\n\nlight hot honeychips\n\nIngredients.\n19 g raisins\n23 g wholemeal flour\n\nMethod.\nPut raisins into the mixing bowl.\nCombine wholemeal flour into mixing bowl.",
+   "expected": "n 437 e 708"
+  },
+  {
+   "name": "testENGgeneratedAuxDouble",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Mama Marias Masterpiece with a little help.\n\nThe final awaits you\n\nIngredients.\n32 ml ambergris\n46 l bitter lemon\n48 dashes oil\n176 l ouzo\n56 dashes syrup\n69 ml lillet\n44 g milk chocolate\n48 g peas\n78 ml orange juice\n\nCooking time: 120 minutes.\n\nPre-heat oven to 50 degrees Celsius.\n\nMethod.\nServe with fluffy hot honeychips.\nPut bitter lemon into the mixing bowl.\nPut oil into the mixing bowl.\nPut ambergris into the mixing bowl.\nPut ouzo into the mixing bowl.\nPut syrup into the mixing bowl.\nPut lillet into the mixing bowl.\nPut ambergris into the mixing bowl.\nPour contents of the mixing bowl into the baking dish.\nClean mixing bowl.\nServe with light bitter honeydressing.\nPut bitter lemon into the mixing bowl.\nPut milk chocolate into the mixing bowl.\nPut ambergris into the mixing bowl.\nPut ouzo into the mixing bowl.\nPut peas into the mixing bowl.\nPut orange juice into the mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.\n\nfluffy hot honeychips\n\nIngredients.\n47 pinches jam\n6 kg shrimps\n\nMethod.\nPut jam into the mixing bowl.\nCombine shrimps into mixing bowl.\n\nlight bitter honeydressing\n\nIngredients.\n342 kg powdered sugar\n517 kg cocoa powder\n\nMethod.\nPut powdered sugar into the mixing bowl.\nAdd cocoa powder into the mixing bowl.",
+   "expected": "N48° 44.859 E8° 0.282"
+  },
+  {
+   "name": "nehme",
+   "language": "DEU",
+   "input": "5",
+   "recipe": "Test TAKE.\n\nZutaten:\ninGebe\n\nZubereitung:\ninGebe aus dem Kühlschrank nehmen.\ninGebe in die Schüssel geben.\nInhalt der Schüssel auf eine Servierplatte stürzen.\n\nPortionen: 1.",
+   "expected": "5"
+  },
+  {
+   "name": "gebe",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Test Gebe.\n\nZutaten:\n10 salz\n\nZubereitung:\nSalz in die Schüssel geben.\nInhalt der Schüssel auf eine Servierplatte stürzen.\n\nPortionen: 1.",
+   "expected": "10"
+  },
+  {
+   "name": "unterhebe",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Test FOLD.\n\nZutaten:\n10 Salz\nPfeffer\n\nZubereitung:\nSalz in die Schüssel geben.\nPfeffer unterheben.\nPfeffer in die Schüssel geben.\nInhalt der Schüssel auf eine Servierplatte stürzen.\n\nPortionen: 1.",
+   "expected": "10"
+  },
+  {
+   "name": "fuegehinzu",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Test ADD.\n\nZutaten:\n10 Salz\n10 Pfeffer\n\nZubereitung:\nSalz in die Schüssel geben.\nSalz in die Schüssel geben.\nPfeffer dazugeben.\nInhalt der Schüssel auf eine Servierplatte stürzen.\n\nPortionen: 1.",
+   "expected": "2010"
+  },
+  {
+   "name": "entferne",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Test REMOVE.\n\nZutaten:\n10 Salz\n10 Pfeffer\n\nZubereitung:\nSalz in die Schüssel geben.\nPfeffer in die Schüssel geben.\nPfeffer abschöpfen.\nInhalt der Schüssel auf eine Servierplatte stürzen.\n\nPortionen: 1.",
+   "expected": "010"
+  },
+  {
+   "name": "kombiniere",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Test COMBINE.\n\nZutaten:\n10 Salz\n10 Pfeffer\n\nZubereitung:\nSalz in die Schüssel geben.\nSalz in die Schüssel geben.\nPfeffer kombinieren.\nInhalt der Schüssel auf eine Servierplatte stürzen.\n\nPortionen: 1.",
+   "expected": "10010"
+  },
+  {
+   "name": "teile",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Test DIVIDE.\n\nZutaten:\n10 Salz\n10 Pfeffer\n\nZubereitung:\nSalz in die Schüssel geben.\nPfeffer in die Schüssel geben.\nPfeffer teilen.\nInhalt der Schüssel auf eine Servierplatte stürzen.\n\nPortionen: 1.",
+   "expected": "110"
+  },
+  {
+   "name": "fuegeHinzuTrockeneZutaten",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Test ADDRY.\n\nZutaten:\n10 Salz\n10 Pfeffer\n\nZubereitung:\nAlle festen Zutaten hinzugeben.\nInhalt der Schüssel auf eine Servierplatte stürzen.\n\nPortionen: 1.",
+   "expected": "20"
+  },
+  {
+   "name": "verfluessigeZutat",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Test LIQUEFYINGREDIENT.\n\nZutaten:\n65 Butter\n80 Pfeffer\n70 Salz\n\nZubereitung:\nSalz in die Schüssel geben.\nPfeffer in die Schüssel geben.\nButter zerlassen.\nButter in die Schüssel geben.\nInhalt der Schüssel auf eine Servierplatte stürzen.\n\nPortionen: 1.",
+   "expected": "A8070"
+  },
+  {
+   "name": "verfluessigeSchuessel",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Test LIQUEFYBOWL.\n\nZutaten:\n65 Salz\n80 Pfeffer\n\nZubereitung:\nSalz in die Schüssel geben.\nPfeffer in die Schüssel geben.\nInhalt der Schüssel auf dem Stövchen erhitzen.\nInhalt der Schüssel auf eine Servierplatte stürzen.\n\nPortionen: 1.",
+   "expected": "PA"
+  },
+  {
+   "name": "ruehre",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Test STIR.\n\nZutaten:\n1 sugar\n2 Salz\n3 salmon\n4 Pfeffer\n5 wine\n6 wodka\n\nZubereitung:\nsugar in die Schüssel geben.\nSalz in die Schüssel geben.\nsalmon in die Schüssel geben.\nPfeffer in die Schüssel geben.\nwine in die Schüssel geben.\nwodka in die Schüssel geben.\nSchüssel für 2 Minuten umrühren.\nInhalt der Schüssel auf eine Servierplatte stürzen.\n\nPortionen: 1.",
+   "expected": "546321"
+  },
+  {
+   "name": "ruehreZutat",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Test STIRINGREDIENT INTO THE Rührschüssel\n\nZutaten:\n1 sugar\n2 Salz\n3 salmon\n4 Pfeffer\n5 wine\n6 wodka\n\nZubereitung:\nsugar in die Schüssel geben.\nSalz in die Schüssel geben.\nsalmon in die Schüssel geben.\nPfeffer in die Schüssel geben.\nwine in die Schüssel geben.\nwodka in die Schüssel geben.\nSalz in die Schüssel geben.\nSalz unterrühren.\nInhalt der Schüssel auf eine Servierplatte stürzen.\n\nPortionen: 1.",
+   "expected": "6524321"
+  },
+  {
+   "name": "saeubere",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Test CLEAN.\n\nZutaten:\n65 Salz\n80 Pfeffer\n\nZubereitung:\nSalz in die Schüssel geben.\nPfeffer in die Schüssel geben.\nSchüssel abwaschen.\nInhalt der Schüssel auf eine Servierplatte stürzen.\n\nPortionen: 1.",
+   "expected": ""
+  },
+  {
+   "name": "schleife",
+   "language": "DEU",
+   "input": "+",
+   "recipe": "Test LOOP.\n\nZutaten:\n5 g Salz\n80 g Pfeffer\n\nZubereitung:\nSalz zählen.\n   Pfeffer in die Schüssel geben.\n   Pfeffer dazugeben.\n   Pfeffer unterheben.\nSolange zählen bis Salz zur Weiterarbeitung bereit.\nPfeffer in die Schüssel geben.\nInhalt der Schüssel auf eine Servierplatte stürzen.\n\nPortionen: 1.",
+   "expected": "2560"
+  },
+  {
+   "name": "gefriereNummer",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Test Gefriere.\n\nZutaten:\n65 Salz\n80 Pfeffer\n\nZubereitung:\nSalz in die Schüssel geben.\nPfeffer in die Schüssel geben.\nInhalt der Schüssel auf dem Stövchen erhitzen.\nInhalt der Schüssel auf eine Servierplatte stürzen.\nEinfrieren für 1 Stunde.\n\nPortionen: 1.",
+   "expected": "PA"
+  },
+  {
+   "name": "Factorial",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Factorial as a Piece of Cake.\n\nThis recipe calculates and prints factorials of first integers.\n\nIngredients.\n33 ml exclamation\n32 ml space\n61 ml equal\n10 ml newline\n0 g n\n1 g f\n1 g one\n17 g iterator\n119 g second iterator\n\nMethod.\nLiquify exclamation.\nLiquify space.\nLiquify equal.\nLiquify newline.\nChop iterator.\nPut n into 1st mixing bowl.\nPut exclamation into 1st mixing bowl.\nPut space into 1st mixing bowl.\nPut equal into 1st mixing bowl.\nPut space into 1st mixing bowl.\nPut f into 1st mixing bowl.\nPut newline into 1st mixing bowl.\nPut n into 1st mixing bowl.\nAdd one into 1st mixing bowl.\nFold n into 1st mixing bowl.\nPut f into 1st mixing bowl.\nCombine n into 1st mixing bowl.\nFold f into 1st mixing bowl.\nChop iterator until choped.\nMash second iterator.\nFold n into 1st mixing bowl.\nPut n into 2nd mixing bowl.\nMash second iterator until mashed.\nPour contents of 2nd mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "0! = 1\n1! = 1\n2! = 2\n3! = 6\n4! = 24\n5! = 120\n6! = 720\n7! = 5040\n8! = 40320\n9! = 362880\n10! = 3628800\n11! = 39916800\n12! = 479001600\n13! = 6227020800\n14! = 87178291200\n15! = 1307674368000\n16! = 20922789888000\n"
+  },
+  {
+   "name": "Fibonacci",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Fibonacci numbers.\n\nThis recipe calculates and prints first Fibonacci numbers.\n\nIngredients.\n0 g fib1\n1 g fib2\n16 g iterator\n16 g second iterator\n\nMethod.\nChop iterator.\nPut fib2 into 1st mixing bowl.\nPut fib2 into 1st mixing bowl.\nAdd fib1 into 1st mixing bowl.\nFold fib2 into 1st mixing bowl.\nFold fib1 into 1st mixing bowl.\nPut fib1 into 1st mixing bowl.\nChop iterator until choped.\nMash second iterator.\nFold fib1 into 1st mixing bowl.\nPut fib1 into 2nd mixing bowl.\nMash second iterator until mashed.\nPour contents of 2nd mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "1123581321345589144233377610987"
+  },
+  {
+   "name": "exp",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Exponentiation cake.\n\nCalculate exponentiation: sugar ^ flour.\n\nIngredients.\n3 kg flour\n2 g sugar\n1 egg\n\nMethod.\nPut flour into mixing bowl.\nBake flour.\n  Remove egg.\n  Fold flour into mixing bowl.\n  Put sugar into mixing bowl.\n  Cool flour.\n    Combine sugar.\n  Water flour until cooled.\n  Pour contents of the mixing bowl into the baking dish.\n  Refrigerate for 1 hour.\nHeat until baked.\nClean mixing bowl.\nPut egg into mixing bowl.\nStir for 2 minutes.\nPour contents of the mixing bowl into the baking dish.\nRefrigerate for 1 hour.",
+   "expected": "8"
+  },
+  {
+   "name": "fac",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Factorial.\n \nIngredients.\n12 cups vodka\n1 bucket\n1 toilet\n \nMethod.\nWaste vodka. \nPut vodka into mixing bowl. \nServe with drug coctail. \nFold toilet into mixing bowl. \nClean mixing bowl. \nPut toilet into mixing bowl.\nPour contents of the mixing bowl into the baking dish. \nPuke vodka until wasted.\n \nServes 1.\n \nDrug coctail.\n \nIngredients.\n300 cigarettes\n1 kg cannabis\n \nMethod.\nFold cigarettes into the mixing bowl. \nPut the cannabis into the mixing bowl.\nSmoke the cigarettes. \nCombine cigarettes. \nBreathe the cigarettes until smoked.\nFold cigarettes into the mixing bowl. \nClean mixing bowl. \nPut cigarettes into mixing bowl.",
+   "expected": "12624120720504040320362880362880039916800479001600"
+  },
+  {
+   "name": "hello",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Hello World Souffle.\n \nThis recipe prints the immortal words \"Hello world!\", in a basically brute force way. It also makes a lot of food for one person.\n \nIngredients.\n72 g haricot beans\n101 eggs\n108 g lard\n111 cups oil\n32 zucchinis\n119 ml water\n114 g red salmon\n100 g dijon mustard\n33 potatoes\n \nMethod.\nPut potatoes into the mixing bowl. \nPut dijon mustard into the mixing bowl. \nPut lard into the mixing bowl. \nPut red salmon into the mixing bowl. \nPut oil into the mixing bowl. \nPut water into the mixing bowl. \nPut zucchinis into the mixing bowl. \nPut oil into the mixing bowl. \nPut lard into the mixing bowl. \nPut lard into the mixing bowl. \nPut eggs into the mixing bowl. \nPut haricot beans into the mixing bowl. \nLiquify contents of the mixing bowl. \nPour contents of the mixing bowl into the baking dish.\n \nServes 1.",
+   "expected": "Hello world!"
+  },
+  {
+   "name": "stdin",
+   "language": "ENG",
+   "input": "5",
+   "recipe": "STDIN stew.\n\nRead flour from STDIN and output it.\n\nIngredients.\nflour\n\nMethod.\nTake flour from refrigerator.\nPut flour into mixing bowl.\nPour contents of the mixing bowl into the baking dish.\nRefrigerate for 1 hour.",
+   "expected": "5"
+  },
+  {
+   "name": "HelloWorld",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Hello World Cake with Chocolate sauce.\n    \n    This prints hello world, while being tastier than Hello World Souffle. The main chef makes a \" world!\" cake, which he puts in the baking dish. When he gets the sous chef to make the \"Hello\" chocolate sauce, it gets put into the baking dish and then the whole thing is printed when he refrigerates the sauce. When actually cooking, I'm interpreting the chocolate sauce baking dish to be separate from the cake one and Liquify to mean either melt or blend depending on context.\n\nIngredients.\n33 g chocolate chips\n100 g butter\n54 ml double cream\n2 pinches baking powder\n114 g sugar\n111 ml beaten eggs\n119 g flour\n32 g cocoa powder\n0 g cake mixture\n\nCooking time: 25 minutes.\n\nPre-heat oven to 180 degrees Celsius.\n\nMethod.\nPut chocolate chips into the mixing bowl.\nPut butter into the mixing bowl.\nPut sugar into the mixing bowl.\nPut beaten eggs into the mixing bowl.\nPut flour into the mixing bowl.\nPut baking powder into the mixing bowl.\nPut cocoa  powder into the mixing bowl.\nStir the mixing bowl for 1 minute.\nCombine double cream into the mixing bowl.\nStir the mixing bowl for 4 minutes.\nLiquify the contents of the mixing bowl.\nbake the cake mixture.\nWait until baked.\nServe with chocolate sauce.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.\n\nchocolate sauce.\n\nIngredients.\n111 g sugar\n108 ml hot water\n108 ml heated double cream\n101 g dark chocolate\n72 g milk chocolate\n\nMethod.\nClean the mixing bowl.\nPut sugar into the mixing bowl.\nPut hot water into the mixing bowl.\nPut heated double cream into the mixing bowl.\ndissolve the sugar.\nagitate the sugar until dissolved.\nLiquify the dark chocolate.\nPut dark chocolate into the mixing bowl.\nLiquify the milk chocolate.\nPut milk chocolate into the mixing bowl.\nLiquify contents of the mixing bowl.\nPour contents of the mixing bowl into the baking dish.\nRefrigerate for 1 hour.",
+   "expected": "Hello world!"
+  },
+  {
+   "name": "BubbledAndBacon",
+   "language": "ENG",
+   "input": "5 7 4 6 3 8",
+   "recipe": "Bubbled and Baked Bacon\n\nA tasty bacon recipe, leaving it all baked and bubbled with a little decorative flag skewer on top.\nAll arranged in the right order, of course. It's a pity for whoever gets to do the dishes, though; the recipe uses 4 bowls, one of which exclusively for a little wooden flag.\n\nIngredients.\n12 slices\n375 g bacon\n1 flag skewer\n\nMethods.\nTake slices from refrigerator.\nPut slices into 3rd mixing bowl.\nStore the slices.\n\tTake bacon from refrigerator.\n\tPut bacon into mixing bowl.\nRepeat the slices until stored.\nRemove flag skewer from 3rd mixing bowl.\nPut flag skewer into 4th mixing bowl.\nCheck the flag skewer.\n\tPut flag skewer into 4th mixing bowl.\n\tRemove flag skewer from 4th mixing bowl.\n\tFold flag skewer into 4th mixing bowl.\n\tFold slices into 3rd mixing bowl.\n\tPut slices into 3rd mixing bowl.\n\tArrange the slices.\n\t\tServe with greater gravy.\n\t\tFold bacon into mixing bowl.\n\t\tBake the bacon.\n\t\t\tStir the mixing bowl for 1 minutes.\n\t\t\tFold flag skewer into 4th mixing bowl.\n\t\t\tPut flag skewer into 4th mixing bowl.\n\t\tHeat the bacon until baked.\n\t\tFold bacon into mixing bowl.\n\t\tPut bacon into 2nd mixing bowl.\n\tArrange the slices until arranged.\n\tFold slices into 3rd mixing bowl.\n\tPut slices into 3rd mixing bowl.\n\tArrange the slices.\n\t\tFold bacon into 2nd mixing bowl.\n\t\tPut bacon into mixing bowl.\n\tArrange the slices until arranged.\nSort until checked.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.\n\nGreater gravy\n\nIf the top-most ingredient in the mixing bowl is bigger than the one below it, this adds 1 ml of gravy to the mixing bowl. Otherwise, 0 ml of gravy is added.\n\nIngredients.\n125 ml water\n50 ml cream\n1 ml milk\n0 pinches salt\n2 tablespoons corn starch\n\nMethods.\nFold cream into mixing bowl.\nFold water into mixing bowl.\nPut cream into mixing bowl.\nRemove water.\nFold corn starch into mixing bowl.\nClean mixing bowl.\nPut salt into mixing bowl.\nWhisk the corn starch.\n\tAdd milk.\n\tSet aside.\nWhisk until whisked.",
+   "expected": "34678"
+  },
+  {
+   "name": "FactorialAndFish",
+   "language": "ENG",
+   "input": "12",
+   "recipe": "Factorial and Fish\n\nA salty recipe for a fine fish. A tad raw, but definitely salty.\n\nIngredients.\n1 salmon\n1 pinch salt\n\nMethods.\nTake salt from refrigerator.\nPut salmon into mixing bowl.\nSpread the salt.\nCombine salt.\nShake the salt until spreaded.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "479001600"
+  },
+  {
+   "name": "FibonacciDuFromage",
+   "language": "ENG",
+   "input": "12",
+   "recipe": "Fibonacci Du Fromage\n\nAn improvement on the Fibonacci with Caramel Sauce recipe. Much less for the sweettooths, much more correct.\n\nIngredients.\n5 g numbers\n1 g cheese\n\nMethod.\nTake numbers from refrigerator.\nPut cheese into mixing bowl.\nPut cheese into mixing bowl.\nPut numbers into 2nd mixing bowl.\nRemove cheese from 2nd mixing bowl.\nRemove cheese from 2nd mixing bowl.\nFold numbers into 2nd mixing bowl.\nPut numbers into 2nd mixing bowl.\nCalculate the numbers.\nServe with salt and pepper.\nPonder the numbers until calculated.\nAdd cheese to 2nd mixing bowl.\nAdd cheese to 2nd mixing bowl.\nFold numbers into 2nd mixing bowl.\nMove the numbers.\nFold cheese into mixing bowl.\nPut cheese into 2nd mixing bowl.\nTransfer the numbers until moved.\nPour contents of the 2nd mixing bowl into the baking dish.\n\nServes 1.\n\nSalt and pepper\n\nIngredients.\n1 g salt\n1 g pepper\n\nMethod.\nFold salt into mixing bowl.\nFold pepper into mixing bowl.\nClean mixing bowl.\nPut salt into mixing bowl.\nAdd pepper.",
+   "expected": "1123581321345589144"
+  },
+  {
+   "name": "FruitLoops",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Fruit Loops\n\nDo we need to have 280 brands of breakfast cereal? No, probably not. But we have them for a reason - because some people like them.\n\nIngredients.\n300 g milk\n100 g fruit\n20 g loops\n20 g sugar\n4 g chocolate sprinkles\n\nMethod.\nPut milk into the mixing bowl.\nPrepare the loops.\nAdd sugar.\nSprinkle the chocolate sprinkles.\nAdd chocolate sprinkles.\nSet aside.\nSprinkle until sprinkled.\nMix the loops until prepared.\nAdd fruit.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "880"
+  },
+  {
+   "name": "GreatestCommonDijonMustard",
+   "language": "ENG",
+   "input": "60 24",
+   "recipe": "Greatest Common Dijon Mustard\n\nIngredients.\n1 tablespoon mustard seeds\n1 tablespoon dry wine\n3 pinches salt\n\nMethods.\nTake mustard seeds from refrigerator.\nTake dry wine from refrigerator.\nAge the dry wine.\n\tPut mustard seeds into mixing bowl.\n\tDivide dry wine.\n\tCombine dry wine.\n\tFold salt into mixing bowl.\n\tPut mustard seeds into mixing bowl.\n\tRemove salt.\n\tPut dry wine into mixing bowl.\n\tFold mustard seeds into mixing bowl.\n\tFold dry wine into mixing bowl.\nLeave until aged.\nPut mustard seeds into mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "12"
+  },
+  {
+   "name": "HelloWorldSouchef",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Hello World Sous Chef Souffle\n\nThis recipe prints the immortal words \"Hello world!\", by getting one souschef to make the souffle and another to brew the sauce.\n\nIngredients.\n32 zucchinis\n33 potatoes\n\nMethod.\nPut potatoes into the mixing bowl.\nServe with World Sauce.\nPut zucchinis into the mixing bowl.\nServe with Hello Souffle.\nLiquefy contents of the mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.\n\nHello Souffle\n\nIngredients.\n72 g haricot beans\n101 eggs\n108 g lard\n111 cups oil\n\nMethod.\nClean mixing bowl.\nPut oil into the mixing bowl.\nPut lard into the mixing bowl.\nPut lard into the mixing bowl.\nPut eggs into the mixing bowl.\nPut haricot beans into the mixing bowl.\n\nWorld Sauce\n\nIngredients.\n111 cups oil\n119 ml water\n114 g red salmon\n100 g dijon mustard\n108 g lard\n\nMethod.\nClean mixing bowl.\nPut dijon mustard into the mixing bowl.\nPut lard into the mixing bowl.\nPut red salmon into the mixing bowl.\nPut oil into the mixing bowl.\nPut water into the mixing bowl.",
+   "expected": "Hello world!"
+  },
+  {
+   "name": "HelloWorldSouffle",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Hello World Souffle\n\nThis recipe prints the immortal words \"Hello world!\", in a basically brute force way. It also makes a lot of food for one person.\n\nIngredients.\n72 g haricot beans\n101 eggs\n108 g lard\n111 cups oil\n32 zucchinis\n119 ml water\n114 g red salmon\n100 g dijon mustard\n33 potatoes\n\nMethod.\nPut potatoes into the mixing bowl.\nPut dijon mustard into the mixing bowl.\nPut lard into the mixing bowl.\nPut red salmon into the mixing bowl.\nPut oil into the mixing bowl.\nPut water into the mixing bowl.\nPut zucchinis into the mixing bowl.\nPut oil into the mixing bowl.\nPut lard into the mixing bowl.\nPut lard into the mixing bowl.\nPut eggs into the mixing bowl.\nPut haricot beans into the mixing bowl.\nLiquefy contents of the mixing bowl.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "Hello world!"
+  },
+  {
+   "name": "PeasAndPower",
+   "language": "ENG",
+   "input": "5 3",
+   "recipe": "Peas and Power\n\nIngredients.\n200 g peas\n10 carrots\n1 pot\n\nMethods.\nTake peas from refrigerator.\nTake carrots from refrigerator.\nPut pot into mixing bowl.\nShake the carrots.\n\tCombine peas.\nShake the carrots until shaken.\nPour contents of the mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "125"
+  },
+  {
+   "name": "TuringsTortillasNotEdible",
+   "language": "ENG",
+   "input": "8 1 1 0 1 1 1 1 0 3 1 1 1 1 1 1 0 1 1 2 2 1 1 1 2 2 0 0 0 3 3 1 0 0 0 3 0 0 0 0 0",
+   "recipe": "Turings Tortillas\n\nThis is a universal turing machine in Chef. What? Yeah, really. It is. Just make sure you deliver a large enough tape.\n1st & 2nd mixing bowl = tape\n3 & 4 = writebit\n5 & 6 = directionbit (1 = R, 0 = L)\n7 & 8 = statebit (0 = endstate)\n9: store tapelength\n10: store statecount\n11: store currentstate/state\n12: store tape position\nState Leesbit Schrijfbit Richting(L=0, R=1) State(0=eindstate)\nExample STDIN for turing program that does addition:\n8\n1 1 0 1 1 1 1 0\n3\n1 1 1 1 1\n1 0 1 1 2\n2 1 1 1 2\n2 0 0 0 3\n3 1 0 0 0\n3 0\t0 0 0\n\nIngredients.\ntapelength\n0 tapepos\nbit\nstatecount\ntrash\nwritebit\ndirection\nstate\n1 currentstate\n1 one\n2 two\n\nMethods.\nPut tapepos into 12th mixing bowl.\nTake tapelength from refrigerator.\nPut tapelength into 9th mixing bowl.\nVerb the tapelength.\n\tTake bit from refrigerator.\n\tPut bit into 1st mixing bowl.\nVerb the tapelength until verbed.\nFold tapelength into 9th mixing bowl.\nVerb the tapelength.\n\tFold bit into 1st mixing bowl.\n\tPut bit into 2nd mixing bowl.\nVerb the tapelength until verbed.\nSuggestion: that the tape is now read and stored in the 1st and 2nd mixing bowls.\nTake statecount from refrigerator.\nPut statecount into 10th mixing bowl.\nCombine two into 10th mixing bowl.\nFold statecount into 10th mixing bowl.\nPut statecount into 10th mixing bowl.\nVerb the statecount.\n\tTake trash from refrigerator.\n\tTake trash from refrigerator.\n\tTake writebit from refrigerator.\n\tTake direction from refrigerator.\n\tTake state from refrigerator.\n\tPut writebit into 3rd mixing bowl.\n\tPut direction into 5th mixing bowl.\n\tPut state into 7th mixing bowl.\nVerb the statecount until verbed.\nFold statecount into 10th mixing bowl.\nVerb the statecount.\n\tFold writebit into 3rd mixing bowl.\n\tPut writebit into 4th mixing bowl.\n\tFold direction into 5th mixing bowl.\n\tPut direction into 6th mixing bowl.\n\tFold state into 7th mixing bowl.\n\tPut state into 8th mixing bowl.\nVerb the statecount until verbed.\nSuggestion: that the program is now read and stored in the 3rd to 8th mixing bowls.\nLoop the currentstate.\n\tPut currentstate into 11th mixing bowl.\n\tCombine two into 11th mixing bowl.\n\tFold bit into 2nd mixing bowl.\n\tPut bit into 2nd mixing bowl.\n\tVerb the bit.\n\t\tRemove one from 11th mixing bowl.\n\tVerb the bit until verbed.\n\tFold currentstate into 11th mixing bowl.\n\tPut currentstate into 11th mixing bowl.\n\tSuggestion: we now corrected the current state for the bit at the current pos: line is state times 2 minus bit.\n\tVerb the currentstate.\n\t\tFold writebit into 4th mixing bowl.\n\t\tPut writebit into 3rd mixing bowl.\n\t\tFold direction into 6th mixing bowl.\n\t\tPut direction into 5th mixing bowl.\n\t\tFold state into 8th mixing bowl.\n\t\tPut state into 7th mixing bowl.\n\tVerb the currentstate until verbed.\n\tSuggestion: we now scrolled to the proper program line.\n\tFold trash into 2nd mixing bowl.\n\tPut writebit into 2nd mixing bowl.\n\tSuggestion: we now overwrote the bit on the tape.\n\tVerb the direction.\n\t\tAdd one to 12th mixing bowl.\n\t\tFold bit into 2nd mixing bowl.\n\t\tPut bit into 1st mixing bowl.\n\tVerb the direction until verbed.\n\tFold direction into the 5th mixing bowl.\n\tPut direction into the 5th mixing bowl.\n\tRemove one from 12th mixing bowl.\n\tFold bit into 1st mixing bowl.\n\tPut bit into 2nd mixing bowl.\n\tVerb the direction.\n\t\tAdd one to 12th mixing bowl.\n\t\tFold bit into 2nd mixing bowl.\n\t\tPut bit into 1st mixing bowl.\n\tVerb the direction until verbed.\n\tSuggestion: we moved one pace right if dir is 1, then 1 left, then another right if dir is 1.\n\tFold currentstate into 11th mixing bowl.\n\tPut state into 11th mixing bowl.\n\tVerb the currentstate.\n\t\tFold writebit into 3rd mixing bowl.\n\t\tPut writebit into 4th mixing bowl.\n\t\tFold direction into 5th mixing bowl.\n\t\tPut direction into 6th mixing bowl.\n\t\tFold state into 7th mixing bowl.\n\t\tPut state into 8th mixing bowl.\n\tVerb the currentstate until verbed.\n\tSuggestion: we now scrolled to the beginning of the program.\n\tFold currentstate into 11th mixing bowl.\nVerb until looped.\nFold tapepos into 12th mixing bowl.\nVerb the tapepos.\n\tFold bit into 1st mixing bowl.\n\tPut bit into 2nd mixing bowl.\nVerb the tapepos until verbed.\nPour contents of the 2nd mixing bowl into the baking dish.\n\nServes 1.",
+   "expected": "11111100"
+  },
+  {
+   "name": "NoTitle",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Zutaten:\n  49 Eier\n  52 g Mehl\n53 ml Milch\n\nZubereitung:\nEier in die Schüssel geben. \nMehl in die Schüssel geben. Milch in die Schüssel geben. Schüssel in eine Servierschale stürzen.\n\nPortionen: 1.",
+   "expected": "55249"
+  },
+  {
+   "name": "IngredientsBlankLines",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Blank lines inside Methods Section\n    \n    Zutaten:\n49 Eier\n52 g Mehl\n\n53 ml Milch\nZubereitung:\nEier in die Schüssel geben. Mehl in die Schüssel geben. Milch in die Schüssel geben. Schüssel in eine Servierschale stürzen.\nPortionen: 1.",
+   "expected": "55249"
+  },
+  {
+   "name": "MethodsBlankLines",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Blank lines inside Methods Section\n    \n    Zutaten:\n49 Eier\n52 g Mehl\n53 ml Milch\nZubereitung:\nEier in die Schüssel geben. \n\nMehl in die Schüssel geben. Milch in die Schüssel geben. Schüssel in eine Servierschale stürzen.\nPortionen: 1.",
+   "expected": "55249"
+  },
+  {
+   "name": "MisplacedTitle",
+   "language": "DEU",
+   "input": "",
+   "recipe": "MisplacedTitle.\n    Kommentar\n    Zutaten:\n49 Eier\n52 g Mehl\n53 ml Milch\nZubereitung:\nEier in die Schüssel geben. \n\nMehl in die Schüssel geben. Milch in die Schüssel geben. Schüssel in eine Servierschale stürzen.\nPortionen: 1.",
+   "expected": "55249"
+  },
+  {
+   "name": "TripleBlankLines",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Triple Blank lines\n    \n    Zutaten:\n49 Eier\n52 g Mehl\n53 ml Milch\n\n\n\nZubereitung:\nEier in die Schüssel geben. Mehl in die Schüssel geben. Milch in die Schüssel geben. Schüssel in eine Servierschale stürzen.\n\n\n\nPortionen: 1.",
+   "expected": "55249"
+  },
+  {
+   "name": "FormatWithSpaces",
+   "language": "DEU",
+   "input": "",
+   "recipe": "FormatWithSpaces.\n    \n    remove indends\n    \n    Zutaten:\n  49 Eier\n  52 g Mehl\n53 ml Milch\n\nZubereitung:\nEier in die Schüssel geben. \nMehl in die Schüssel geben. Milch in die Schüssel geben. Schüssel in eine Servierschale stürzen.\n\nPortionen: 1.",
+   "expected": "55249"
+  },
+  {
+   "name": "GC6HRCE",
+   "language": "ENG",
+   "input": "",
+   "recipe": "Zesty caching stew with gummy bears.\n\nThe only thing better than a stew is a super-easy stew topped with gummy bears - try this one and let me know what you think. On October 27th 2019 I had to refine the recipe with Haxe. If you have cooked this before, please cook it again. It's improved a lot.\n\nIngredients.\n7 gummy bears\n2 kg beef stew meat\n150 g all-purpose flour\n1 level teaspoon salt\n1 heaped teaspoon ground black pepper\n3 g garlic\n5 bay leaves\n33 potatoes\n4 carrots\n\n\nCooking time: 12 hours.\n\nPre-heat oven to 180 degrees Celsius.\n\nMethod.\nPut beef stew meat into mixing bowl. Combine potatoes into mixing bowl. Hash the bay leaves. Remove garlic from mixing bowl. Mix the mixing bowl well. Chop the bay leaves until hashed.\nPut all-purpose flour into mixing bowl. Remove ground black pepper. Add gummy bears. Remove ground black pepper. Add gummy bears. Divide garlic into mixing bowl. Put potatoes into mixing bowl. Combine beef stew meat into mixing bowl. Grind the garlic. Remove carrots from mixing bowl. Work the garlic until grinded. Add salt. Put salt into mixing bowl. Combine potatoes into mixing bowl. Fold ground black pepper into mixing bowl. Add bay leaves. Put ground black pepper into mixing bowl. Add gummy bears. Add beef stew meat. Add carrots. Put garlic into mixing bowl. Add carrots. Remove salt. Fold garlic into mixing bowl. Put garlic into mixing bowl. Add carrots. Remove salt. Fold carrots into mixing bowl. Put beef stew meat into mixing bowl. Slice the carrots. Combine beef stew meat into mixing bowl. Handle the carrots until sliced. Add potatoes. Remove beef stew meat. Divide garlic into mixing bowl. Put gummy bears into mixing bowl. Remove salt. Fold carrots into mixing bowl. Put bay leaves into mixing bowl. Add garlic. Add beef stew meat. Fold bay leaves into mixing bowl. Put carrots into mixing bowl. Remove salt. Fold bay leaves into mixing bowl. Put carrots into mixing bowl. Add garlic. Add salt. Combine bay leaves. Put potatoes into mixing bowl. Remove salt.\nPut bay leaves into mixing bowl. Combine beef stew meat. Fold bay leaves into mixing bowl. Put potatoes into mixing bowl. Add potatoes. Remove bay leaves. Remove carrots. Put all-purpose flour into mixing bowl. Divide garlic into mixing bowl. Add carrots. Remove garlic. Put carrots into mixing bowl. Add carrots. Remove beef stew meat. Fold ground black pepper into mixing bowl. Put gummy bears into mixing bowl. Mill the ground black pepper. Add gummy bears into mixing bowl. Mill the ground black pepper until milled. Add salt. Serve with Chocolate Cake. Liquify contents of the mixing bowl. Pour contents of the mixing bowl into the baking dish. Clean mixing bowl. Serve with Haxe. Liquify contents of the mixing bowl. Pour contents of the mixing bowl into the baking dish.\n\nServes 1.\n\nChocolate Cake.\n\nIngredients.\n60 eggs\n1 teaspoon sugar\n5 g yeast\n10 ml water\n100 g all-purpose flour\n876 ml cream\n\nMethod.\nClean mixing bowl. Put water into mixing bowl. Combine yeast into mixing bowl. Add yeast. Add sugar. Add sugar. Fold cream into mixing bowl. Put cream into mixing bowl. Put cream into mixing bowl. Put cream into mixing bowl. Remove yeast. Add sugar. Add sugar. Put eggs into mixing bowl. Remove water. Remove yeast. Add sugar.\nPut yeast into mixing bowl. Add water. Fold cream into mixing bowl. Put eggs into mixing bowl. Caramelise the cream. Remove sugar from mixing bowl. Stir the cream until caramelised. Add water. Fold water into mixing bowl. Fold cream into mixing bowl. Put cream into mixing bowl. Put water into mixing bowl. Put cream into mixing bowl. Add yeast. Remove sugar. Remove sugar. Put sugar into mixing bowl. Fold cream into mixing bowl. Put eggs into mixing bowl. Add yeast. Remove sugar. Put sugar into mixing bowl. Add sugar. Fold cream into mixing bowl. Divide cream into mixing bowl. Put water into mixing bowl. Remove yeast. Add sugar. Fold water into mixing bowl. Put water into mixing bowl. Put water into mixing bowl. Remove cream. Put water into mixing bowl. Remove sugar. Remove cream. Put yeast into mixing bowl. Add yeast. Remove sugar. Fold yeast into mixing bowl. Put eggs into mixing bowl. Sift the yeast. Add sugar. Filter the yeast until sifted. Stir yeast into mixing bowl.\n\nHaxe.\n\nIngredients.\n5 schweine\n2 heaped tablespoons pfeffer\n10 g petersilie\n7 kg sauerkraut\n109 ml wasser\n1 einhornhaar\n\nMethod.\nClean mixing bowl. Put sauerkraut into mixing bowl. Remove einhornhaar. Combine schweine into mixing bowl. Add pfeffer. Put wasser into mixing bowl. Remove sauerkraut. Add einhornhaar. Put wasser into mixing bowl. Remove einhornhaar. Divide pfeffer into mixing bowl. Put schweine into mixing bowl. Combine petersilie into mixing bowl. Add sauerkraut. Put sauerkraut into mixing bowl. Combine sauerkraut into mixing bowl. Add einhornhaar. Put wasser into mixing bowl. Put sauerkraut into mixing bowl. Combine sauerkraut into mixing bowl. Put schweine into mixing bowl. Combine petersilie into mixing bowl.",
+   "expected": "21m296g E013 17.699N52 25.763"
+  },
+  {
+   "name": "GC9CAQJKorrigiert",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Oma Krimhildes Strudel \n\nZutaten:\n10 Eier\n13 g Mehl\n116 ml Milch\n111 ml Wasser\n114 g Zucker\n98 g Haselnüsse\n110 g Traubenzucker\n101 g Puderzucker\n115 g Steinpilze\n117 g Aprikosen\n97 g Champignons\n80 Teelöffel Honig\n\nZubereitung:\nEier in die Schüssel geben.\nMehl in die Schüssel geben.\nMilch in die Schüssel geben.\nWasser in die Schüssel geben.\nZucker in die Schüssel geben.\nHaselnüsse in die Schüssel geben.\nTraubenzucker in die Schüssel geben.\nPuderzucker  in die Schüssel geben.\nSteinpilze in die Schüssel geben.\nAprikosen  in die Schüssel geben.\nChampignons in die Schüssel geben.\nHonig in die Schüssel geben.\nInhalt der Schüssel auf dem Stövchen erhitzen.\nSchüssel in eine Servierschale stürzen.\n\nPortionen: 1.",
+   "expected": "Pausenbrot\r\n"
+  },
+  {
+   "name": "GC7NYHW",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Zutaten:\n49 Eier\n52 g Mehl\n53 ml Milch\n46 ml Wasser\n48 g Zucker\n32 Teelöffel Honig\n176 g Traubenzucker\n57 g Puderzucker\n69 g Kirschen\n54 g Zwetschgen\n56 g Kiwis\nZubereitung:\nEier in die Schüssel geben. Mehl in die Schüssel geben. Milch in die Schüssel geben. Wasser in die Schüssel geben. Zucker in die Schüssel geben. Zucker in die Schüssel geben. Honig in die Schüssel geben. Traubenzucker in die Schüssel geben. Puderzucker in die Schüssel geben. Zucker in die Schüssel geben. Zucker in die Schüssel geben. Honig in die Schüssel geben. Kirschen in die Schüssel geben. Honig in die Schüssel geben. Mehl in die Schüssel geben. Zwetschgen in die Schüssel geben. Kiwis in die Schüssel geben. Wasser in die Schüssel geben. Kiwis in die Schüssel geben. Mehl in die Schüssel geben. Honig in die Schüssel geben. Traubenzucker in die Schüssel geben. Kiwis in die Schüssel geben. Mehl in die Schüssel geben. Schüssel in eine Servierschale stürzen.\nPortionen: 1.",
+   "expected": "5256176325256.565452326932484857176324848.55249"
+  },
+  {
+   "name": "GC8WY5T",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Roberts Lieblingsrezept:\n\nZutaten:\n101 Eier\n104 g Mehl\n246 ml Milch\n72 ml Wasser\n32 g Zucker\n109 Teelöffel Honig\n54 g Traubenzucker\n110 g Puderzucker\n105 g Äpfel\n108 g Avokado\n103 g Ananas\n65 g Kiwis\n10 g Erdnüsse\n13 g Erdbeeren\n52 g Feigen\n51 g Pekannüsse\n57 g Karotte\n46 g Mandeln\n49 g Birnen\n176 g Granatapfel\n69 g Zwiebeln\n53 g Walnüsse\n50 g Mandarine\n78 g Wassermelone\n\nZubereitung:\nEier in die Schüssel geben. Mehl in die Schüssel geben. Milch in die Schüssel geben. Wasser in die Schüssel geben. Zucker in die Schüssel geben. Honig in die Schüssel geben. Traubenzucker in die Schüssel geben. Zucker in die Schüssel geben. Puderzucker in die Schüssel geben. Äpfel in die Schüssel geben. Zucker in die Schüssel geben. Puderzucker in die Schüssel geben. Avokado in die Schüssel geben. Eier in die Schüssel geben. Ananas in die Schüssel geben. Puderzucker in die Schüssel geben. Kiwis in die Schüssel geben. Erdnüsse in die Schüssel geben. Erdbeeren in die Schüssel geben. Feigen in die Schüssel geben. Pekannüsse in die Schüssel geben. Karotte in die Schüssel geben. Mandeln in die Schüssel geben. Birnen in die Schüssel geben. Pekannüsse in die Schüssel geben. Zucker in die Schüssel geben. Granatapfel in die Schüssel geben. Traubenzucker in die Schüssel geben. Zucker in die Schüssel geben. Zwiebeln in die Schüssel geben. Zucker in die Schüssel geben. Zucker in die Schüssel geben. Walnüsse in die Schüssel geben. Feigen in die Schüssel geben. Pekannüsse in die Schüssel geben. Mandeln in die Schüssel geben. Walnüsse in die Schüssel geben. Mandarine in die Schüssel geben. Zucker in die Schüssel geben. Granatapfel in die Schüssel geben. Birnen in die Schüssel geben. Walnüsse in die Schüssel geben. Zucker in die Schüssel geben. Wassermelone in die Schüssel geben. Schüssel in eine Servierschale stürzen.\n\nPortionen: 1.",
+   "expected": "783253491763250534651525332326932541763251494657515213106511010310110811032105110325410932Hö104101"
+  },
+  {
+   "name": "GC8WY5TCorrect",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Roberts Lieblingsrezept:\n\nZutaten:\n101 Eier\n104 g Mehl\n246 ml Milch\n72 ml Wasser\n32 g Zucker\n109 Teelöffel Honig\n54 g Traubenzucker\n110 g Puderzucker\n105 g Äpfel\n108 g Avokado\n103 g Ananas\n65 g Kiwis\n10 g Erdnüsse\n13 g Erdbeeren\n52 g Feigen\n51 g Pekannüsse\n57 g Karotte\n46 g Mandeln\n49 g Birnen\n176 g Granatapfel\n69 g Zwiebeln\n53 g Walnüsse\n50 g Mandarine\n78 g Wassermelone\n\nZubereitung:\nEier in die Schüssel geben. Mehl in die Schüssel geben. Milch in die Schüssel geben. Wasser in die Schüssel geben. Zucker in die Schüssel geben. Honig in die Schüssel geben. Traubenzucker in die Schüssel geben. Zucker in die Schüssel geben. Puderzucker in die Schüssel geben. Äpfel in die Schüssel geben. Zucker in die Schüssel geben. Puderzucker in die Schüssel geben. Avokado in die Schüssel geben. Eier in die Schüssel geben. Ananas in die Schüssel geben. Puderzucker in die Schüssel geben. Kiwis in die Schüssel geben. Erdnüsse in die Schüssel geben. Erdbeeren in die Schüssel geben. Feigen in die Schüssel geben. Pekannüsse in die Schüssel geben. Karotte in die Schüssel geben. Mandeln in die Schüssel geben. Birnen in die Schüssel geben. Pekannüsse in die Schüssel geben. Zucker in die Schüssel geben. Granatapfel in die Schüssel geben. Traubenzucker in die Schüssel geben. Zucker in die Schüssel geben. Zwiebeln in die Schüssel geben. Zucker in die Schüssel geben. Zucker in die Schüssel geben. Walnüsse in die Schüssel geben. Feigen in die Schüssel geben. Pekannüsse in die Schüssel geben. Mandeln in die Schüssel geben. Walnüsse in die Schüssel geben. Mandarine in die Schüssel geben. Zucker in die Schüssel geben. Granatapfel in die Schüssel geben. Birnen in die Schüssel geben. Walnüsse in die Schüssel geben. Zucker in die Schüssel geben. Wassermelone in die Schüssel geben. Inhalt der Schüssel auf dem Stövchen erhitzen. Schüssel in eine Servierschale stürzen.\n\nPortionen: 1.",
+   "expected": "N 51° 25.345  E 6° 31.934\r\nAngeln in 6m Höhe"
+  },
+  {
+   "name": "GC82M59",
+   "language": "DEU",
+   "input": "109 3",
+   "recipe": "Rezept: Oma Gerdas bunter Strudel.\n\nDieses Rezept hat mir die gute alte Oma Gerda vererbt. Ich besuchte Sie jeden Sonntag um 11:30 Uhr in Ihrer kleinen Wohnung im 3. Stock eines Mehrfamilienhauses und brachte ihr 14 Gänseblümchen, die ich vor dem Haus auf einer großen Wiese pflückte.\n\nZutaten:\n147 Eier\n48 g Mehl\n48 ml Milch\n52 ml Wasser\n32 g Zucker\n58 Teelöffel Honig\n49 g Limetten\n17 Gurken\n2 Tomaten\n\nZubereitung:\nEier aus dem Kühlschrank nehmen. Eier in die Schüssel geben. Mehl in die Schüssel geben. Milch in die Schüssel geben. Wasser in die Schüssel geben. Gurken aus dem Kühlschrank nehmen. Gurken dazugeben. Zucker in die Schüssel geben. Honig in die Schüssel geben. Gurken kombinieren. Tomaten dazugeben. Mehl in die Schüssel geben. Limetten in die Schüssel geben. Gurken dazugeben. Schüssel in eine Servierschale stürzen.\n\nPortionen: 1.",
+   "expected": "5248176327048109"
+  },
+  {
+   "name": "GCAHATY",
+   "language": "DEU",
+   "input": "",
+   "recipe": "Oma Bärbels sensationelle Suppe\n\nZutaten:\n51 Eier\n49 g Mehl\n53 ml Milch\n46 ml Wasser\n51 g Zucker\n32 g Stachelbeeren\n176 ml Bratensoße\n48 g Puderzucker\n69 g Lychees\n52 g Grapefruit\n50 g Datteln\n54 g Pekannüsse\n78 g Erdnüsse\n\nGarzeit:\n1 Stunde\n\nOfentemperatur:\nOfen auf 180 Grad Celsius vorheizen\n\nZubereitung:\nEier in die Schüssel geben. Mehl in die Schüssel geben. Milch in die Schüssel geben. Wasser in die Schüssel geben. Zucker in die Schüssel geben. Mehl in die Schüssel geben. Stachelbeeren in die Schüssel geben. Bratensoße in die Schüssel geben. Eier in die Schüssel geben. Mehl in die Schüssel geben. Puderzucker in die Schüssel geben. Stachelbeeren in die Schüssel geben. Lychees in die Schüssel geben. Stachelbeeren in die Schüssel geben. Mehl in die Schüssel geben. Grapefruit in die Schüssel geben. Datteln in die Schüssel geben. Wasser in die Schüssel geben. Pekannüsse in die Schüssel geben. Datteln in die Schüssel geben. Stachelbeeren in die Schüssel geben. Bratensoße in die Schüssel geben. Grapefruit in die Schüssel geben. Milch in die Schüssel geben. Stachelbeeren in die Schüssel geben. Erdnüsse in die Schüssel geben. Schüssel in einen großen Topf stürzen. Schüssel abwaschen und das Ganze im Topf für 30 Minuten schööön köcheln lassen und dann servieren.\n\nPortionen: 1",
+   "expected": "N 54° 26.241 E 013° 13.513"
+  }
+ ]
+}

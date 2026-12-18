@@ -1,0 +1,53 @@
+{
+  "name": "befunge",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Interpréteur Befunge-93 (programme en deux dimensions sur une grille de 80 × 25, mode chaîne, g/p qui modifient le programme) ; génère aussi un programme qui affiche un texte, vérifié par l'interpréteur.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["EsotericLanguages", "Programming", "Decoder"],
+  "kinds": ["code", "solver", "text"],
+  "brute_force": false,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {"analyze": true, "decode": true, "encode": true},
+  "defaults": {"include_in_analysis": true, "include_in_decode": true},
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Programme Befunge (ou texte à écrire)",
+      "placeholder": "\"!dlroW olleH\">:#,_@",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Exécuter le programme"},
+        {"value": "encode", "label": "Générer un programme qui affiche le texte"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "program_input": {
+      "type": "textarea",
+      "label": "Saisie (si le programme lit des caractères ou des nombres)",
+      "required": false
+    }
+  },
+  "output_types": {"text_output": {"type": "string", "label": "Résultat"}},
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "symbols",
+    "tags": ["no_key"],
+    "priority": 30,
+    "family": "esoteric_language",
+    "requires_key": false
+  }
+}
