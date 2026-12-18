@@ -1,0 +1,45 @@
+{
+  "name": "Langue des signes américaine (ASL)",
+  "description": "Alphabet manuel de la langue des signes américaine (dactylologie), vu par la personne en face ; J et Z se tracent en mouvement (flèches).",
+  "type": "alphabet",
+  "category": "alphabets",
+  "version": "1.0.0",
+  "tags": [
+    "langue des signes",
+    "ASL",
+    "dactylologie",
+    "alphabet manuel",
+    "mains",
+    "sourds",
+    "fingerspelling",
+    "visuel",
+    "communication"
+  ],
+  "sources": [
+    {
+      "type": "author",
+      "label": "Dessins : WPClipart (Paul Sherman), domaine public",
+      "url": "https://www.wpclipart.com/sign_language/American_ABCs/"
+    },
+    {
+      "type": "reference",
+      "label": "Wikimedia Commons, catégorie ASL letters",
+      "url": "https://commons.wikimedia.org/wiki/Category:ASL_letters"
+    }
+  ],
+  "alphabetConfig": {
+    "type": "images",
+    "imageFormat": "svg",
+    "imageDir": "images",
+    "hasUpperCase": false,
+    "characters": {
+      "letters": "all",
+      "numbers": [],
+      "special": {}
+    }
+  },
+  "families": [
+    "communication",
+    "visual"
+  ]
+}
