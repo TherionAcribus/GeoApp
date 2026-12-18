@@ -1,0 +1,52 @@
+{
+  "name": "Notes – noms allemands",
+  "description": "Noms allemands des notes en clé de sol : H = si, B = si bémol, S (Es) = mi bémol, comme dans B-A-C-H ou D-S-C-H.",
+  "type": "alphabet",
+  "category": "music",
+  "version": "1.0.0",
+  "tags": [
+    "musique",
+    "notes",
+    "portée",
+    "partition",
+    "visuel",
+    "allemand",
+    "bach",
+    "clé de sol"
+  ],
+  "sources": [
+    {
+      "type": "credit",
+      "label": "Portée et notes dessinées par GeoApp (scripts/generate_music_alphabets.py)"
+    },
+    {
+      "type": "font",
+      "label": "Clés et bémol : Noto Music, SIL Open Font License 1.1",
+      "url": "https://github.com/notofonts/music"
+    }
+  ],
+  "alphabetConfig": {
+    "type": "images",
+    "imageFormat": "svg",
+    "imageDir": "images",
+    "hasUpperCase": false,
+    "characters": {
+      "letters": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h",
+        "s"
+      ],
+      "numbers": [],
+      "special": {}
+    }
+  },
+  "families": [
+    "visual"
+  ]
+}

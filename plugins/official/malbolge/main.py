@@ -1,16 +1,10 @@
 """Malbolge : le langage de Ben Olmstead (1998) conçu pour être le plus difficile possible.
 
-Interpréteur conforme à l'interpréteur de référence : mémoire ternaire de 59 049 mots,
-registres a, c, d, opération « crazy », rotation, et chiffrement de chaque instruction après son
-exécution (table xlat2). Le programme se lit aussi sous sa forme « normalisée » (lettres
-``j i * p < / v o``). Une case hors de 33…126 sous le pointeur d'instruction fait boucler sans
-fin l'interpréteur de référence : on s'arrête avec une erreur.
-
-Génération : portage du générateur de GC Wizard (fenêtre de recherche de rotations et
-d'opérations crazy sur les données lues 98 cases en arrière), fenêtre plafonnée à 60 au lieu de
-700 : tout l'ASCII sort sous 30, et les caractères inatteignables échouent en moins d'une seconde
-au lieu de plusieurs minutes. Chaque programme produit est exécuté par l'interpréteur pour vérifier
-qu'il affiche bien le texte voulu.
+Interpréteur conforme à la spécification et à l'interpréteur de référence : mémoire ternaire de
+59 049 mots, registres a, c, d, opération « crazy », rotation, et chiffrement de chaque instruction
+après son exécution (table xlat2). Le programme se lit aussi sous sa forme « normalisée » (lettres
+``j i * p < / v o``). Une case hors de 33…126 sous le pointeur d'instruction fait boucler sans fin
+l'interpréteur de référence : on s'arrête avec une erreur.
 """
 
 from __future__ import annotations
@@ -38,11 +32,6 @@ CRAZY = (
     (4, 3, 3, 1, 0, 0, 7, 6, 6), (4, 3, 5, 1, 0, 2, 7, 6, 8), (5, 5, 4, 2, 2, 1, 8, 8, 7),
     (7, 6, 6, 7, 6, 6, 4, 3, 3), (7, 6, 8, 7, 6, 8, 4, 3, 5), (8, 8, 7, 8, 8, 7, 5, 5, 4),
 )
-# Codes d'instruction (m[c] + c) % 94 utilisés par le générateur.
-OP_OUT, OP_ROT, OP_OPR, OP_NOP, OP_HALT = 5, 39, 62, 68, 81
-# GC Wizard cherche jusqu'à 700 ; tout l'ASCII sort sous 30, et au-delà la recherche (cubique) dure
-# des minutes pour rien : on échoue vite.
-MAX_WINDOW = 60
 
 
 class MalbolgeError(Exception):
@@ -143,88 +132,6 @@ def run(program: str, user_input: str = "", max_steps: int = MAX_STEPS) -> Tuple
     return "".join(out), error, steps
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Génération (portage du générateur de GC Wizard)
-# ─────────────────────────────────────────────────────────────────────────────
-
-class _Generator:
-    def __init__(self) -> None:
-        self.memory = [0] * MEMORY
-        self.runtime = [0] * MEMORY      # valeurs que verra le registre d au moment de l'exécution
-        self.last_a = 0
-
-    def command(self, command: int, position: int) -> None:
-        value = (command - position % 94 + 94) % 94
-        if value < 33:
-            value += 94
-        self.memory[position] = value
-        self.runtime[position] = ord(XLAT2[value - 33]) if position >= 98 else value
-
-    def character(self, c: int, goal: int) -> int:
-        """Écrit à partir de c les instructions qui mettent ``goal`` dans a ; renvoie leur nombre."""
-        if self.last_a % 256 == goal:
-            return 0
-        window = 1
-        while window <= MAX_WINDOW and window + c < MEMORY:
-            rot = -1
-            while rot < window:
-                inner = rot + 1
-                while inner < window:
-                    a = self.last_a
-                    for i in range(c, c + rot):
-                        self.command(OP_NOP, i)
-                    if rot >= 0:
-                        self.command(OP_ROT, c + rot)
-                        a = rotate_right(self.runtime[c + rot - 98])
-                    for i in range(c + rot + 1, c + inner):
-                        self.command(OP_NOP, i)
-                    if inner < window - 1:
-                        self.command(OP_OPR, c + inner)
-                        a = crazy(a, self.runtime[c + inner - 98])
-                        for i in range(c + inner + 1, c + window):
-                            self.command(OP_NOP, i)
-                    if rot < window - 1:
-                        self.command(OP_OPR, c + window - 1)
-                        a = crazy(a, self.runtime[c + window - 1 - 98])
-                    if a % 256 == goal:
-                        self.last_a = a
-                        return window
-                    inner += 1
-                rot += 1
-            window += 1
-        return -1
-
-    def generate(self, text: str) -> str:
-        self.memory[0] = self.runtime[0] = 98          # « b » : saute en 98, d part de 1
-        for i in range(1, 99):
-            self.command(OP_NOP, i)
-        c = 99
-        for char in text:
-            length = self.character(c, ord(char))
-            if length < 0:
-                raise MalbolgeError(f"le générateur ne sait pas produire « {char} » (code {ord(char)}) ; "
-                                    "écrivez-le autrement (sans accent, « deg » pour « ° »…)")
-            c += length
-            if c > MEMORY - 2:
-                raise MalbolgeError("texte trop long pour un programme Malbolge")
-            self.command(OP_OUT, c)
-            c += 1
-        self.command(OP_HALT, c)
-        return "".join(chr(v) for v in self.memory[:c + 1])
-
-
-def generate(text: str) -> str:
-    """Programme qui affiche ``text``.
-
-    Tout l'ASCII et la plupart des minuscules accentuées (é è ê ç ô ù…) s'obtiennent ; « à », « ° »
-    et les codes 154 à 226 environ ne sortent pas de la recherche (GC Wizard les exclut d'office).
-    """
-    unsupported = sorted({char for char in text if ord(char) > 255})
-    if unsupported:
-        raise MalbolgeError("caractères au-delà de 255, impossibles en Malbolge : " + " ".join(unsupported))
-    return _Generator().generate(text)
-
-
 class MalbolgePlugin(CipherPluginBase):
     def __init__(self) -> None:
         super().__init__()
@@ -239,7 +146,7 @@ class MalbolgePlugin(CipherPluginBase):
         mode = str(inputs.get("mode", "decode") or "decode").lower()
         try:
             if mode == "encode":
-                return self._encode(text, start)
+                return self._error_response("Malbolge : la génération de programmes n'est pas proposée.", start)
             if mode != "decode":
                 return self._error_response(f"Mode '{mode}' non pris en charge.", start)
             return self._decode(text, inputs, start)
@@ -258,18 +165,6 @@ class MalbolgePlugin(CipherPluginBase):
         result = self._make_result(output, 0.95 if not error else 0.6, {"mode": "decode"}, metadata,
                                    result_id="result_1")
         return self._ok_response([result], "Programme Malbolge exécuté" + (f" — arrêt : {error}" if error else ""), start)
-
-    def _encode(self, text: str, start: float) -> Dict[str, Any]:
-        program = generate(text)
-        output, error, _ = run(program)
-        if output != text or error:
-            raise MalbolgeError("le programme généré ne redonne pas le texte (vérification échouée)")
-        return self._ok_response([
-            self._make_result(program, 1.0, {"mode": "encode", "output": "program"},
-                              {"length": len(program), "verified": True}, result_id="result_program"),
-            self._make_result(normalize(program), 1.0, {"mode": "encode", "output": "normalized"},
-                              {"format": "forme normalisée (j i * p < / v o)"}, result_id="result_normalized"),
-        ], f"Programme Malbolge de {len(program)} caractères, vérifié par l'interpréteur", start)
 
 
 def execute(inputs: Dict[str, Any]) -> Dict[str, Any]:

@@ -246,7 +246,7 @@ class BeatnikPlugin(CipherPluginBase):
                 errors.append(f"{LABELS[name]} : {error or 'rien affiché'}")
                 continue
             printable = sum(1 for c in output if c.isprintable() or c in "\n\t") / len(output)
-            rank = printable * (0.55 + 0.45 * self._score_full(output, default=0.5)) * (0.7 if error else 1.0)
+            rank = printable * (0.55 + 0.45 * self._score_full(output[:2000], default=0.5)) * (0.7 if error else 1.0)
             metadata: Dict[str, Any] = {"scrabble": LABELS[name], "steps": steps, "values": values[:300]}
             if error:
                 metadata["error"] = error

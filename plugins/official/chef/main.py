@@ -1,8 +1,6 @@
 """Chef : programmes écrits comme des recettes de cuisine (David Morgan-Mar, 2002).
 
-Spécification : dangermouse.net/esoteric/chef.html. Sémantique alignée sur GC Wizard, dont les
-recettes de géocaches et les tests servent de référence (y compris ses recettes en allemand,
-reprises de kryptografie.de) :
+Spécification : dangermouse.net/esoteric/chef.html (recettes en anglais) :
 
 - ingrédients : « [valeur] [heaped|level] [mesure] nom » ; g, kg, pinch = sec ; ml, l, dash,
   drop = liquide ; cup, teaspoon, tablespoon = indéterminé (affiché comme un nombre) ; sans valeur,
@@ -12,13 +10,11 @@ reprises de kryptografie.de) :
 - « Serves n » affiche les n premiers plats, du sommet vers le fond, les nombres collés ;
 - boucles « Verb the ingredient. … Verb [the ingredient] until verbed. » (shake/shaken,
   stir/stirred, carry/carried…), « Set aside », sous-recettes « Serve with », « Refrigerate » ;
-- une sous-recette travaille sur des copies des bols et des plats et ne sert rien elle-même
-  (seul son premier bol revient au chef). GC Wizard copie les bols en surface : la sous-recette y
-  modifie aussi les ingrédients du chef, ce que la spécification exclut ; on ne le reproduit pas.
+- une sous-recette travaille sur des copies des bols et des plats ; son premier bol revient au
+  chef, et elle sert ses propres plats si elle a un « Serves » ou un « Refrigerate for n hours ».
 
-Le texte est d'abord normalisé comme le fait GC Wizard : minuscules, umlauts (ä -> ae…), un point
-au bout de chaque ligne, titre « nouvelle cuisine » ajouté s'il manque, lignes vides tolérées
-dans les ingrédients et la méthode.
+Le texte est d'abord normalisé : minuscules, un point au bout de chaque ligne, titre ajouté s'il
+manque, lignes vides tolérées dans les ingrédients et la méthode.
 """
 
 from __future__ import annotations
@@ -61,39 +57,16 @@ ENGLISH = [
     ("verb", re.compile(rf"^([a-z0-9]+)(?: the)? ({NAME})$")),
 ]
 
-GERMAN = [
-    ("take", re.compile(rf"^(?:den |die |das )?({NAME}) aus (?:dem )?kuehlschrank nehmen$")),
-    ("put", re.compile(rf"^(?:den |die |das )?({NAME}) in(?: die)?(?: (\d+)te)? (?:ruehr)?schuessel geben$")),
-    ("fold", re.compile(rf"^(?:den |die |das )?({NAME})(?: in(?: die)?(?: (\d+)te)? (?:ruehr)?schuessel)? unterheben$")),
-    ("adddry", re.compile(r"^alle festen zutaten(?:(?: (?:zu)?(?:(?: )?de)?(?:r)?)?(?: (\d+)ten)? (?:ruehr)?schuessel)? hinzugeben$")),
-    ("arith_de", re.compile(rf"^(?:den |die |das )?({NAME}?)(?: (?:zu |mit |aus |in (?:der |die )?)(?:(\d+)ten? )?(?:ruehr)?schuessel)?(?: )?(dazugeben|hinzufuegen|abschoepfen|entfernen|kombinieren|teilen)$")),
-    ("liquefybowl", re.compile(r"^inhalte? der (?:(\d+)ten )?(?:ruehr)?schuessel(?: auf dem stoevchen)?(?: erhitzen| zerlassen| schmelzen| verfluessigen| koecheln)$")),
-    ("liquefy", re.compile(rf"^(?:den |die |das )?({NAME})(?: erhitzen| zerlassen| schmelzen| verfluessigen)$")),
-    ("stir", re.compile(r"^(?:(?:die )?(?:(\d+)te )?(?:ruehr)?schuessel )?fuer (\d+) minuten? umruehren$")),
-    ("stirinto", re.compile(rf"^(?:das |die |den )?({NAME}) (?:in (?:die )?(?:(\d+)te )?(?:ruehr)?schuessel )?unterruehren$")),
-    ("mix", re.compile(r"^inhalt der (?:(\d+)ten )?(?:ruehr)?schuessel gut verruehren$")),
-    ("clean", re.compile(r"^(?:(\d+)te )?(?:ruehr)?schuessel (?:abwaschen|saeubern)$")),
-    ("pour", re.compile(r"^(?:inhalte?(?: der)?(?: (\d+)ten?)? )?(?:ruehr)?schuessel(?: auf| in)(?: die| das| den| eine?n?)?(?: (\d+)ten?)? (?:grossen )?(?:servier(?:schale|platte)|teller|backblech|topf) (?:giessen|stuerzen|schuetten|heben)$")),
-    ("setaside", re.compile(r"^(?:zur seite stellen|stelle beiseite)")),
-    ("refrigerate", re.compile(r"^(?:einfrieren|gefriere)(?: fuer (\d+) stunden?)?$")),
-    ("serve", re.compile(r"^serviere mit (?:dem |einem )?([a-z0-9 ]+)$")),
-    ("remember", re.compile(r"^vorschlag: .*$")),
-    ("pour_any", re.compile(r"^.*servieren$")),            # cas particulier de kryptografie.de
-    ("liquefy_any", re.compile(r"^.*koecheln.*$")),          # idem
-    ("until_de", re.compile(rf"^solange ([a-z0-9]+) bis (?:(?:das |den |die )?({NAME}))? zur weiterarbeitung bereit$")),
-    ("verb_de", re.compile(r"^(?:das |den |die )?([a-z0-9]+) ([a-z0-9 ]+)$")),
-]
-
-DRY_TYPES = {"heaped", "level", "gestrichen", "gehaeuft"}
-DRY = re.compile(r"^(?:gr?|kg|pinch(?:es)?|prisen?)$")
-LIQUID = re.compile(r"^(?:ml|l|dash(?:es)?|drops?|spritzer|tropfen)$")
-EITHER = re.compile(r"^(?:cups?|tassen?|teaspoons?|tablespoons?|teeloeffel|essloeffel)$")
+DRY_TYPES = {"heaped", "level"}
+DRY = re.compile(r"^(?:g|kg|pinch(?:es)?)$")
+LIQUID = re.compile(r"^(?:ml|l|dash(?:es)?|drops?)$")
+EITHER = re.compile(r"^(?:cups?|teaspoons?|tablespoons?)$")
 SECTIONS = {
-    "ingredients": ("ingredients", "zutaten"),
-    "time": ("cooking time", "garzeit"),
-    "oven": ("pre-heat oven", "pre heat oven", "ofen auf"),
-    "method": ("method", "zubereitung"),
-    "serves": ("serves", "portionen"),
+    "ingredients": ("ingredients",),
+    "time": ("cooking time",),
+    "oven": ("pre-heat oven", "pre heat oven"),
+    "method": ("method",),
+    "serves": ("serves",),
 }
 
 
@@ -133,8 +106,6 @@ class Recipe:
 
 def normalize(text: str) -> List[str]:
     text = text.lower().replace("\r\n", "\n").replace("\r", "\n")
-    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
-        text = text.replace(a, b)
     lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.split("\n")]
     while lines and not lines[0]:
         lines.pop(0)
@@ -178,8 +149,8 @@ def _bowl(group: Optional[str]) -> int:
     return int(group) - 1 if group else 0
 
 
-def parse_statement(sentence: str, german: bool) -> Statement:
-    for op, pattern in (GERMAN if german else ENGLISH):
+def parse_statement(sentence: str) -> Statement:
+    for op, pattern in ENGLISH:
         match = pattern.match(sentence)
         if not match:
             continue
@@ -188,16 +159,10 @@ def parse_statement(sentence: str, german: bool) -> Statement:
             return Statement("take", g[0], text=sentence)
         if op == "putfold":
             return Statement(g[0], g[1], bowl=_bowl(g[2]), text=sentence)
-        if op in ("put", "fold"):
-            return Statement(op, g[0], bowl=_bowl(g[1]), text=sentence)
         if op == "adddry":
             return Statement("adddry", bowl=_bowl(g[0]), text=sentence)
         if op == "arith":
             return Statement(g[0], g[1], bowl=_bowl(g[2]), text=sentence)
-        if op == "arith_de":
-            kind = {"dazugeben": "add", "hinzufuegen": "add", "abschoepfen": "remove", "entfernen": "remove",
-                    "kombinieren": "combine", "teilen": "divide"}[g[2]]
-            return Statement(kind, g[0], bowl=_bowl(g[1]), text=sentence)
         if op == "liquefybowl":
             return Statement("liquefybowl", bowl=_bowl(g[0]), text=sentence)
         if op == "liquefy":
@@ -210,10 +175,6 @@ def parse_statement(sentence: str, german: bool) -> Statement:
             return Statement(op, bowl=_bowl(g[0]), text=sentence)
         if op == "pour":
             return Statement("pour", bowl=_bowl(g[0]), dish=_bowl(g[1]), text=sentence)
-        if op == "pour_any":
-            return Statement("pour", text=sentence)
-        if op == "liquefy_any":
-            return Statement("liquefybowl", text=sentence)
         if op == "setaside":
             return Statement("setaside", text=sentence)
         if op == "refrigerate":
@@ -226,14 +187,10 @@ def parse_statement(sentence: str, german: bool) -> Statement:
             return Statement("until", g[1], verb=g[2], text=sentence)
         if op == "verb":
             return Statement("verb", g[1], verb=g[0], text=sentence)
-        if op == "until_de":
-            return Statement("until", g[1], verb=g[0], text=sentence)
-        if op == "verb_de":
-            return Statement("verb", g[0], verb=g[1], text=sentence)
     raise ChefError(f"instruction inconnue : « {sentence} »")
 
 
-def parse(text: str) -> Tuple[Dict[str, Recipe], Recipe, bool]:
+def parse(text: str) -> Tuple[Dict[str, Recipe], Recipe]:
     """Découpe le texte en recettes, ligne par ligne (les lignes vides ne font que séparer).
 
     Une ligne qui n'est pas un en-tête ouvre une nouvelle recette après « Serves », ou après une
@@ -243,7 +200,6 @@ def parse(text: str) -> Tuple[Dict[str, Recipe], Recipe, bool]:
     lines = normalize(text)
     if not lines:
         raise ChefError("recette vide")
-    german = any(line.startswith(("zutaten", "zubereitung")) for line in lines)
     if section_of(lines[0]) == "ingredients":
         lines = ["nouvelle cuisine.", ""] + lines
 
@@ -264,13 +220,11 @@ def parse(text: str) -> Tuple[Dict[str, Recipe], Recipe, bool]:
         if recipe is None or not method_lines:
             return
         joined = " ".join(method_lines)
-        joined = re.sub(r"^(?:methods?|zubereitung)\s*[.:]\s*", "", joined)
-        if german:
-            joined = joined.replace(" und ", ". ")       # « … köcheln lassen und dann servieren »
+        joined = re.sub(r"^methods?\s*[.:]\s*", "", joined)
         for sentence in joined.split("."):
             sentence = sentence.strip(" :")
             if sentence:
-                recipe.method.append(parse_statement(sentence, german))
+                recipe.method.append(parse_statement(sentence))
         method_lines.clear()
 
     after_blank = True
@@ -314,26 +268,23 @@ def parse(text: str) -> Tuple[Dict[str, Recipe], Recipe, bool]:
     finish_method()
     if main is None:
         raise ChefError("aucune recette")
-    return recipes, main, german
+    return recipes, main
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Cuisine
 # ─────────────────────────────────────────────────────────────────────────────
 
-def same_verb(start: Optional[str], end: Optional[str], german: bool) -> bool:
+def same_verb(start: Optional[str], end: Optional[str]) -> bool:
     if not start or not end:
         return False
-    if german:
-        return start == end
     return end in (start + "n", start + "d", start + "ed", start + start[-1] + "ed") or (
         start.endswith("y") and end == start[:-1] + "ied")
 
 
 class Kitchen:
-    def __init__(self, recipes: Dict[str, Recipe], german: bool, user_input: str, seed: int = 0) -> None:
+    def __init__(self, recipes: Dict[str, Recipe], user_input: str, seed: int = 0) -> None:
         self.recipes = recipes
-        self.german = german
         self.inputs = user_input.split()
         self.input_pos = 0
         self.steps = 0
@@ -435,7 +386,7 @@ class Kitchen:
                 dish(st.dish).extend(Item(i.value, i.liquid) for i in bowl(st.bowl))
             elif op == "verb":
                 end = next((j for j in range(pc + 1, len(method))
-                            if method[j].op == "until" and same_verb(st.verb, method[j].verb, self.german)), None)
+                            if method[j].op == "until" and same_verb(st.verb, method[j].verb)), None)
                 if end is None:
                     raise ChefError(f"boucle « {st.verb} » sans fin")
                 if ingredient(st.ingredient).value <= 0:
@@ -460,11 +411,11 @@ class Kitchen:
                     raise ChefError(f"sous-recette inconnue : « {st.aux} »")
                 bowl(0).extend(self.cook(aux, bowls, dishes, depth + 1))
             elif op == "refrigerate":
-                if st.number > 0 and depth == 0:
+                if st.number > 0:
                     self.serve(dishes, st.number)
                 return bowls[0] if bowls else []
             pc += 1
-        if recipe.serves > 0 and depth == 0:
+        if recipe.serves > 0:
             self.serve(dishes, recipe.serves)
         return bowls[0] if bowls else []
 
@@ -503,8 +454,8 @@ def generate(text: str) -> str:
 
 def run(text: str, user_input: str = "") -> Tuple[List[str], Optional[str], bool]:
     """Sortie (un texte par plat servi), erreur éventuelle, liquéfaction faite ou non."""
-    recipes, main, german = parse(text)
-    kitchen = Kitchen(recipes, german, user_input)
+    recipes, main = parse(text)
+    kitchen = Kitchen(recipes, user_input)
     try:
         kitchen.cook(main)
     except ChefError as exc:

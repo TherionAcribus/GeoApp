@@ -1,14 +1,22 @@
 {
   "name": "malbolge",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "plugin_api_version": "2.0",
-  "description": "Interpréteur Malbolge conforme à l'interpréteur de référence de Ben Olmstead (mémoire ternaire, opération crazy, chiffrement des instructions), forme normalisée « j i * p < / v o » comprise ; génère aussi un programme qui affiche un texte, vérifié par l'interpréteur.",
+  "description": "Interpréteur Malbolge conforme à l'interpréteur de référence de Ben Olmstead (mémoire ternaire, opération crazy, chiffrement des instructions), forme normalisée « j i * p < / v o » comprise.",
   "author": "MysterAI",
   "plugin_type": "python",
   "entry_point": "main.py",
   "dependencies": [],
-  "categories": ["EsotericLanguages", "Programming", "Decoder"],
-  "kinds": ["code", "solver", "text"],
+  "categories": [
+    "EsotericLanguages",
+    "Programming",
+    "Decoder"
+  ],
+  "kinds": [
+    "code",
+    "solver",
+    "text"
+  ],
   "brute_force": false,
   "enable_scoring": true,
   "accept_accents": true,
@@ -16,23 +24,20 @@
   "needs_network": false,
   "needs_filesystem": false,
   "timeout_seconds": 60,
-  "capabilities": {"analyze": true, "decode": true, "encode": true},
-  "defaults": {"include_in_analysis": true, "include_in_decode": true},
+  "capabilities": {
+    "analyze": true,
+    "decode": true,
+    "encode": false
+  },
+  "defaults": {
+    "include_in_analysis": true,
+    "include_in_decode": true
+  },
   "input_types": {
     "text": {
       "type": "textarea",
-      "label": "Programme Malbolge (ou texte à écrire)",
+      "label": "Programme Malbolge",
       "placeholder": "(=<`#9]~6ZY327Uv4-QsqpMn&+Ij\"'E%e{Ab~w=_:]Kw%o44Uqp0/Q?xNvL:`H%c#DD2^WV>gY;dts76qKJImZkj",
-      "required": true
-    },
-    "mode": {
-      "type": "select",
-      "label": "Mode",
-      "options": [
-        {"value": "decode", "label": "Exécuter le programme"},
-        {"value": "encode", "label": "Générer un programme qui affiche le texte"}
-      ],
-      "default": "decode",
       "required": true
     },
     "program_input": {
@@ -41,11 +46,18 @@
       "required": false
     }
   },
-  "output_types": {"text_output": {"type": "string", "label": "Résultat"}},
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Résultat"
+    }
+  },
   "metasolver": {
     "eligible": true,
     "input_charset": "symbols",
-    "tags": ["no_key"],
+    "tags": [
+      "no_key"
+    ],
     "priority": 40,
     "family": "esoteric_language",
     "requires_key": false

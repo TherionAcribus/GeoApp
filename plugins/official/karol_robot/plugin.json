@@ -1,8 +1,8 @@
 {
   "name": "karol_robot",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "plugin_api_version": "2.0",
-  "description": "Robot Karol (Schritt, LinksDrehen, MarkeSetzen, Hinlegen… en allemand, anglais ou français) : exécute le programme, montre le dessin obtenu et reconnaît le texte tracé avec la police de GC Wizard ; dessine aussi un texte.",
+  "description": "Robot Karol (Schritt, LinksDrehen, MarkeSetzen, Hinlegen… en allemand, anglais ou français) : exécute le programme, montre le dessin obtenu et reconnaît le texte tracé avec la police de GeoApp ; dessine aussi un texte avec cette police.",
   "author": "MysterAI",
   "plugin_type": "python",
   "entry_point": "main.py",

@@ -14,7 +14,7 @@ Formes reconnues au décodage (automatiquement, ou choisies) :
 - les lettres S T L (Space, Tab, Line feed ; N est accepté pour L), comme GC Wizard ;
 - les lettres allemandes L T U (Leerzeichen, Tabulator, Umbruch), comme GC Wizard ;
 - les crochets [Space] [Tab] [LF] ;
-- les symboles ␣ · → ⇥ ↵ ¶ ⏎ des éditeurs qui rendent les blancs visibles.
+- les symboles ␣ · → ⇥ ↵ ¶ ⏎ des éditeurs qui rendent les blancs visibles, et ␠ ␉ ␊ (esolangs.org).
 
 Dans une description, les blancs de mise en page se mêlent au programme : le mode
 automatique essaie le texte entier puis chaque bloc de blancs contenant des tabulations, et
@@ -74,7 +74,8 @@ _BRACKET_RE = re.compile(
 )
 _BRACKET_MAP = {"space": " ", "spc": " ", "sp": " ", "s": " ", "tab": "\t", "t": "\t"}
 _SYMBOLS = {"␣": " ", "·": " ", "•": " ", "→": "\t", "⇥": "\t", "↹": "\t",
-            "↵": "\n", "¶": "\n", "⏎": "\n", "↲": "\n"}
+            "↵": "\n", "¶": "\n", "⏎": "\n", "↲": "\n",
+            "␠": " ", "␉": "\t", "␊": "\n"}   # symboles Unicode des caractères de contrôle (esolangs.org)
 
 
 def from_brackets(text: str) -> str:
@@ -583,7 +584,7 @@ class WhitespaceLanguagePlugin(CipherPluginBase):
             text_output = run.output
         confidence = max(0.05, min(1.0, attempt.rank))
         if output_format == "text" and run.output:
-            confidence = round(min(1.0, confidence * (0.6 + 0.4 * self._score_full(run.output, default=0.5))), 3)
+            confidence = round(min(1.0, confidence * (0.6 + 0.4 * self._score_full(run.output[:2000], default=0.5))), 3)
         metadata: Dict[str, Any] = {
             "notation": NOTATION_LABELS[attempt.notation],
             "source": attempt.source,

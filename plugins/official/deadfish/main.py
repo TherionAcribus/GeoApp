@@ -139,7 +139,7 @@ class DeadfishPlugin(CipherPluginBase):
             meta = {"variant": LABELS[name], "values": values[:500], "coverage": round(coverage, 3)}
             decoded = as_text(values)
             if decoded is not None:
-                language = self._score_full(decoded, default=0.5)
+                language = self._score_full(decoded[:2000], default=0.5)
                 results.append(self._make_result(decoded, round(0.6 + 0.4 * language, 3),
                                                  {"mode": "decode", "variant": name, "output": "text"},
                                                  dict(meta, form="valeurs lues comme codes de caractères"),

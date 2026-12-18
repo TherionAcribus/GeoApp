@@ -1,8 +1,8 @@
 {
   "name": "chef",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "plugin_api_version": "2.0",
-  "description": "Interpréteur Chef : programmes écrits comme des recettes (ingrédients, bols, plats, « Serves »), en anglais ou dans l'allemand de GC Wizard et de kryptografie.de ; recettes de géocaches comprises. Génère aussi une recette qui affiche un texte.",
+  "description": "Interpréteur Chef : programmes écrits comme des recettes (ingrédients, bols, plats, « Serves »), d'après la spécification de David Morgan-Mar. Génère aussi une recette qui affiche un texte.",
   "author": "MysterAI",
   "plugin_type": "python",
   "entry_point": "main.py",

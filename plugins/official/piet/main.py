@@ -380,6 +380,80 @@ def run_image(data: bytes, user_input: str = "", codel_size: int = 0) -> Tuple[s
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Génération (dessin propre à GeoApp)
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Trois rangées de codels : le programme court sur la rangée du milieu, entre deux rangées noires.
+# - Départ : un bloc en croix dans le coin (0,0)-(1,1) ; sa sortie vers la droite est sur la rangée
+#   du milieu, et la première transition est un « pop » sur pile vide, donc sans effet.
+# - Chaque changement de couleur code une commande ; un « push » empile la taille du bloc qu'on
+#   quitte (une plage horizontale de codels).
+# - Arrivée : un bloc de trois codels de haut au bout de la rangée, entouré de noir et du bord de
+#   l'image ; ses huit tentatives de sortie échouent et le programme s'arrête.
+
+DELTAS = {name: delta for delta, name in COMMANDS.items()}
+RGB_OF = {color: rgb for rgb, color in PALETTE.items()}
+MAX_BLOCK = 25
+
+
+def push_ops(value: int) -> List[Tuple[str, int]]:
+    """Commandes qui empilent ``value`` avec des blocs d'au plus 25 codels."""
+    if value == 0:
+        return [("push", 1), ("push", 1), ("subtract", 0)]
+    if value <= MAX_BLOCK:
+        return [("push", value)]
+    quotient, rest = divmod(value, 10)
+    ops = push_ops(quotient) + [("push", 10), ("multiply", 0)]
+    if rest:
+        ops += [("push", rest), ("add", 0)]
+    return ops
+
+
+def generate(text: str, codel: int = 10) -> bytes:
+    """Image Piet qui affiche ``text``."""
+    ops: List[Tuple[str, int]] = []
+    for char in text:
+        ops += push_ops(ord(char)) + [("out_char", 0)]
+    return program_image(ops, codel)
+
+
+def program_image(ops: List[Tuple[str, int]], codel: int = 10) -> bytes:
+    """Image d'une suite de commandes (nom, taille du bloc pour « push »)."""
+    if Image is None:
+        raise PietError("Pillow indisponible")
+    # Rangée du milieu : liste de (couleur, longueur). Le bloc de départ (0) précède, le piège suit.
+    start_color = (0, 0)
+    color = ((start_color[0] + DELTAS["pop"][0]) % 6, (start_color[1] + DELTAS["pop"][1]) % 3)
+    runs: List[Tuple[Tuple[int, int], int]] = []
+    for name, size in ops:
+        runs.append((color, size if name == "push" else 1))
+        dh, dl = DELTAS[name]
+        color = ((color[0] + dh) % 6, (color[1] + dl) % 3)
+    trap_color = color
+    width = 2 + sum(length for _, length in runs) + 1
+    grid = [[(0, 0, 0)] * width for _ in range(3)]
+    for x, y in ((0, 0), (0, 1), (0, 2), (1, 1)):
+        grid[y][x] = RGB_OF[start_color]
+    x = 2
+    for run_color, length in runs:
+        for _ in range(length):
+            grid[1][x] = RGB_OF[run_color]
+            x += 1
+    for y in range(3):
+        grid[y][x] = RGB_OF[trap_color]
+    image = Image.new("RGB", (width * codel, 3 * codel))
+    pixels = image.load()
+    for gy in range(3):
+        for gx in range(width):
+            for py in range(gy * codel, (gy + 1) * codel):
+                for px in range(gx * codel, (gx + 1) * codel):
+                    pixels[px, py] = grid[gy][gx]
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Plugin
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -434,6 +508,8 @@ class PietPlugin(CipherPluginBase):
             codel_size = max(0, int(inputs.get("codel_size", 0) or 0))
         except (TypeError, ValueError):
             codel_size = 0
+        if str(inputs.get("mode", "decode") or "decode").lower() == "encode":
+            return self._encode(str(inputs.get("text", "") or ""), start)
         raw_bytes = inputs.get("image_bytes")
         if isinstance(raw_bytes, (bytes, bytearray)):
             sources: List[Tuple[str, Any]] = [("image", bytes(raw_bytes))]
@@ -457,7 +533,7 @@ class PietPlugin(CipherPluginBase):
                 problems.append(f"{label} : le programme n'affiche rien")
                 continue
             printable = sum(1 for c in output if c.isprintable() or c in "\n\t") / len(output)
-            confidence = round(printable * (0.6 + 0.4 * self._score_full(output, default=0.5)) * (0.7 if error else 1), 3)
+            confidence = round(printable * (0.6 + 0.4 * self._score_full(output[:2000], default=0.5)) * (0.7 if error else 1), 3)
             metadata = dict(meta, image=label)
             if error:
                 metadata["error"] = error
@@ -470,6 +546,25 @@ class PietPlugin(CipherPluginBase):
         if problems:
             summary += f" ; {len(problems)} image(s) sans programme"
         return self._ok_response(results, summary, start)
+
+    def _encode(self, text: str, start: float) -> Dict[str, Any]:
+        if not text:
+            return self._error_response("Aucun texte à écrire en Piet.", start)
+        try:
+            data = generate(text)
+            output, error, meta = run_image(data)
+        except PietError as exc:
+            return self._error_response(f"Piet : {exc}.", start)
+        if output != text or error:
+            return self._error_response("Piet : l'image générée ne redonne pas le texte.", start)
+        import base64
+        url = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
+        result = self._make_result(url, 1.0, {"mode": "encode"},
+                                   {"format": "image PNG (lien data: à ouvrir dans le navigateur pour l'enregistrer)",
+                                    "codels": meta["codels"], "codel_size": meta["codel_size"], "verified": True},
+                                   result_id="result_1")
+        return self._ok_response([result], f"Image Piet de {meta['codels']} codels, vérifiée", start)
+
 
 
 def execute(inputs: Dict[str, Any]) -> Dict[str, Any]:

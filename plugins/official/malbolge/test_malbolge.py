@@ -32,16 +32,7 @@ def test_crazy_and_rotation():
     assert mb.rotate_right(1) == 19683 and mb.rotate_right(3) == 1
 
 
-def test_generator_round_trip():
-    text = "".join(chr(i) for i in range(32, 127)) + "\nRendez-vous au vieux chêne : N 48 51.123"
-    result = run(text, mode="encode")
-    assert result["status"] == "ok"
-    program = result["results"][0]["text_output"]
-    assert mb.run(program)[0] == text
-    assert run(result["results"][1]["text_output"])["results"][0]["text_output"] == text
-
-
 def test_errors():
     assert run("Bonjour")["status"] == "error"                       # caractères invalides
-    assert "°" in run("48°", mode="encode")["summary"]                # inatteignable : échec rapide
+    assert run("48", mode="encode")["status"] == "error"               # pas de génération
     assert run("x" * 1, mode="decode")["status"] == "error"

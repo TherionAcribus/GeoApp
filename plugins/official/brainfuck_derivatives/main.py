@@ -250,7 +250,7 @@ class BrainfuckDerivativesPlugin(CipherPluginBase):
             if not output.strip():
                 continue
             ratio = _printable_ratio(output)
-            language = self._score_full(output, default=0.5)
+            language = self._score_full(output[:2000], default=0.5)
             rank = translation.coverage * ratio * (0.6 + 0.4 * language)
             found.append((rank, dialect, translation, output))
         if not found:

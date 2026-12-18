@@ -1,7 +1,6 @@
-"""Tests du plugin piet (images de test de GC Wizard, voir test_images/README.md)."""
+"""Tests du plugin piet : images produites par le générateur de GeoApp."""
 
 import io
-from pathlib import Path
 
 from PIL import Image
 
@@ -9,48 +8,45 @@ from plugins.testing import load_plugin_class, load_plugin_module
 
 Plugin = load_plugin_class(__file__)
 piet = load_plugin_module(__file__)
-IMAGES = Path(__file__).parent / "test_images"
-
-EXPECTED = {
-    "piet_hello_world.png": ("", "Hello world!"),
-    "piet_nhello.gif": ("", "hello world!\n"),
-    "piet_nprime.gif": ("7", "Y\n"),
-    "piet_loop.gif": ("", "10\n9\n8\n7\n6\n5\n4\n3\n2\n1\n"),
-    "piet_alpha_filled.png": ("", "abcdefghijklmnopqrstuvwxyz"),
-    "piet_coords.png": ("", "N 51 01.129 E 013 48.625"),
-    "piet_tetris.png": ("", "Tetris"),
-    "piet_fizzbuzz.png": ("", "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz\n16"),
-}
 
 
-def data(name):
-    return (IMAGES / name).read_bytes()
-
-
-def jpeg(name, factor, quality=80):
-    image = Image.open(io.BytesIO(data(name))).convert("RGB")
-    image = image.resize((image.width * factor, image.height * factor), Image.NEAREST)
+def jpeg(data, quality=80):
+    image = Image.open(io.BytesIO(data)).convert("RGB")
     buffer = io.BytesIO()
     image.save(buffer, "JPEG", quality=quality)
     return buffer.getvalue()
 
 
-def test_reference_images():
-    for name, (user_input, expected) in EXPECTED.items():
-        output, error, _ = piet.run_image(data(name), user_input)
-        assert output.startswith(expected), name
-    assert piet.run_image(data("piet_nprime.gif"), "6")[0] == "N\n"
+def test_generated_text_round_trip():
+    for text in ("Hi", "N 48° 51.123 E 002° 17.456", "Rendez-vous au vieux chêne € !"):
+        output, error, meta = piet.run_image(piet.generate(text))
+        assert (output, error) == (text, None)
+        assert meta["codel_size"] == 10
+
+
+def test_other_commands():
+    # Lire un nombre, le dupliquer, multiplier, l'afficher : le carré de la saisie.
+    square = piet.program_image([("in_number", 0), ("duplicate", 0), ("multiply", 0), ("out_number", 0)])
+    assert piet.run_image(square, "12")[0] == "144"
+    assert "attend une saisie" in piet.run_image(square, "")[1]
+    # Lire un caractère et l'afficher deux fois ; comparer ; roll.
+    echo = piet.program_image([("in_char", 0), ("duplicate", 0), ("out_char", 0), ("out_char", 0)])
+    assert piet.run_image(echo, "Z")[0] == "ZZ"
+    greater = piet.program_image([("push", 5), ("push", 3), ("greater", 0), ("out_number", 0)])
+    assert piet.run_image(greater)[0] == "1"
+    roll = piet.program_image([("push", 1), ("push", 2), ("push", 3), ("push", 3), ("push", 1), ("roll", 0),
+                               ("out_number", 0), ("out_number", 0), ("out_number", 0)])
+    assert piet.run_image(roll)[0] == "213"
 
 
 def test_jpeg_copies_like_geocaching_com():
     """geocaching.com convertit les images en JPEG : couleurs bruitées, codels à deviner."""
-    for name in ("piet_hello_world.png", "piet_tetris.png", "piet_alpha_filled.png", "piet_fizzbuzz.png"):
-        user_input, expected = EXPECTED[name]
-        output, _, meta = piet.run_image(jpeg(name, 12), user_input)
-        assert meta["codel_size"] == 12 and output.startswith(expected), name
-    # Codels trop petits pour le JPEG : la taille peut être donnée à la main.
-    output, _, meta = piet.run_image(jpeg("piet_loop.gif", 2), "", codel_size=20)
-    assert output == EXPECTED["piet_loop.gif"][1]
+    for text in ("Bonjour", "N 47° 12.345"):
+        output, _, meta = piet.run_image(jpeg(piet.generate(text, codel=12)))
+        assert meta["codel_size"] == 12 and output == text
+    # Codels trop petits pour le JPEG : la taille se donne à la main.
+    output, _, _ = piet.run_image(jpeg(piet.generate("OK", codel=4), quality=95), codel_size=4)
+    assert output == "OK"
 
 
 def test_semantics():
@@ -66,8 +62,10 @@ def test_semantics():
     assert interpreter.stack == [2]
 
 
-def test_plugin_with_explicit_bytes_and_errors():
-    result = Plugin().execute({"image_bytes": data("piet_hello_world.png")})
+def test_plugin_encode_decode_and_errors():
+    encoded = Plugin().execute({"mode": "encode", "text": "Hello"})
+    assert encoded["status"] == "ok" and encoded["results"][0]["text_output"].startswith("data:image/png;base64,")
+    result = Plugin().execute({"image_bytes": piet.generate("Hello world!")})
     assert result["status"] == "ok" and result["results"][0]["text_output"] == "Hello world!"
     assert Plugin().execute({})["status"] == "error"
     assert Plugin().execute({"image_bytes": b"pas une image"})["status"] == "error"

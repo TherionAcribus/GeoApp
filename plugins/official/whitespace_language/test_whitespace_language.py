@@ -5,18 +5,10 @@ from plugins.testing import load_plugin_module
 m = load_plugin_module(__file__)
 PLUGIN = m.WhitespaceLanguagePlugin()
 
-# Programmes repris des tests de GC Wizard (MIT), eux-mêmes issus de https://vii5ard.github.io/whitespace/
-GCW = {
-    'fibonacci_whitespace': 'Ask the user how\tmany  \t   \rfibonacci\tnumbers\rthey want from the sequence \t\t \t\t\t\t\rand\tprint\rthat many one number per line.\t\t\t \t\t\t\r\t\r     \t     \r\t\r     \t\t \t\t \t\r\t\r     \t\t    \t\r\t\r     \t\t \t\t\t \r\t\r     \t\t\t\t  \t\r\t\r     \t\t\t\t\t\t\r\t\r     \t     \r\t\r     \t \r\t\r\t\t    \r   \t\r \r \t\r \t   \t \t \r\t\r  \r  \t\r \r    \t\r \r\t\t\t \t      \t\r\t\t\t \r\t \r \t\r \t   \t \t \r\t\r     \t \r\t\t\t   \t\r\t  \t \r    \t \r \r\t\t\t \r\t\t\t \r\r \r\t\r\r  \t \r\r\r\r\r',
-    'calc': "Ask the user to enter\ra list of numbers\tterminated by -1. \t \t\r\t\t    \t\rWhen they've finished, tell\t\t \t\t\t \rthem\twhat\tthe total is.  \t \r   \t\t\t \t  \r\t\t    \t\t\r   \t\t  \t \t\r\t\t    \t  \r   \t\t\t  \t \r\t\t    \t \t\r   \t     \r\t\t    \t\t \r   \t\t\t  \t\t\r\t\t    \t\t\t\r   \t\t \t\t\t\t\r\t\t    \t   \r   \t\t \t\t \t\r\t\t    \t  \t\r   \t\t  \t \t\r\t\t    \t \t \r   \t     \r\t\t    \t \t\t\r   \t\t \t\t\t \r\t\t    \t\t  \r   \t\t\t \t \t\r\t\t    \t\t \t\r   \t\t \t\t \t\r\t\t    \t\t\t \r   \t\t   \t \r\t\t    \t\t\t\t\r   \t\t  \t \t\r\t\t    \t    \r   \t\t\t  \t \r\t\t    \t   \t\r   \t\t\t  \t\t\r\t\t    \t  \t \r   \t \t\t  \r\t\t    \t  \t\t\r   \t     \r\t\t    \t \t  \r   \t\t\t \t  \r\t\t    \t \t \t\r   \t\t \t   \r\t\t    \t \t\t \r   \t\t  \t \t\r\t\t    \t \t\t\t\r   \t\t \t\t\t \r\t\t    \t\t   \r   \t     \r\t\t    \t\t  \t\r   \t \t\t \t\r\t\t    \t\t \t \r   \t\t   \t\r\t\t    \t\t \t\t\r   \t     \r\t\t    \t\t\t  \r   \t\t\t \t  \r\t\t    \t\t\t \t\r   \t\t \t\t\t\t\r\t\t    \t\t\t\t \r   \t     \r\t\t    \t\t\t\t\t\r   \t\t  \t\t \r\t\t    \t     \r   \t\t \t  \t\r\t\t    \t    \t\r   \t\t \t\t\t \r\t\t    \t   \t \r   \t\t \t  \t\r\t\t    \t   \t\t\r   \t\t\t  \t\t\r\t\t    \t  \t  \r   \t\t \t   \r\t\t    \t  \t \t\r    \r\t\t    \t \t \t \r   \t  \t\t\t \r\t\t    \t \t \t\t\r   \t\t\t \t \t\r\t\t    \t \t\t  \r   \t\t \t\t \t\r\t\t    \t \t\t \t\r   \t\t   \t \r\t\t    \t \t\t\t \r   \t\t  \t \t\r\t\t    \t \t\t\t\t\r   \t\t\t  \t \r\t\t    \t\t    \r   \t\t\t \t \r\t\t    \t\t   \t\r    \r\t\t    \t\t\t\t  \r   \t \t \t  \r\t\t    \t\t\t\t \t\r   \t\t \t\t\t\t\r\t\t    \t\t\t\t\t \r   \t\t\t \t  \r\t\t    \t\t\t\t\t\t\r   \t\t    \t\r\t\t    \t      \r   \t\t \t\t  \r\t\t    \t     \t\r   \t     \r\t\t    \t    \t \r   \t\t \t  \t\r\t\t    \t    \t\t\r   \t\t\t  \t\t\r\t\t    \t   \t  \r   \t     \r\t\t    \t   \t \t\r    \r\t\t     \r\r \t \t\t\t \t\t\t \t\t\t  \t  \t\t \t  \t \t\t\t \t   \t\t  \t \t\r\r \t \t\t \t\t\t  \t\t  \t \t \t\t\t \t\t\t \t\t \t\t   \t\t \t  \t \t\t \t\t\t  \t\t  \t \t\r   \t\t  \t  \r    \r\t\t \r   \t\t \t\t   \t\t \t\t\t\t \t\t \t\t\t\t \t\t\t    \r   \t \t \t \r\r \t \t\t\t \t\t\t \t\t\t  \t  \t\t \t  \t \t\t\t \t   \t\t  \t \t\r   \t\t  \t \t\r\t\r\t\t   \t\t  \t \t\r\t\t\t \r   \t\t\r\t  \t\r\t  \t\t\t     \t\t\t  \t  \t\t \t\t\t\t \t\t  \t\t\t \t\t  \t \t \t\t \t\t\t  \t\t  \t  \r   \t\t  \t  \r\t\t\t\t      \t\t  \t  \r \r\t\t\t \r \r \t\t \t\t   \t\t \t\t\t\t \t\t \t\t\t\t \t\t\t    \r\r   \t\t\t     \t\t\t  \t  \t\t \t\t\t\t \t\t  \t\t\t \t\t  \t \t \t\t \t\t\t  \t\t  \t  \r \r\r   \t\t\t\t  \r\r \t \t\t\t \t\t\t \t\t\t  \t  \t\t \t  \t \t\t\t \t   \t\t  \t \t\r   \t\t  \t  \r\t\t\t\t\r \t\r \t \t\t \t\t\t  \t\t  \t \t \t\t\t \t\t\t \t\t \t\t   \t\t \t  \t \t\t \t\t\t  \t\t  \t \t\r\r\r\r\r   \t\t    \t \t\t  \t   \t\t  \t  \r\t   \r\t\r\r   \t\t\t \t\t\t \t\t\t  \t  \t\t \t  \t \t\t\t \t   \t\t  \t \t\r \r \t\t\t \r \r\t  \t\t\t \t\t\t \t\t\t  \t  \t\t \t  \t \t\t\t \t   \t\t  \t \t \t \t\t\t\t\t \t\t  \t \t \t\t \t\t\t  \t\t  \t  \r\t\r     \t\r\t   \r \r \t\t\t \t\t\t \t\t\t  \t  \t\t \t  \t \t\t\t \t   \t\t  \t \t\r\r   \t\t\t \t\t\t \t\t\t  \t  \t\t \t  \t \t\t\t \t   \t\t  \t \t \t \t\t\t\t\t \t\t  \t \t \t\t \t\t\t  \t\t  \t  \r \r\r \r\r\r\t\r\r   \t\t\t  \t  \t\t  \t \t \t\t    \t \t\t  \t  \r \r  \r \t\r\t \t\t\t \r    \t \t \r\t  \t\r\t  \t\t\t  \t  \t\t  \t \t \t\t    \t \t\t  \t   \t \t\t\t\t\t \t\t  \t \t \t\t \t\t\t  \t\t  \t  \r \r\r   \t\r\t   \r \r \t\t\t  \t  \t\t  \t \t \t\t    \t \t\t  \t  \r\r   \t\t\t  \t  \t\t  \t \t \t\t    \t \t\t  \t   \t \t\t\t\t\t \t\t  \t \t \t\t \t\t\t  \t\t  \t  \r \r\r   \t\r\t       \r\t\t \r\t\r\r   \t\t \t\t\t  \t\t  \t \t \t\t\t \t\t\t \t\t \t\t   \t\t \t  \t \t\t \t\t\t  \t\t  \t \t\r   \t \t \r   \t\t \t\r\t\r  \t\r  \r\t\r",
-    'helloWorldTextGerman': 'lllullltlltllluttlllltulllttlltltuttlllltlulllttlttlluttllllttulllttlttlluttllll\r tllulllttlttttuttlllltltullltlttlluttllllttlullltllllluttlllltttullltttltttuttll\r lltlllulllttlttttuttlllltlltullltttlltluttlllltltlulllttlttlluttlllltlttulllttll\r tlluttllllttllullltlllltuttllllttltulllttltuttlllltttlullltltluttllllttttullllut\r tllllluulllltulultttlulutlltlutullllltutlllululltuullltluuuu',
-    'helloWorldTextEnglish': 'SSSLSSSTSSTSSSLTTSSSSTLSSSTTSSTSTLTTSSSSTSLSSSTTSTTSSLTTSSSSTTLSSSTTSTTSSLTTSSSS\rTSSLSSSTTSTTTTLTTSSSSTSTLSSSTSTTSSLTTSSSSTTSLSSSTSSSSSLTTSSSSTTTLSSSTTTSTTTLTTSS\rSSTSSSLSSSTTSTTTTLTTSSSSTSSTLSSSTTTSSTSLTTSSSSTSTSLSSSTTSTTSSLTTSSSSTSTTLSSSTTSS\rTSSLTTSSSSTTSSLSSSTSSSSTLTTSSSSTTSTLSSSTTSTLTTSSSSTTTSLSSSTSTSLTTSSSSTTTTLSSSSLT\rTSSSSSLLSSSSTLSLSTTTSLSLTSSTSLTLSSSSSTLTSSSLSLSSTLLSSSTSLLLL',
-    'cat_program': 'ulllullltututlllltuttttullllltuutltuululuulltuuuu',
-    'cat_program2': '[LF][Space][Space][Space][LF]\r[Space][Space][Space][Tab][LF]\r[Tab][LF][Tab][Space]\r[Space][Space][Space][Tab][LF] \r[Tab][Tab][Tab]\r[Tab][LF][Space][Space]\r[Space][Space][Space][Tab][LF]\r[LF][Tab][Space][Tab][LF]\r[LF][Space][LF][Space][LF]\r[LF][Space][Space][Tab][LF]\r[LF][LF][LF]',
-    'truthMachine': 'lllulultutttttutlluulltullltutultulutuulllulllutultuuu',
-    'helloWorld2': "ssslssstsstssslttsssstlsssttsststlttsssstslsssttsttsslttssssttlsssttsttsslttsssstsslsssttsttttlttsssststlssststtsslttssssttslssstssssslttsssstttlssstttstttlttsssstsssl'\r    'sssttsttttlttsssstsstlssstttsstslttsssststslsssttsttsslttsssststtlsssttsstsslttssssttsslssstssssslttssssttstlsssttsttttlttsssstttslsssttssttslttssssttttlssstssssslttsssstsssslssstttssttlt'\r    'tsssstssstlssstttsssslttsssstsstslsssttsssstlttsssstssttlsssttsssttlttsssststsslsssttsststlttsssstststlssstttssttlttsssststtslssstsssstlttsssststttlsssslttsssssllststttstttstttsstssttstss'\r    'tstttstsssttsststllststtstttssttsstststttstttsttsttsssttstsststtstttssttsststlllllsssttsssststtsstsssttsstssltsssltllssstttstttstttsstssttstsststttstsssttsststlslstttslsltsstttstttstttsst'\r    'ssttstsststttstsssttsststststttttsttsstststtstttssttsstssltlssssstltssslslstttstttstttsstssttstsststttstsssttsststllssstttstttstttsstssttstsststttstsssttsststststttttsttsstststtstttssttss'\r    'tsslsllsllltllssstttsstssttsstststtsssststtsstsslslsslstltstttslsssststsltsstltsstttsstssttsstststtsssststtsstssststttttsttsstststtstttssttsstsslsllssstltssslslstttsstssttsstststtsssststt'\r    'sstssllssstttsstssttsstststtsssststtsstssststttttsttsstststtstttssttsstsslsllssstltssssssslttsltllsssttstttssttsstststttstttsttsttsssttstsststtstttssttsststlssststslsssttstltlsstlsslt",
-    'noProgram': '22 3 666 33 3 3 8 666 3 88 7 4 6 3 3 777 11 8 99 11 666 44 4 11 7 0 7 666 88 5 7 66 99 555 3 4 55 11 5 55 777 222 0 7 666 88 5 33 3 555 3 5 4 3 44 44 2 3 8 22 22 3 44 4 11 7',
-}
+# Programmes de la page Whitespace d'esolangs.org (domaine public), écrits avec ␠ ␉ ␊.
+ESOLANGS_CAT = '␊␠␠␠␊␠␠␠␉␊␉␊␉␠␠␠␠␉␊␉␉␉␉␊␠␠␠␠␠␉␊␉␉␉␊␉␠␉␊␊␠␊␠␊␊␠␠␉␊␊␊␊'
+ESOLANGS_HELLO = '␠␠␠␉␠␠␉␠␠␠␊␉␊␠␠␠␠␠␉␉␠␠␉␠␉␊␉␊␠␠␠␠␠␉␉␠␉␉␠␠␊␉␊␠␠␠␠␠␉␉␠␉␉␠␠␊␉␊␠␠␠␠␠␉␉␠␉␉␉␉␊␉␊␠␠␠␠␠␉␠␉␉␠␠␊␉␊␠␠␠␠␠␉␠␠␠␠␠␊␉␊␠␠␠␠␠␉␉␉␠␉␉␉␊␉␊␠␠␠␠␠␉␉␠␉␉␉␉␊␉␊␠␠␠␠␠␉␉␉␠␠␉␠␊␉␊␠␠␠␠␠␉␉␠␉␉␠␠␊␉␊␠␠␠␠␠␉␉␠␠␉␠␠␊␉␊␠␠␊␊␊'
+ESOLANGS_TRUTH = '␠␠␠␊␠␊␠␉␊␉␉␉␉␉␊␉␠␠␊␊␠␠␉␊␠␠␠␉␊␉␊␠␉␊␠␊␉␊␊␠␠␠␊␠␠␠␊␉␊␠␉␊␊␊'
 
 
 def run(text, **inputs):
@@ -30,32 +22,30 @@ def first(text, **inputs):
     return result["results"][0]
 
 
-def test_gc_wizard_programs():
-    """Les programmes de référence donnent la sortie attendue par GC Wizard."""
-    cases = [
-        ("fibonacci_whitespace", "5", "How many? 1\n1\n2\n3\n5\n8\n13\n"),
-        ("calc", "5 3 -1\n", "Enter some numbers, then -1 to finish\r\nNumber:Number:Number:Total is 8\r\n"),
-        ("helloWorldTextGerman", "", "Hello, world!\r\n"),
-        ("helloWorldTextEnglish", "", "Hello, world!\r\n"),
-        ("helloWorld2", "", "Hello, world of spaces!\r\n"),
-        ("cat_program", "Test", "Test"),
-        ("cat_program2", "otto", "otto"),
-        ("truthMachine", "0", "0"),
-    ]
-    for name, user_input, expected in cases:
-        assert first(GCW[name], program_input=user_input)["text_output"] == expected, name
+def test_esolangs_programs():
+    """Exemples de la page Whitespace d'esolangs.org, écrits avec les symboles ␠ ␉ ␊."""
+    assert first(ESOLANGS_HELLO)["text_output"] == "Hello, world"
+    assert first(ESOLANGS_CAT, program_input="otto")["text_output"] == "otto"
+    assert first(ESOLANGS_TRUTH, program_input="0")["text_output"] == "0"
+    assert first(ESOLANGS_TRUTH, program_input="1")["text_output"].startswith("1111")
+    raw = ESOLANGS_HELLO.translate(str.maketrans({"␠": " ", "␉": "\t", "␊": "\n"}))
+    assert first("Programme : " + raw + " fin.")["text_output"] == "Hello, world"
 
 
 def test_notations_detected():
-    assert first(GCW["helloWorldTextGerman"])["metadata"]["notation"] == m.NOTATION_LABELS["letters_de"]
-    assert first(GCW["helloWorldTextEnglish"])["metadata"]["notation"] == m.NOTATION_LABELS["letters"]
-    assert first(GCW["cat_program2"], program_input="x")["metadata"]["notation"] == m.NOTATION_LABELS["brackets"]
-    symbols = m.to_letters(m.generate("Hi")).replace("S", "␣").replace("T", "→").replace("L", "↵")
-    assert first(symbols)["text_output"] == "Hi"
+    code = m.generate("Hi")
+    letters = m.to_letters(code)
+    german = letters.translate(str.maketrans("SL", "LU"))
+    brackets = letters.replace("S", "[Space]").replace("T", "[Tab]").replace("L", "[LF]")
+    symbols = letters.replace("S", "␣").replace("T", "→").replace("L", "↵")
+    for text, notation in ((" ".join(letters), "letters"), (german.lower(), "letters_de"),
+                           (brackets, "brackets"), (symbols, "symbols")):
+        result = first(text)
+        assert result["text_output"] == "Hi" and result["metadata"]["notation"] == m.NOTATION_LABELS[notation]
 
 
 def test_not_a_program():
-    assert run(GCW["noProgram"])["status"] == "error"
+    assert run("22 3 666 33 3 3 8 666 3 88 7 4 6")["status"] == "error"
     assert run("Une phrase ordinaire, sans tabulation.")["status"] == "error"
 
 
@@ -113,8 +103,8 @@ def test_semantics():
 
 
 def test_input_needed_and_listing():
-    result = first(GCW["cat_program"])
-    assert "input_needed" in result["metadata"] or result["text_output"] == ""
+    result = first(ESOLANGS_CAT)
+    assert "input_needed" in result["metadata"]
     listing = first(m.generate("A"), output_format="listing")["text_output"]
     assert "push 65" in listing and "outchar" in listing and "end" in listing
     letters = first(m.generate("A"), output_format="letters")["text_output"]

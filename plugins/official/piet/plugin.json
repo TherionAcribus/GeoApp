@@ -1,14 +1,23 @@
 {
   "name": "piet",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "plugin_api_version": "2.0",
-  "description": "Interpréteur Piet : exécute les programmes en images façon Mondrian, pris dans les images de la cache ou à des adresses données. Tolère les images converties en JPEG par geocaching.com (couleurs ramenées à la palette Piet, taille des codels devinée).",
+  "description": "Interpréteur Piet : exécute les programmes en images façon Mondrian, pris dans les images de la cache ou à des adresses données. Tolère les images converties en JPEG par geocaching.com (couleurs ramenées à la palette Piet, taille des codels devinée). Écrit aussi un texte en image Piet.",
   "author": "MysterAI",
   "plugin_type": "python",
   "entry_point": "main.py",
-  "dependencies": ["Pillow"],
-  "categories": ["EsotericLanguages", "Programming", "Image"],
-  "kinds": ["image", "solver"],
+  "dependencies": [
+    "Pillow"
+  ],
+  "categories": [
+    "EsotericLanguages",
+    "Programming",
+    "Image"
+  ],
+  "kinds": [
+    "image",
+    "solver"
+  ],
   "brute_force": false,
   "enable_scoring": true,
   "accept_accents": true,
@@ -16,9 +25,36 @@
   "needs_network": true,
   "needs_filesystem": false,
   "timeout_seconds": 60,
-  "capabilities": {"analyze": true, "decode": true, "encode": false},
-  "defaults": {"include_in_analysis": false, "include_in_decode": true},
+  "capabilities": {
+    "analyze": true,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
   "input_types": {
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Exécuter les images"
+        },
+        {
+          "value": "encode",
+          "label": "Écrire un texte en image Piet"
+        }
+      ],
+      "default": "decode"
+    },
+    "text": {
+      "type": "textarea",
+      "label": "Texte à écrire (encodage)",
+      "required": false
+    },
     "geocache_id": {
       "type": "string",
       "label": "ID de la géocache (toutes ses images d'origine sont essayées)",
@@ -42,5 +78,10 @@
       "required": false
     }
   },
-  "output_types": {"text_output": {"type": "string", "label": "Résultat"}}
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Résultat"
+    }
+  }
 }
