@@ -1,0 +1,45 @@
+{
+  "name": "Langue des signes française (LSF)",
+  "description": "Alphabet dactylologique de la langue des signes française, photographié côté signeur ; J, P et Z se font en mouvement (flèches).",
+  "type": "alphabet",
+  "category": "alphabets",
+  "version": "1.0.0",
+  "tags": [
+    "langue des signes",
+    "LSF",
+    "dactylologie",
+    "alphabet manuel",
+    "mains",
+    "sourds",
+    "français",
+    "visuel",
+    "communication"
+  ],
+  "sources": [
+    {
+      "type": "author",
+      "label": "Photos : Clairette (Wikimedia Commons), CC BY-SA 3.0 — lettres écrites effacées par GeoApp",
+      "url": "https://commons.wikimedia.org/wiki/Category:French_manual_alphabet"
+    },
+    {
+      "type": "reference",
+      "label": "Licence CC BY-SA 3.0",
+      "url": "https://creativecommons.org/licenses/by-sa/3.0/deed.fr"
+    }
+  ],
+  "alphabetConfig": {
+    "type": "images",
+    "imageFormat": "png",
+    "imageDir": "images",
+    "hasUpperCase": false,
+    "characters": {
+      "letters": "all",
+      "numbers": [],
+      "special": {}
+    }
+  },
+  "families": [
+    "communication",
+    "visual"
+  ]
+}
