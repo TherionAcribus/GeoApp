@@ -90,10 +90,15 @@ export function useAnchoredPopover(
                 reposition();
             }
         };
+        // Le contenu peut grandir après l'ouverture (résultats d'atelier…) :
+        // on recale le panneau dans le viewport.
+        const observer = new ResizeObserver(handleReposition);
+        observer.observe(panel);
         panel.addEventListener('toggle', handleToggle);
         window.addEventListener('resize', handleReposition);
         window.addEventListener('scroll', handleReposition, true);
         return () => {
+            observer.disconnect();
             panel.removeEventListener('toggle', handleToggle);
             document.removeEventListener('keydown', handleKeydown, true);
             window.removeEventListener('resize', handleReposition);

@@ -783,6 +783,8 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
             this.isFreeChatDialogOpen = false;
             this.freeChatDialogDraft = '';
             this.freeChatDialogImageUrls = [];
+            // Un pré-remplissage waypoint en attente vise l'ancienne fiche.
+            this.pendingMapWaypoint = undefined;
         }
         this.geocacheId = context.geocacheId;
         this.pendingName = context.name;
@@ -964,7 +966,14 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
         this.update();
         try {
             const recentLogsCount = this.preferenceService.get<number>('geoApp.logs.recentSummaryCount', 5);
-            this.data = await this.geocachesService.get<GeocacheDto>(geocacheId, { recentLogsCount });
+            const loaded = await this.geocachesService.get<GeocacheDto>(geocacheId, { recentLogsCount });
+            // Une navigation vers une autre fiche a pu avoir lieu pendant le
+            // chargement : ne pas écraser les données de la nouvelle cible.
+            if (this.isDisposed || geocacheId !== this.geocacheId) {
+                return;
+            }
+            this.data = loaded;
+            this.flushMapWaypoint();
             if (this.data && this.descriptionVariantGeocacheId !== geocacheId) {
                 this.descriptionVariant = this.preferencesController.getDefaultDescriptionVariant(this.data);
                 this.descriptionVariantGeocacheId = geocacheId;
@@ -1016,9 +1025,13 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
             // description modifiée rendent l'archive obsolète) : toujours rechargé.
             void this.loadArchiveStatus();
         } catch (e) {
+            if (this.isDisposed || geocacheId !== this.geocacheId) {
+                return;
+            }
             // eslint-disable-next-line no-console
             console.error('GeocacheDetailsWidget: load error', e);
             this.messages.error(getErrorMessage(e, 'Impossible de charger la géocache'));
+            this.pendingMapWaypoint = undefined;
             this.isLoading = false;
             this.update();
         }
@@ -1746,9 +1759,55 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
         waypointId: number | 'new' | undefined,
         payload: SaveWaypointInput
     ): Promise<number | undefined> => this.saveWaypointFromEditor(waypointId, payload);
-    private readonly handleRegisterWaypointCallback = (callback: (prefill?: WaypointPrefillPayload) => void): void => {
+    /** Fiche réellement servie par le formulaire enregistré (remonté à chaque montage). */
+    private waypointEditorId?: number;
+
+    private readonly handleRegisterWaypointCallback = (callback: (prefill?: WaypointPrefillPayload) => void, geocacheId: number): void => {
         this.waypointEditorCallback = callback;
+        this.waypointEditorId = geocacheId;
+        this.flushMapWaypoint();
     };
+
+    /**
+     * Pré-remplissage demandé depuis une carte (ex. atelier de géométrie) avant
+     * que le formulaire soit prêt : retenu jusqu'au chargement de la bonne fiche.
+     */
+    private pendingMapWaypoint?: { id: number; prefill: WaypointPrefillPayload };
+
+    public prepareMapWaypoint(id: number, prefill: WaypointPrefillPayload): void {
+        if (id !== this.geocacheId || this.isDisposed) {
+            return;
+        }
+        this.pendingMapWaypoint = { id, prefill };
+        this.flushMapWaypoint();
+    }
+
+    private flushMapWaypoint(): void {
+        const pending = this.pendingMapWaypoint;
+        if (!pending
+            || pending.id !== this.geocacheId
+            || this.data?.id !== this.geocacheId
+            || this.waypointEditorId !== pending.id
+            || !this.waypointEditorCallback) {
+            return;
+        }
+        this.pendingMapWaypoint = undefined;
+        this.waypointEditorCallback(pending.prefill);
+        // Déplie la section Waypoints localement (sans écrire la préférence)
+        // et l'amène à l'écran une fois rendue, comme la navigation de section.
+        if (this.getCollapsedSections().delete('waypoints')) {
+            this.update();
+        }
+        const geocacheId = this.geocacheId;
+        requestAnimationFrame(() => {
+            if (this.isDisposed || geocacheId !== this.geocacheId) {
+                return;
+            }
+            const target = this.node.querySelector<HTMLElement>('[data-gcd-target="waypoints"]');
+            target?.focus({ preventScroll: true });
+            target?.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior });
+        });
+    }
 
     // Cache du tableau hiddenDomains : le getter de préférence recrée un tableau à chaque appel,
     // ce qui casserait la comparaison shallow de React.memo. On ne recalcule que si le texte change.

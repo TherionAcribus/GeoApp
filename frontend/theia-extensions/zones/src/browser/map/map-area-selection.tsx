@@ -41,6 +41,8 @@ export interface MapAreaSelectionResult {
     strip: React.ReactNode;
     /** Routage des clics de carte pendant le tracé (stable, muté à chaque rendu). */
     drawingRef: React.MutableRefObject<((point: Coordinate) => void) | undefined>;
+    /** Un tracé de sélection est en cours (pour verrouiller d'autres outils). */
+    drawing: boolean;
 }
 
 /**
@@ -551,7 +553,7 @@ export function useMapAreaSelection(
         </div>
     ) : null;
 
-    return { trigger, strip, drawingRef };
+    return { trigger, strip, drawingRef, drawing: drawing !== null };
 }
 
 export type { AreaSelection, SelectionTool };

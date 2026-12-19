@@ -40,7 +40,7 @@ interface WaypointsEditorProps {
 }
 
 interface WaypointsEditorWrapperProps extends WaypointsEditorProps {
-    onRegisterCallback: (callback: (prefill?: WaypointPrefillPayload) => void) => void;
+    onRegisterCallback: (callback: (prefill?: WaypointPrefillPayload) => void, geocacheId: number) => void;
 }
 
 export const WaypointsEditorWrapper: React.FC<WaypointsEditorWrapperProps> = (props) => {
@@ -52,8 +52,8 @@ export const WaypointsEditorWrapper: React.FC<WaypointsEditorWrapperProps> = (pr
             if (startEditRef.current) {
                 startEditRef.current(undefined, prefill);
             }
-        });
-    }, [onRegisterCallback]);
+        }, props.geocacheData?.id ?? -1);
+    }, [onRegisterCallback, props.geocacheData?.id]);
 
     return (
         <WaypointsEditorWithRef
@@ -98,6 +98,10 @@ const WaypointsEditorWithRef: React.FC<WaypointsEditorWithRefProps> = ({ onStart
         && !(editingId !== 'new' && editingId !== null && editForm.gc_coords === initialEditFormRef.current.gc_coords);
 
     const startEdit = React.useCallback((waypoint?: GeocacheWaypoint, prefill?: WaypointPrefillPayload) => {
+        if (prefill && editingId !== null) {
+            messages.warn('Terminez ou annulez le waypoint en cours avant d\u2019en préparer un autre.');
+            return;
+        }
         let initialForm: Partial<GeocacheWaypoint>;
         if (waypoint) {
             initialForm = { ...waypoint };
@@ -121,7 +125,7 @@ const WaypointsEditorWithRef: React.FC<WaypointsEditorWithRefProps> = ({ onStart
         setCalculatedCoords('');
         setCalculatedCoordsLabel('');
         setShowCalcTools(false);
-    }, [geocacheData?.coordinates_raw]);
+    }, [geocacheData?.coordinates_raw, editingId, messages]);
 
     React.useEffect(() => {
         onStartEditRef(startEdit);

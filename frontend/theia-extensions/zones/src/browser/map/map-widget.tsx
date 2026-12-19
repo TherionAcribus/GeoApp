@@ -789,22 +789,19 @@ export class MapWidget extends ReactWidget {
             return;
         }
 
-        await this.geocacheTabsManager.openGeocacheDetails({
+        // Ouverture directe de la fiche cible : le pré-remplissage est remis à
+        // ce widget précis (file d'attente tant que le formulaire n'est pas
+        // prêt), au lieu d'un événement global chronométré qui pouvait atterrir
+        // sur une autre fiche ou arriver trop tôt.
+        const widget = await this.geocacheTabsManager.openGeocacheDetails({
             geocacheId,
             name: geocacheName
         });
-
-        window.setTimeout(() => {
-            window.dispatchEvent(new CustomEvent('geoapp-plugin-add-waypoint', {
-                detail: {
-                    gcCoords: this.sanitizeCoordinates(options.gcCoords),
-                    waypointTitle: options.title,
-                    waypointNote: options.note,
-                    autoSave: false,
-                    geocache: { gcCode }
-                }
-            }));
-        }, 150);
+        widget.prepareMapWaypoint(geocacheId, {
+            coords: this.sanitizeCoordinates(options.gcCoords),
+            title: options.title,
+            note: options.note
+        });
     }
 
     private handleAddWaypoint = (options: { gcCoords: string; title?: string; note?: string; autoSave?: boolean }): void => {

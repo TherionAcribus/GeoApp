@@ -1,0 +1,225 @@
+/* Atelier « Mesurer et construire » — panneau, éditeur, liste et ruban de
+   collecte. Réutilise les tokens geo-ui et les styles `.geoapp-map-explorer`
+   / `.geoapp-map-area-strip` existants. */
+
+.geoapp-geom-panel {
+    width: min(370px, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
+    max-height: min(70vh, 560px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    flex-direction: column;
+    padding: 0;
+}
+
+.geoapp-geom-panel:not(:popover-open) {
+    display: none;
+}
+
+.geoapp-geom-panel:popover-open {
+    display: flex;
+}
+
+.geoapp-geom-panel__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--geo-spacing-1, 4px);
+    padding: var(--geo-spacing-2, 8px) var(--geo-spacing-3, 12px) 0;
+}
+
+.geoapp-geom-tabs {
+    display: flex;
+    gap: var(--geo-spacing-1, 4px);
+    padding: var(--geo-spacing-2, 8px) var(--geo-spacing-3, 12px);
+    border-bottom: 1px solid var(--theia-editorWidget-border, rgba(128, 128, 128, 0.35));
+}
+
+.geoapp-geom-tab {
+    flex: 1;
+    border: 1px solid var(--theia-editorWidget-border, rgba(128, 128, 128, 0.35));
+    border-radius: var(--geo-radius, 4px);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    padding: 4px 8px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.geoapp-geom-tab.is-active {
+    border-color: var(--theia-focusBorder, #007fd4);
+    color: var(--theia-textLink-foreground, #3794ff);
+    font-weight: 600;
+}
+
+.geoapp-geom-tab:focus-visible {
+    outline: 2px solid var(--theia-focusBorder, #007fd4);
+    outline-offset: 1px;
+}
+
+.geoapp-geom-editor,
+.geoapp-geom-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--geo-spacing-2, 8px);
+    padding: var(--geo-spacing-2, 8px) var(--geo-spacing-3, 12px) var(--geo-spacing-3, 12px);
+    font-size: 12px;
+}
+
+.geoapp-geom-row {
+    display: flex;
+    align-items: center;
+    gap: var(--geo-spacing-2, 8px);
+    min-width: 0;
+}
+
+.geoapp-geom-row > span {
+    flex: 0 0 auto;
+    min-width: 84px;
+    color: var(--theia-descriptionForeground, inherit);
+}
+
+.geoapp-geom-row > .geo-ui-field {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.geoapp-geom-row--grow {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.geoapp-geom-point {
+    display: flex;
+    align-items: center;
+    gap: var(--geo-spacing-1, 4px);
+    min-width: 0;
+}
+
+.geoapp-geom-iconbtn {
+    flex: 0 0 auto;
+}
+
+.geoapp-geom-hint {
+    margin: 0;
+    color: var(--theia-descriptionForeground, inherit);
+    font-size: 11.5px;
+    line-height: 1.35;
+}
+
+.geoapp-geom-error {
+    border: 1px solid var(--theia-inputValidation-errorBorder, #be1100);
+    border-radius: var(--geo-radius, 4px);
+    padding: var(--geo-spacing-1, 4px) var(--geo-spacing-2, 8px);
+    color: var(--theia-errorForeground, #f48771);
+}
+
+.geoapp-geom-result {
+    border: 1px solid var(--theia-editorWidget-border, rgba(128, 128, 128, 0.35));
+    border-radius: var(--geo-radius, 4px);
+    padding: var(--geo-spacing-1, 4px) var(--geo-spacing-2, 8px);
+    display: flex;
+    flex-direction: column;
+    gap: var(--geo-spacing-1, 4px);
+}
+
+.geoapp-geom-solution {
+    display: flex;
+    align-items: center;
+    gap: var(--geo-spacing-1, 4px);
+    min-width: 0;
+}
+
+.geoapp-geom-solution__pos {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: var(--theia-monospace-font-family, monospace);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.geoapp-geom-status {
+    color: var(--theia-descriptionForeground, inherit);
+    font-size: 11.5px;
+}
+
+.geoapp-geom-note {
+    color: var(--theia-descriptionForeground, inherit);
+    font-size: 11px;
+    border-top: 1px solid var(--theia-editorWidget-border, rgba(128, 128, 128, 0.35));
+    padding-top: var(--geo-spacing-2, 8px);
+}
+
+.geoapp-geom-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--geo-spacing-1, 4px);
+}
+
+.geoapp-geom-list .geoapp-geom-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--geo-spacing-1, 4px);
+    border: 1px solid var(--theia-editorWidget-border, rgba(128, 128, 128, 0.35));
+    border-radius: var(--geo-radius, 4px);
+    padding: var(--geo-spacing-1, 4px) var(--geo-spacing-2, 8px);
+}
+
+.geoapp-geom-item__head {
+    display: flex;
+    align-items: center;
+    gap: var(--geo-spacing-1, 4px);
+    min-width: 0;
+}
+
+.geoapp-geom-item__ref {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1.5px solid var(--theia-foreground, currentColor);
+    color: var(--theia-foreground, inherit);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    background: var(--theia-editor-background, transparent);
+}
+
+.geoapp-geom-item__name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+.geoapp-geom-item__tool {
+    font-weight: 400;
+    color: var(--theia-descriptionForeground, inherit);
+}
+
+.geoapp-geom-item__result {
+    font-size: 11.5px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--geo-spacing-1, 4px);
+}
+
+.geoapp-geom-item__result .geoapp-geom-solution__pos {
+    font-size: 10.5px;
+}
+
+/* Même logique que la barre d'outils : sous ~530px les libellés des boutons du
+   ruban de collecte passent en icônes (aria-label conservé). */
+@container (max-width: 530px) {
+    .geoapp-map-area-strip__btn-label {
+        display: none;
+    }
+}

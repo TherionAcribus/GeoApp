@@ -30,6 +30,7 @@ import {
 } from './map-context-menu-builders';
 import { MapToolbar } from './map-toolbar';
 import { useMapAreaSelection } from './map-area-selection';
+import { useGeometryWorkshop } from './map-geometry-workshop';
 import type { MapPresentation } from './map-placement';
 import type { ImportAroundCenter } from '../import-around-dialog';
 import {
@@ -324,6 +325,23 @@ export const MapView: React.FC<MapViewProps> = ({
         mapContextType === 'zone' ? onChangeListSelection : undefined
     );
 
+    // Atelier « Mesurer et construire » : constructions locales optionnelles,
+    // collecte de points routée avant les clics de sélection. Persistance
+    // locale uniquement sur les cartes stables.
+    const workshop = useGeometryWorkshop({
+        map: isInitialized ? mapInstanceRef.current : null,
+        mapId,
+        geocaches: visibleGeocaches,
+        selectionDrawing: area.drawing,
+        onAddWaypoint,
+        closeOverlays: () => {
+            setContextMenu(null);
+            setPopupData(null);
+            overlayRef.current?.setPosition(undefined);
+        },
+        persistent: mapContextType === 'zone' || mapContextType === 'geocache' || mapContextType === 'general'
+    });
+
     React.useEffect(() => {
         if (layerManagerRef.current) {
             layerManagerRef.current.setLabelMode(labelMode);
@@ -511,6 +529,11 @@ export const MapView: React.FC<MapViewProps> = ({
 
         // Ajouter le gestionnaire de clic gauche
         map.on('click', (evt) => {
+            // Collecte de points de l'atelier géométrie en cours.
+            if (workshop.pickRef.current) {
+                workshop.pickRef.current(evt.coordinate);
+                return;
+            }
             // Tracé de sélection en cours : le clic alimente la forme, il
             // n'ouvre ni popup ni sélection de ligne.
             if (area.drawingRef.current) {
@@ -680,8 +703,8 @@ export const MapView: React.FC<MapViewProps> = ({
         const handleContextMenu = (event: MouseEvent) => {
             event.preventDefault();
 
-            // Tracé en cours : pas de menu contextuel.
-            if (area.drawingRef.current) {
+            // Tracé ou collecte en cours : pas de menu contextuel.
+            if (area.drawingRef.current || workshop.pickRef.current) {
                 return;
             }
 
@@ -1438,11 +1461,21 @@ export const MapView: React.FC<MapViewProps> = ({
                 onLabelModeChange={handleLabelModeChange}
                 clusteringMode={clusteringMode}
                 onClusteringModeChange={handleClusteringModeChange}
-                areaSelection={area.trigger}
+                areaSelection={(
+                    <React.Fragment>
+                        <span style={{ display: workshop.picking ? 'none' : 'contents' }}>
+                            {area.trigger}
+                        </span>
+                        {workshop.trigger}
+                    </React.Fragment>
+                )}
             />
 
             {/* Ruban de sélection géographique (tracé en cours ou résultat) */}
-            {area.strip}
+            {!workshop.picking && area.strip}
+
+            {/* Ruban de collecte de points de l'atelier géométrie */}
+            {workshop.strip}
 
             {/* Conteneur de la carte */}
             <div ref={mapRef} className="geoapp-map-view__canvas">
