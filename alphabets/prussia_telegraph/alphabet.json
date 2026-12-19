@@ -1,12 +1,36 @@
 {
-  "name": "Prussia Telegraph",
-  "description": "Prussia Telegraph",
+  "name": "Télégraphe optique prussien",
+  "description": "Signaux du télégraphe optique prussien (Pistor, ligne Berlin–Coblence 1832-1849) : trois étages de bras sur un mât. Lettres, Ä, Ö, Ü et point d'après le tableau du Museum für Kommunikation de Francfort (I et J y ont le même signal) ; chiffres selon le code d'un étage.",
   "type": "alphabet",
   "category": "alphabets",
-  "version": "1.0.1",
+  "version": "2.0.0",
+  "tags": [
+    "signaux",
+    "telegraphe",
+    "communication",
+    "prusse",
+    "optique",
+    "pistor"
+  ],
+  "sources": [
+    {
+      "type": "reference",
+      "label": "Tableau « Telegrafie-ABC », Museum für Kommunikation Frankfurt (Wikimedia Commons)",
+      "url": "https://commons.wikimedia.org/wiki/File:Telegrafie-ABC.jpg"
+    },
+    {
+      "type": "reference",
+      "label": "Wikipédia : Prussian semaphore system (code des chiffres)",
+      "url": "https://en.wikipedia.org/wiki/Prussian_semaphore_system"
+    },
+    {
+      "type": "credit",
+      "label": "Signaux dessinés par GeoApp (scripts/build_prussia_telegraph_alphabet.py)"
+    }
+  ],
   "alphabetConfig": {
     "type": "images",
-    "imageFormat": "png",
+    "imageFormat": "svg",
     "imageDir": "images",
     "hasUpperCase": true,
     "upperCaseOnly": true,
@@ -14,7 +38,6 @@
       "letters": "all",
       "numbers": "all",
       "special": {
-        "10": "10",
         "ä": "AE_umlaut",
         "ö": "OE_umlaut",
         "ü": "UE_umlaut",
@@ -22,11 +45,6 @@
       }
     }
   },
-  "tags": [
-    "signaux",
-    "telegraphe",
-    "communication"
-  ],
   "families": [
     "communication"
   ]

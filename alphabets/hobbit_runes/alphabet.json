@@ -1,35 +1,81 @@
 {
-  "name": "Hobbit Rune",
-  "description": "Hobbit Rune",
+  "name": "Runes du Hobbit",
+  "description": "Runes de Tolkien dans Le Hobbit (carte de Thror) : runes anglo-saxonnes aux valeurs de Tolkien, q = cw, i = j, u = v ; ea, ee, eo, ng, oo, sh, st, th ; d_ = seconde forme du d.",
   "type": "alphabet",
   "category": "alphabets",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "tags": [
+    "fiction",
+    "ancien",
+    "runes",
+    "hobbit",
+    "tolkien"
+  ],
+  "sources": [
+    {
+      "type": "font",
+      "label": "Runes : Noto Sans Runic, SIL Open Font License 1.1",
+      "url": "https://notofonts.github.io/"
+    },
+    {
+      "type": "reference",
+      "label": "Proposition Unicode N4013 (runes de Tolkien)",
+      "url": "https://www.unicode.org/wg2/docs/n4013.pdf"
+    },
+    {
+      "type": "reference",
+      "label": "BabelStone : Moon Runes",
+      "url": "https://babelstone.co.uk/Fonts/MoonRunes.html"
+    }
+  ],
   "alphabetConfig": {
     "type": "images",
-    "imageFormat": "png",
+    "imageFormat": "svg",
     "imageDir": "images",
     "hasUpperCase": false,
     "characters": {
-      "letters": "all",
+      "letters": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h",
+        "i",
+        "j",
+        "k",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "v",
+        "w",
+        "x",
+        "y",
+        "z"
+      ],
       "numbers": [],
       "special": {
-        "d_": "d_",
         "ea": "ea",
         "ee": "ee",
         "eo": "eo",
         "ng": "ng",
         "oo": "oo",
+        "sh": "sh",
         "st": "st",
-        "th": "th"
+        "th": "th",
+        "d_": "d_"
       }
     }
   },
-  "tags": [
-    "fiction",
-    "ancien",
-    "runes",
-    "hobbit"
-  ],
   "families": [
     "fiction",
     "runes"

@@ -1,12 +1,31 @@
 {
   "name": "I Ching",
-  "description": "I Ching",
+  "description": "Les 64 hexagrammes du Yi King, numérotés dans l'ordre du roi Wen (1 = Qian, 2 = Kun…).",
   "type": "alphabet",
   "category": "alphabets",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "tags": [
+    "nombres",
+    "ancien",
+    "iching",
+    "yi king",
+    "hexagrammes"
+  ],
+  "sources": [
+    {
+      "type": "font",
+      "label": "Hexagrammes : Noto Sans Symbols 2, SIL Open Font License 1.1",
+      "url": "https://notofonts.github.io/"
+    },
+    {
+      "type": "reference",
+      "label": "Unicode : Yijing Hexagram Symbols (U+4DC0-U+4DFF)",
+      "url": "https://www.unicode.org/charts/PDF/U4DC0.pdf"
+    }
+  ],
   "alphabetConfig": {
     "type": "images",
-    "imageFormat": "png",
+    "imageFormat": "svg",
     "imageDir": "images",
     "hasUpperCase": false,
     "characters": {
@@ -28,6 +47,7 @@
         "13": "13",
         "14": "14",
         "15": "15",
+        "16": "16",
         "17": "17",
         "18": "18",
         "19": "19",
@@ -79,13 +99,7 @@
       }
     }
   },
-  "tags": [
-    "nombres",
-    "ancien",
-    "iching"
-  ],
   "families": [
-    "runes",
     "numeric"
   ]
 }

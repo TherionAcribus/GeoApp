@@ -15,6 +15,18 @@
     "navire",
     "signaux"
   ],
+  "sources": [
+    {
+      "type": "author",
+      "label": "Dessins : Denelson83 (Wikimedia Commons), CC BY-SA 3.0 (A : domaine public)",
+      "url": "https://commons.wikimedia.org/wiki/Category:Flag_semaphore"
+    },
+    {
+      "type": "reference",
+      "label": "Licence CC BY-SA 3.0",
+      "url": "https://creativecommons.org/licenses/by-sa/3.0/deed.fr"
+    }
+  ],
   "alphabetConfig": {
     "type": "images",
     "imageFormat": "png",

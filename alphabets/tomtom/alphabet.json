@@ -1,9 +1,9 @@
 {
   "name": "TomTom",
-  "description": "Alphabet TomTom",
+  "description": "Alphabet TomTom : chaque lettre est une suite de barres obliques / et \\.",
   "type": "alphabet",
   "category": "alphabets",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "sources": [
     {
       "type": "reference",
@@ -12,16 +12,13 @@
       "description": "Documentation sur Omniglot"
     },
     {
-      "type": "font",
-      "label": "Font utilisée",
-      "author": "GC Wizard",
-      "url": "https://gcwizard.net/",
-      "description": "Police de caractères TomTom"
+      "type": "credit",
+      "label": "Barres dessinées par GeoApp (scripts/build_tomtom_alphabet.py, table du plugin tom_tom)"
     }
   ],
   "alphabetConfig": {
     "type": "images",
-    "imageFormat": "png",
+    "imageFormat": "svg",
     "imageDir": "images",
     "hasUpperCase": false,
     "characters": {

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <rect width="200" height="200" fill="#ffffff"/>
+  <g transform="translate(53.35 178.00) scale(0.21849 -0.21849)" fill="#000000">
+    <path transform="translate(-40.0 0)" d="M209 0 40 99 76 162 209 83V714H299L467 615L432 555L299 632V0Z"/>
+  </g>
+</svg>

@@ -1,24 +1,73 @@
 {
-  "name": "Runes",
-  "description": "Runes",
+  "name": "Runes anglo-saxonnes (futhorc)",
+  "description": "Futhorc anglo-saxon, valeurs tirées des noms Unicode (ᚪ a, ᚫ æ, ᚳ c, ᛄ j, ᛣ k, ᛢ q, ᛉ x, ᚣ y…). Pas de rune pour v ni z.",
   "type": "alphabet",
   "category": "alphabets",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "tags": [
+    "ancien",
+    "runes",
+    "anglo-saxon",
+    "futhorc"
+  ],
+  "sources": [
+    {
+      "type": "font",
+      "label": "Runes : Noto Sans Runic, SIL Open Font License 1.1",
+      "url": "https://notofonts.github.io/"
+    },
+    {
+      "type": "reference",
+      "label": "Wikipédia : Anglo-Saxon runes",
+      "url": "https://en.wikipedia.org/wiki/Anglo-Saxon_runes"
+    }
+  ],
   "alphabetConfig": {
     "type": "images",
-    "imageFormat": "png",
+    "imageFormat": "svg",
     "imageDir": "images",
     "hasUpperCase": false,
     "characters": {
-      "letters": "all",
+      "letters": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h",
+        "i",
+        "j",
+        "k",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w",
+        "x",
+        "y"
+      ],
       "numbers": [],
-      "special": {}
+      "special": {
+        "æ": "ae",
+        "ea": "ea",
+        "eo": "eo",
+        "ia": "ia",
+        "ng": "ng",
+        "oe": "oe",
+        "st": "st",
+        "th": "th",
+        "gh": "gh"
+      }
     }
   },
-  "tags": [
-    "ancien",
-    "runes"
-  ],
   "families": [
     "runes"
   ]
