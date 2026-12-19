@@ -59,6 +59,9 @@ export interface MapToolbarProps {
 
     clusteringMode: ClusteringMode;
     onClusteringModeChange: (value: ClusteringMode) => void;
+
+    /** Bouton + panneau de sélection géographique, fournis par la vue. */
+    areaSelection?: React.ReactNode;
 }
 
 /**
@@ -303,6 +306,7 @@ export const MapToolbar: React.FC<MapToolbarProps> = props => {
                 onFitVisible={props.onFitVisible}
                 foundGeocacheDisplayMode={props.foundGeocacheDisplayMode}
             />
+            {props.areaSelection}
 
             {/* Bascule : géocaches voisines */}
             <Button

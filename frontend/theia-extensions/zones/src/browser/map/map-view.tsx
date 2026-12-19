@@ -29,6 +29,7 @@ import {
     requestListSelection
 } from './map-context-menu-builders';
 import { MapToolbar } from './map-toolbar';
+import { useMapAreaSelection } from './map-area-selection';
 import type { MapPresentation } from './map-placement';
 import type { ImportAroundCenter } from '../import-around-dialog';
 import {
@@ -309,6 +310,20 @@ export const MapView: React.FC<MapViewProps> = ({
             (!hideFound || gc.found !== true) && matchesMapFilter(gc, filter));
     }, [geocaches, filter, foundGeocacheDisplayMode]);
 
+    // Sélection géographique facultative, locale à cette carte : tracé rectangle/
+    // polygone/rayon sur les caches visibles ; « Cocher dans le tableau » n'est
+    // proposé que pour une carte de zone reliée à son tableau.
+    const area = useMapAreaSelection(
+        isInitialized ? mapInstanceRef.current : null,
+        visibleGeocaches,
+        () => {
+            setContextMenu(null);
+            setPopupData(null);
+            overlayRef.current?.setPosition(undefined);
+        },
+        mapContextType === 'zone' ? onChangeListSelection : undefined
+    );
+
     React.useEffect(() => {
         if (layerManagerRef.current) {
             layerManagerRef.current.setLabelMode(labelMode);
@@ -496,9 +511,18 @@ export const MapView: React.FC<MapViewProps> = ({
 
         // Ajouter le gestionnaire de clic gauche
         map.on('click', (evt) => {
+            // Tracé de sélection en cours : le clic alimente la forme, il
+            // n'ouvre ni popup ni sélection de ligne.
+            if (area.drawingRef.current) {
+                area.drawingRef.current(evt.coordinate);
+                return;
+            }
             // Collecter toutes les features au pixel cliqué
             const rawFeatures: Feature<Geometry>[] = [];
             map.forEachFeatureAtPixel(evt.pixel, (f) => {
+                if (f.get('geoappAreaOverlay')) {
+                    return false; // Couche de sélection : jamais interceptée.
+                }
                 rawFeatures.push(f as Feature<Geometry>);
                 return false; // Continue pour collecter toutes les features
             });
@@ -656,6 +680,11 @@ export const MapView: React.FC<MapViewProps> = ({
         const handleContextMenu = (event: MouseEvent) => {
             event.preventDefault();
 
+            // Tracé en cours : pas de menu contextuel.
+            if (area.drawingRef.current) {
+                return;
+            }
+
             // Obtenir les coordonnées du clic sur la carte
             const pixel = map.getEventPixel(event);
             const coordinate = map.getCoordinateFromPixel(pixel);
@@ -663,6 +692,9 @@ export const MapView: React.FC<MapViewProps> = ({
             // Collecter toutes les features au pixel cliqué
             const rawFeatures: Feature<Geometry>[] = [];
             map.forEachFeatureAtPixel(pixel, (f) => {
+                if (f.get('geoappAreaOverlay')) {
+                    return false;
+                }
                 rawFeatures.push(f as Feature<Geometry>);
                 return false; // Continue pour collecter toutes les features
             });
@@ -1406,7 +1438,11 @@ export const MapView: React.FC<MapViewProps> = ({
                 onLabelModeChange={handleLabelModeChange}
                 clusteringMode={clusteringMode}
                 onClusteringModeChange={handleClusteringModeChange}
+                areaSelection={area.trigger}
             />
+
+            {/* Ruban de sélection géographique (tracé en cours ou résultat) */}
+            {area.strip}
 
             {/* Conteneur de la carte */}
             <div ref={mapRef} className="geoapp-map-view__canvas">

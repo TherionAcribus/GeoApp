@@ -781,3 +781,136 @@
         transition: none;
     }
 }
+
+/* Sélection géographique : panneau d'outils + ruban de tracé/résultat */
+.geoapp-map-area-panel__tools {
+    display: flex;
+    gap: 6px;
+    margin: 4px 0 8px;
+    flex-wrap: wrap;
+}
+
+.geoapp-map-area-glyph {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 5px;
+    vertical-align: -1px;
+    border: 2px solid var(--theia-foreground);
+    box-sizing: border-box;
+}
+
+.geoapp-map-area-glyph--poly {
+    border-radius: 0;
+    transform: skew(-14deg, 8deg);
+}
+
+.geoapp-map-area-glyph--radius {
+    border-radius: 50%;
+    border-style: dashed;
+}
+
+.geoapp-map-area-panel__radius {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+}
+
+.geoapp-map-area-panel__radius input {
+    width: 90px;
+    min-width: 0;
+}
+
+.geoapp-map-area-panel__hint {
+    margin-top: 6px;
+    font-size: 10px;
+    color: var(--theia-descriptionForeground);
+}
+
+.geoapp-map-area-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--theia-panel-border);
+    background: color-mix(in srgb, var(--theia-activityBar-background) 60%, transparent);
+    font-size: 11px;
+    flex: 0 0 auto;
+}
+
+.geoapp-map-area-strip__text {
+    font-weight: 600;
+    margin-right: auto;
+}
+
+.geoapp-map-area-strip__error {
+    color: var(--theia-errorForeground, #f14c4c);
+    font-weight: 600;
+}
+
+.geoapp-map-area-strip__status {
+    color: var(--theia-descriptionForeground);
+}
+
+/* Le canevas devient cible de dessin : croix de visée. */
+.geoapp-map-view--drawing .ol-layer canvas,
+.geoapp-map-view--drawing {
+    cursor: crosshair;
+}
+
+.geoapp-map-view--drawing:focus-visible {
+    outline: 2px solid var(--theia-focusBorder);
+    outline-offset: -2px;
+}
+
+/* Réticule clavier centré pendant le tracé quand le canevas a le focus. */
+.geoapp-map-view--drawing:focus-visible::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 22px;
+    height: 22px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 5;
+    background:
+        linear-gradient(var(--theia-foreground), var(--theia-foreground)) center / 22px 2px no-repeat,
+        linear-gradient(var(--theia-foreground), var(--theia-foreground)) center / 2px 22px no-repeat,
+        linear-gradient(#ffffff, #ffffff) center / 26px 6px no-repeat,
+        linear-gradient(#ffffff, #ffffff) center / 6px 26px no-repeat;
+    opacity: 0.9;
+}
+
+/* Panneau étroit : ruban compact, boutons icônes libellés, tout accessible. */
+@container (max-width: 530px) {
+    .geoapp-map-area-strip {
+        gap: 4px;
+        padding: 3px 6px;
+    }
+
+    .geoapp-map-area-strip__btn-label {
+        display: none;
+    }
+
+    .geoapp-map-area-strip__text {
+        flex-basis: 100%;
+        font-size: 10px;
+    }
+}
+
+@container (max-width: 280px) {
+    .geoapp-map-area-strip {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: thin;
+    }
+
+    .geoapp-map-area-strip__text {
+        flex-basis: auto;
+        min-width: 120px;
+    }
+}
