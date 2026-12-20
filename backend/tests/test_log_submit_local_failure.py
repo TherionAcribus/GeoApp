@@ -170,3 +170,90 @@ def test_a_successful_send_marks_the_geocache_found(submitting_client, app):
         geocache = db.session.get(Geocache, app.geocache_id)
         assert geocache.found is True
         assert geocache.found_date.isoformat().startswith('2026-07-26')
+
+
+def test_a_failure_inside_store_submitted_log_still_returns_success(submitting_client, app, monkeypatch):
+    """L'insertion locale du log est best-effort : si elle échoue de l'intérieur
+    (ici la lecture du profil), la réponse reste un succès — sans `log` local."""
+    class _FailingAuthService(_FakeAuthService):
+        def get_auth_state(self, force_check: bool = False):
+            raise RuntimeError('profil indisponible')
+
+    monkeypatch.setattr(logs_bp, 'get_auth_service', lambda: _FailingAuthService())
+
+    response = _submit(submitting_client, app.geocache_id)
+
+    assert response.status_code == 200
+    assert response.get_json()['log_reference_code'] == 'GL7ABCDEF'
+    assert response.get_json()['log'] is None
+
+
+def test_a_failure_marking_gps_visits_still_returns_success(submitting_client, app, monkeypatch):
+    called = []
+
+    def boom(*args, **kwargs):
+        called.append(True)
+        raise RuntimeError('base verrouillée')
+
+    monkeypatch.setattr(logs_bp.gps_visit_store, 'mark_logged', boom)
+
+    response = _submit(submitting_client, app.geocache_id)
+
+    assert called, 'le rattrapage n-a pas ete exerce : le test ne prouverait rien'
+    assert response.status_code == 200
+    assert response.get_json()['log_reference_code'] == 'GL7ABCDEF'
+
+
+def test_a_failure_recording_trackable_actions_still_returns_success(submitting_client, app, monkeypatch):
+    called = []
+
+    def boom(*args, **kwargs):
+        called.append(True)
+        raise RuntimeError('base verrouillée')
+
+    monkeypatch.setattr(logs_bp.trackable_store, 'apply_cache_log_trackable_actions', boom)
+
+    response = _submit(submitting_client, app.geocache_id,
+                       trackables=[{'code': 'TBAAA1', 'action': 'none'}])
+
+    assert called, 'le rattrapage n-a pas ete exerce : le test ne prouverait rien'
+    assert response.status_code == 200
+    assert response.get_json()['log_reference_code'] == 'GL7ABCDEF'
+
+
+def test_a_failure_updating_profile_stats_still_returns_success(submitting_client, app, monkeypatch):
+    called = []
+
+    class _FailingStatsAuthService(_FakeAuthService):
+        def apply_submitted_log(self, **kwargs):
+            called.append(True)
+            raise RuntimeError('stats indisponibles')
+
+    monkeypatch.setattr(logs_bp, 'get_auth_service', lambda: _FailingStatsAuthService())
+
+    response = _submit(submitting_client, app.geocache_id)
+
+    assert called, 'le rattrapage n-a pas ete exerce : le test ne prouverait rien'
+    assert response.status_code == 200
+    assert response.get_json()['log_reference_code'] == 'GL7ABCDEF'
+
+
+def test_a_failure_recording_the_problem_on_gps_visits_still_returns_success(submitting_client, app, monkeypatch):
+    """Même exigence côté signalements : le marquage des visites GPS est best-effort."""
+    called = []
+
+    def boom(*args, **kwargs):
+        called.append(True)
+        raise RuntimeError('base verrouillée')
+
+    monkeypatch.setattr(logs_bp.gps_visit_store, 'mark_nm_logged', boom)
+
+    response = submitting_client.post(
+        f'/api/geocaches/{app.geocache_id}/logs/report-problem',
+        json={'category': 'needsMaintenance', 'text': 'Le couvercle est cassé.',
+              'date': '2026-09-27', 'main_log_type': 'found'},
+    )
+
+    assert called, 'le rattrapage n-a pas ete exerce : le test ne prouverait rien'
+    assert response.status_code == 200
+    assert response.get_json()['log_reference_code'] == 'GL7ABCDEF'

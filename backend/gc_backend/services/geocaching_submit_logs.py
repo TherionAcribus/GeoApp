@@ -194,7 +194,7 @@ class GeocachingSubmitLogsClient:
             data = resp.json() if resp.content else None
             token = data.get('csrfToken') if isinstance(data, dict) else None
             return token if isinstance(token, str) and token.strip() else None
-        except requests.RequestException as e:  # pragma: no cover
+        except requests.RequestException as e:
             logger.error('Failed to get CSRF token: %s', e)
             return None
 
@@ -239,7 +239,7 @@ class GeocachingSubmitLogsClient:
 
         try:
             resp = self.session.post(LOG_DRAFT_IMAGES_URL, headers=headers, files=files, timeout=60)
-        except requests.RequestException as e:  # pragma: no cover
+        except requests.RequestException as e:
             logger.error('Failed to upload log image %r: %s', filename, e)
             return {'ok': False, 'status': 0, 'error': str(e)}
 

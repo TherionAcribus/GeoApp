@@ -535,3 +535,39 @@ def test_geocache_log_connection_failure_is_before_response():
         submit(client)
 
     assert excinfo.value.outcome == 'network_failed_before_response'
+
+
+class _CsrfFailingSession:
+    """Session dont le GET du jeton CSRF échoue au niveau réseau."""
+
+    def __init__(self, exc):
+        self.headers = {}
+        self.exc = exc
+
+    def get(self, url, **kwargs):
+        raise self.exc
+
+    def post(self, url, **kwargs):  # pragma: no cover - jamais atteint sans jeton
+        raise AssertionError('aucun POST ne doit partir sans jeton CSRF')
+
+
+def test_a_network_failure_fetching_the_csrf_token_is_a_clean_failure():
+    """Le jeton CSRF est la première requête de tout envoi : sa coupure réseau
+    doit être un échec propre (None), pas une exception qui remonte."""
+    session = _CsrfFailingSession(requests.ConnectionError('connexion coupée'))
+    client = GeocachingSubmitLogsClient(session=session)
+
+    assert submit(client) is None
+    assert upload(client) is None
+
+
+def test_a_network_failure_during_image_upload_is_a_clean_failure():
+    """Pareil pour l'upload de photo : la coupure réseau rend un résultat en
+    échec exploitable par la route, pas une exception."""
+    session = _FailingSession(requests.ConnectionError('connexion coupée'))
+    client = GeocachingSubmitLogsClient(session=session)
+
+    result = upload(client)
+
+    assert result['ok'] is False
+    assert result['status'] == 0

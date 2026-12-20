@@ -502,7 +502,7 @@ def _store_submitted_log(geocache, *, log_reference_code, text, visited_date,
         geocache.update_favorites_percent()
         db.session.commit()
         return log
-    except Exception as e:  # pragma: no cover - insertion best-effort
+    except Exception as e:
         logger.warning('Could not store submitted log %s for %s locally: %s',
                        log_reference_code, geocache.gc_code, e)
         db.session.rollback()
@@ -611,7 +611,7 @@ def _mark_gps_visits_logged(gc_code: str, visited_date, log_reference_code=None)
             gc_code, visited_date,
             log_reference_code=log_reference_code, tz=gps_visit_store.get_local_tz(),
         )
-    except Exception as e:  # pragma: no cover - mise à jour best-effort
+    except Exception as e:
         logger.warning('Could not mark GPS visits as logged for %s: %s', gc_code, e)
         db.session.rollback()
 
@@ -1041,7 +1041,7 @@ def _submit_geocache_log_impl(geocache_id: int, data: dict):
             # Best-effort : le log est parti, un échec local ne doit pas le faire croire raté.
             try:
                 trackable_store.apply_cache_log_trackable_actions(gc_code, trackable_actions)
-            except Exception as e:  # pragma: no cover
+            except Exception as e:
                 logger.warning('Could not record trackable actions after log for %s: %s', gc_code, e)
                 db.session.rollback()
 
@@ -1064,7 +1064,7 @@ def _submit_geocache_log_impl(geocache_id: int, data: dict):
                 found=is_find_log,
                 used_favorite_point=bool(used_favorite_point),
             )
-        except Exception as e:  # pragma: no cover - mise à jour best-effort
+        except Exception as e:
             logger.warning('Could not update cached profile stats after log for %s: %s', gc_code, e)
 
         return jsonify({
@@ -1185,7 +1185,7 @@ def report_geocache_problem(geocache_id: int):
         try:
             gps_visit_store.mark_nm_logged(gc_code, visited_date, log_reference_code,
                                            tz=gps_visit_store.get_local_tz())
-        except Exception as e:  # pragma: no cover - mise à jour best-effort
+        except Exception as e:
             logger.warning('Could not record problem report on GPS visits for %s: %s', gc_code, e)
             db.session.rollback()
 
