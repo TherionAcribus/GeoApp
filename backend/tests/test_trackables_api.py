@@ -1163,3 +1163,104 @@ def test_concurrent_stale_refreshes_coalesce(threaded_app, monkeypatch):
     for body in bodies:
         assert body['success'] is True
         assert [t['reference_code'] for t in body['trackables']] == ['TBAAA1']
+
+
+# -------------------- Réponse incomprise : réconciliation (défaut du point 4)
+
+def _unrecognized_result(trackable_log_client, fake_network, monkeypatch, *, details,
+                         result=None):
+    """Simule une réponse reçue mais sans logReferenceCode ni refus structuré :
+    le site a pu enregistrer le log (forme changée, 5xx) comme ne pas l'avoir fait."""
+    monkeypatch.setattr(trackables_bp, 'get_auth_service', lambda: _FakeAuthService())
+    fake = fake_network(
+        log_info=TrackableLogPageInfo(reference_code='TBBAQ0Z', allowed_log_type_ids=[4, 13, 19, 48],
+                                      current_geocache_code='GC1E51'),
+        details=details,
+    )
+    trackable_log_client.sent['result'] = result or {'ok': True, 'status': 200, 'body': 'forme inconnue'}
+    return fake
+
+
+def test_unrecognized_response_reconciles_a_log_that_actually_landed(app, trackable_log_client, fake_network, monkeypatch):
+    """Un 200 sans reference ni refus structuré — exactement le scénario de juin 2026
+    côté caches — n'est PAS un refus ferme : la fiche est relue, le log retrouvé."""
+    _unrecognized_result(trackable_log_client, fake_network, monkeypatch,
+                         details=TrackableDetails(reference_code='TBBAQ0Z', logs=[_log_entry()]))
+    trackable_store.save_cache_inventory('GC1E51', [TrackableSummary(reference_code='TBBAQ0Z')])
+
+    response = _post_tb_log(trackable_log_client)
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body['reconciled'] == 'confirmed'
+    assert body['log_reference_code'] == 'TL9XYZ'
+    assert trackable_log_client.sent['count'] == 1
+
+
+def test_unrecognized_response_without_matching_log_reports_absent(app, trackable_log_client, fake_network, monkeypatch):
+    """La réponse était incomprise mais rien n'a été enregistré : échec ferme,
+    le renvoi est sans risque — c'est la réconciliation qui le prouve, pas la forme."""
+    _unrecognized_result(trackable_log_client, fake_network, monkeypatch,
+                         details=TrackableDetails(reference_code='TBBAQ0Z', logs=[]))
+
+    response = _post_tb_log(trackable_log_client)
+
+    assert response.status_code == 502
+    body = response.get_json()
+    assert body['error'] == 'submit_failed'
+    assert body['reconciled'] == 'absent'
+
+
+def test_unrecognized_response_with_unreadable_details_is_ambiguous(app, trackable_log_client, fake_network, monkeypatch):
+    """Impossible de trancher : jamais d'échec ferme — l'utilisateur vérifie à la main."""
+    _unrecognized_result(trackable_log_client, fake_network, monkeypatch,
+                         details=TrackableError('boom'))
+
+    response = _post_tb_log(trackable_log_client)
+
+    assert response.status_code == 502
+    body = response.get_json()
+    assert body['error'] == 'unknown_remote_outcome'
+    assert body['reconciled'] == 'ambiguous'
+    assert body['trackable_url'].endswith('tracker=TBBAQ0Z')
+
+
+def test_a_500_response_is_reconciled_too(app, trackable_log_client, fake_network, monkeypatch):
+    """Un 5xx peut suivre l'enregistrement : même logique que le 200 incompris."""
+    _unrecognized_result(trackable_log_client, fake_network, monkeypatch,
+                         details=TrackableDetails(reference_code='TBBAQ0Z', logs=[_log_entry()]),
+                         result={'ok': False, 'status': 500, 'body': 'Internal Server Error'})
+    trackable_store.save_cache_inventory('GC1E51', [TrackableSummary(reference_code='TBBAQ0Z')])
+
+    response = _post_tb_log(trackable_log_client)
+
+    assert response.status_code == 200
+    assert response.get_json()['reconciled'] == 'confirmed'
+
+
+def test_a_structured_refusal_stays_firm_without_reconciliation(app, trackable_log_client, fake_network, monkeypatch):
+    """Le site dit non explicitement : c'est définitif — inutile de relire la fiche."""
+    fake = _unrecognized_result(trackable_log_client, fake_network, monkeypatch,
+                                details=TrackableDetails(reference_code='TBBAQ0Z', logs=[]),
+                                result={'ok': False, 'status': 200, 'error_message': 'Invalid tracking code'})
+
+    response = _post_tb_log(trackable_log_client)
+
+    assert response.status_code == 502
+    body = response.get_json()
+    assert body['error'] == 'submit_rejected'
+    assert 'reconciled' not in body
+    assert not any(name == 'details' for name, _ in fake.calls), 'un refus ferme ne doit pas relire la fiche'
+
+
+def test_a_bare_4xx_stays_firm_without_reconciliation(app, trackable_log_client, fake_network, monkeypatch):
+    """Un 4xx sans enveloppe : rejeté avant traitement, rien n'a été créé."""
+    fake = _unrecognized_result(trackable_log_client, fake_network, monkeypatch,
+                                details=TrackableDetails(reference_code='TBBAQ0Z', logs=[]),
+                                result={'ok': False, 'status': 403, 'body': 'Forbidden'})
+
+    response = _post_tb_log(trackable_log_client)
+
+    assert response.status_code == 502
+    assert response.get_json()['error'] == 'submit_rejected'
+    assert not any(name == 'details' for name, _ in fake.calls)

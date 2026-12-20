@@ -33,7 +33,7 @@ from ..services.geocaching_logs import (
     GeocachingLogsClient,
     GeocachingLogsError,
 )
-from ..services.geocaching_submit_logs import GeocachingSubmitLogsClient, LogSubmitNetworkError
+from ..services.geocaching_submit_logs import GeocachingSubmitLogsClient, LogSubmitNetworkError, is_firm_gc_refusal
 from ..services.geocaching_trackables import CACHE_LOG_TRACKABLE_ACTIONS, is_public_code, normalize_code
 from ..services import gps_visit_store, my_found_dates, trackable_store
 from ..services.log_problems import PROBLEM_CATEGORIES, PROBLEM_LOG_TYPE_LABELS, validate_problem
@@ -647,30 +647,6 @@ def _looks_like_already_logged(result) -> bool:
     return False
 
 
-def _is_firm_gc_refusal(result) -> bool:
-    """
-    La réponse de Geocaching.com prouve-t-elle que le log n'a PAS été créé ?
-
-    Ferme dans deux cas seulement :
-
-    - le site a répondu par une enveloppe d'erreur structurée (`error_message`/
-      `error_code` tRPC) : c'est un refus explicite, rien n'a été enregistré ;
-    - un 4xx sans enveloppe : la requête a été rejetée avant traitement (WAF,
-      endpoint déplacé, corps invalide) — pas après la création du log.
-
-    Tout le reste est incertain : un 200 dont la forme n'est pas reconnue (le
-    site a déjà changé la forme de sa réponse une fois, cf. juin 2026 — les logs
-    étaient créés mais passaient pour refusés) ou un 5xx peut suivre la création.
-    Les classer en échec ferme inviterait à renvoyer un doublon.
-    """
-    if not isinstance(result, dict):
-        return False
-    if result.get('error_message') or result.get('error_code'):
-        return True
-    status = result.get('status')
-    return isinstance(status, int) and not isinstance(status, bool) and 400 <= status < 500
-
-
 def _gc_refusal_payload(result) -> dict:
     """
     Réponse d'échec ferme après un refus explicite de Geocaching.com.
@@ -1002,7 +978,7 @@ def _submit_geocache_log_impl(geocache_id: int, data: dict):
                     'error_code': 'ALREADY_LOGGED',
                     'gc_response': result,
                 }), 409
-            if not _is_firm_gc_refusal(result):
+            if not is_firm_gc_refusal(result):
                 # Réponse reçue mais incomprise (forme changée, 5xx…) : le log a pu
                 # être créé — jamais d'échec ferme ici, ça inviterait au doublon.
                 return jsonify({
@@ -1164,7 +1140,7 @@ def report_geocache_problem(geocache_id: int):
         if not result:
             return jsonify({'error': 'Failed to submit problem report to Geocaching.com'}), 502
         if not isinstance(result, dict) or not result.get('logReferenceCode'):
-            if not _is_firm_gc_refusal(result):
+            if not is_firm_gc_refusal(result):
                 # Même logique que le log principal : réponse incomprise = peut-être créé.
                 return jsonify({
                     'error': 'Geocaching.com response not recognized',

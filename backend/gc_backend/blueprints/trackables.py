@@ -38,6 +38,7 @@ from ..services.geocaching_submit_logs import (
     TRACKABLE_LOG_TYPES_NEEDING_GEOCACHE,
     GeocachingSubmitLogsClient,
     LogSubmitNetworkError,
+    is_firm_gc_refusal,
 )
 from ..services.geocaching_trackables import (
     TRACKABLE_LOG_TYPE_LABELS,
@@ -622,13 +623,23 @@ def _submit_validated_trackable_log(code: str, *, tracking_code, log_type_id: in
                 'error_message': "Échec de l'envoi du log vers Geocaching.com."}, 502
 
     log_reference_code = result.get('logReferenceCode')
-    if not log_reference_code:
+    if log_reference_code:
+        return _success_payload(code, log_type_id, geocache_code, log_reference_code,
+                                tracking_code=tracking_code), 200
+
+    if is_firm_gc_refusal(result):
         return {'success': False, 'error': 'submit_rejected',
                 'error_message': result.get('error_message') or "Geocaching.com n'a pas accepté le log.",
                 'gc_response': result}, 502
 
-    return _success_payload(code, log_type_id, geocache_code, log_reference_code,
-                            tracking_code=tracking_code), 200
+    # Réponse reçue mais incomprise (forme changée — cf. juin 2026 —, 5xx…) : le
+    # log a pu être créé, comme après une coupure réseau. Un refus ferme ici
+    # inviterait à renvoyer un doublon : on réconcilie avec les logs récents du TB.
+    verdict, entry = _reconcile_submitted_log(code, log_type_id, text, visited_date)
+    return _reconciled_outcome_response(
+        code, log_type_id,
+        verdict=verdict, entry=entry, geocache_code=geocache_code, tracking_code=tracking_code,
+    )
 
 
 def _classify_network_outcome(code: str, exc: LogSubmitNetworkError, *,
@@ -649,6 +660,17 @@ def _classify_network_outcome(code: str, exc: LogSubmitNetworkError, *,
         }, 502
 
     verdict, entry = _reconcile_submitted_log(code, log_type_id, text, visited_date)
+    return _reconciled_outcome_response(
+        code, log_type_id,
+        verdict=verdict, entry=entry, geocache_code=geocache_code, tracking_code=tracking_code,
+    )
+
+
+def _reconciled_outcome_response(code: str, log_type_id: int, *,
+                                 verdict: str, entry, geocache_code, tracking_code) -> tuple[dict, int]:
+    """(payload, statut) pour un verdict de réconciliation — coupures réseau et
+    réponses incomprises partagent exactement cette logique : dans les deux cas,
+    le log a pu être créé sans qu'on puisse le savoir d'emblée."""
     if verdict == 'confirmed':
         return _success_payload(code, log_type_id, geocache_code, entry.log_reference_code,
                                 tracking_code=tracking_code, reconciled='confirmed'), 200
