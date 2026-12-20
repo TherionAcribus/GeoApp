@@ -948,16 +948,29 @@ def _submit_geocache_log_impl(geocache_id: int, data: dict):
             }), 502
 
         if is_find_log:
-            geocache.found = True
-            # On stocke la date de visite envoyée avec le log, pas l'instant de
-            # soumission : loguer aujourd'hui une sortie de la semaine dernière
-            # doit laisser la base locale d'accord avec Geocaching.com.
-            # Datetime naïf à minuit, comme le scraper (cf. scraper.py, "Logged on:").
-            geocache.found_date = datetime.combine(visited_date, time_type.min)
-            # Les copies de la cache dans d'autres zones suivent (ajout d'une sortie à une zone).
-            mark_found_everywhere(gc_code, geocache.found_date)
-            db.session.commit()
-            ArchiveService.sync_from_geocache(geocache)
+            # Le log est publié sur Geocaching.com : tout ce qui suit est du
+            # bookkeeping local, best-effort. Un échec ici (base verrouillée au
+            # commit, disque plein sur l'archive…) ne doit surtout pas remonter :
+            # la route répondrait 500 alors que le log est parti — le point de
+            # départ exact d'un renvoi en doublon.
+            try:
+                geocache.found = True
+                # On stocke la date de visite envoyée avec le log, pas l'instant de
+                # soumission : loguer aujourd'hui une sortie de la semaine dernière
+                # doit laisser la base locale d'accord avec Geocaching.com.
+                # Datetime naïf à minuit, comme le scraper (cf. scraper.py, "Logged on:").
+                geocache.found_date = datetime.combine(visited_date, time_type.min)
+                # Les copies de la cache dans d'autres zones suivent (ajout d'une sortie à une zone).
+                mark_found_everywhere(gc_code, geocache.found_date)
+                db.session.commit()
+            except Exception as e:
+                logger.warning('Could not mark %s as found locally after its log: %s', gc_code, e)
+                db.session.rollback()
+            try:
+                ArchiveService.sync_from_geocache(geocache)
+            except Exception as e:
+                logger.warning('Could not sync archive for %s after its log: %s', gc_code, e)
+                db.session.rollback()
 
         if trackable_actions:
             # Best-effort : le log est parti, un échec local ne doit pas le faire croire raté.
@@ -1001,10 +1014,18 @@ def _submit_geocache_log_impl(geocache_id: int, data: dict):
             'found_date': geocache.found_date.isoformat() if geocache.found_date else None,
         })
 
-    except Exception as e:  # pragma: no cover
-        logger.error('Error submitting log for geocache %s: %s', geocache_id, e)
+    except Exception as e:
+        # Erreur inattendue n'importe où dans la chaîne : impossible de savoir si
+        # elle a eu lieu avant ou après l'envoi vers Geocaching.com. Relancer
+        # produirait un 500 non structuré, que le frontend classe en échec ferme —
+        # l'utilisateur renverrait alors un log peut-être déjà publié. La prudence
+        # impose « incertain » ; la trace part dans les journaux pour le diagnostic.
+        logger.exception('Error submitting log for geocache %s: %s', geocache_id, e)
         db.session.rollback()
-        raise
+        return jsonify({
+            'error': 'Unexpected error during log submission',
+            'error_code': 'UNKNOWN_REMOTE_OUTCOME',
+        }), 502
 
 
 #: Borne du texte d'un signalement (même limite que le texte d'un log).
@@ -1109,10 +1130,15 @@ def report_geocache_problem(geocache_id: int):
             'log_reference_code': log_reference_code,
             'log': stored_log.to_dict() if stored_log else None,
         })
-    except Exception as e:  # pragma: no cover
-        logger.error('Error reporting a problem for geocache %s: %s', geocache_id, e)
+    except Exception as e:
+        # Même logique que le log principal : un 500 non structuré serait classé
+        # en échec ferme alors que le signalement a pu partir — « incertain ».
+        logger.exception('Error reporting a problem for geocache %s: %s', geocache_id, e)
         db.session.rollback()
-        raise
+        return jsonify({
+            'error': 'Unexpected error during problem report',
+            'error_code': 'UNKNOWN_REMOTE_OUTCOME',
+        }), 502
 
 
 # Le pacing des requêtes vers Geocaching.com est désormais assuré par le
