@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 import requests
+import urllib3.exceptions as urllib3_exc
 
 from gc_backend.services import geocaching_submit_logs
 from gc_backend.services.geocaching_submit_logs import (
@@ -460,9 +461,15 @@ def test_read_timeout_is_an_unknown_remote_outcome_without_retry():
     assert session.post_calls == 1
 
 
+def _refused_connection_error():
+    """Forme réelle d'un refus de connexion : MaxRetryError(reason=NewConnectionError)."""
+    reason = urllib3_exc.NewConnectionError(None, 'Failed to establish a new connection: [Errno 111] Connection refused')
+    return requests.ConnectionError(urllib3_exc.MaxRetryError(None, TRPC_CREATE_GEOCACHE_LOG_URL, reason))
+
+
 def test_connection_error_is_a_failure_before_response():
     """Connexion impossible : la requête n'a sans doute jamais quitté la machine."""
-    session = _FailingSession(requests.ConnectionError('connection refused'))
+    session = _FailingSession(_refused_connection_error())
     client = GeocachingSubmitLogsClient(session=session)
 
     with pytest.raises(LogSubmitNetworkError) as excinfo:
@@ -487,7 +494,7 @@ def test_geocache_log_network_failure_is_ambiguous_too():
 
 
 def test_geocache_log_connection_failure_is_before_response():
-    session = _FailingSession(requests.ConnectionError('connection refused'))
+    session = _FailingSession(_refused_connection_error())
     client = GeocachingSubmitLogsClient(session=session)
 
     with pytest.raises(LogSubmitNetworkError) as excinfo:

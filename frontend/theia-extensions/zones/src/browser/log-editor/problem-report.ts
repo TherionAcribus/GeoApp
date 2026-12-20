@@ -253,6 +253,11 @@ export async function submitProblemReport(
         if (errorCode === 'UNKNOWN_REMOTE_OUTCOME') {
             return { status: 'uncertain', error: 'Réponse perdue : le signalement a peut-être été créé.' };
         }
+        // Connexion vers Geocaching.com impossible : rien n'est parti, le
+        // signalement peut être renvoyé sans risque — échec ferme, pas incertain.
+        if (errorCode === 'NETWORK_FAILED_BEFORE_RESPONSE') {
+            return { status: 'failed', error: 'Geocaching.com injoignable : rien n\'a été envoyé, le renvoi est sans risque.' };
+        }
         const detail = typeof body?.error === 'string' ? ` : ${body.error}` : '';
         return { status: 'failed', error: `Signalement refusé${detail}` };
     } catch {

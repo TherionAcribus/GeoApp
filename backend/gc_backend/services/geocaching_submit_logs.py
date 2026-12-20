@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import json
 import logging
+import socket
 import threading
 from datetime import date as date_type
 from datetime import datetime, time
 from time import monotonic
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 from weakref import WeakKeyDictionary
 
 import requests
+import urllib3.exceptions
 
 from .geocaching_auth import GEOAPP_USER_AGENT, get_auth_service
 
@@ -43,6 +45,55 @@ class LogSubmitNetworkError(RuntimeError):
     def __init__(self, message: str, *, outcome: str) -> None:
         super().__init__(message)
         self.outcome = outcome
+
+
+def _iter_error_chain(exc: BaseException) -> Iterator[BaseException]:
+    """
+    Déroule une exception et tout ce qu'elle embarque.
+
+    requests emballe l'erreur urllib3 dans ses args et urllib3 la sienne dans
+    l'attribut ``reason`` de `MaxRetryError` (pas dans ses args) : il faut
+    inspecter les deux, plus les causes/contextes classiques.
+    """
+    seen: set[int] = set()
+    stack: list[BaseException] = [exc]
+    while stack:
+        current = stack.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        yield current
+        nested: list[Any] = [current.__cause__, current.__context__, getattr(current, 'reason', None)]
+        nested.extend(current.args)
+        stack.extend(item for item in nested if isinstance(item, BaseException))
+
+
+def connection_failed_before_send(exc: BaseException) -> bool:
+    """
+    Vrai si la preuve existe que la requête n'a jamais quitté la machine.
+
+    requests remonte ``ConnectionError`` pour deux familles bien distinctes :
+
+    - l'établissement de la connexion a échoué (DNS, refus, timeout de
+      connexion) : urllib3 le signale en `NewConnectionError` /
+      `ConnectTimeoutError` — aucun octet de la requête n'est parti,
+      réessayer est sans risque ;
+    - la connexion, une fois établie, s'est cassée (reset, « Remote end
+      closed connection », `ProtocolError`…) : le serveur a pu recevoir et
+      traiter la requête — l'issue est inconnue.
+
+    Sans preuve d'échec à la connexion, on choisit la prudence : incertain.
+    """
+    before_send_types = (
+        # ConnectTimeoutError couvre NewConnectionError et NameResolutionError,
+        # qui en héritent — listés quand même pour la lisibilité.
+        urllib3.exceptions.ConnectTimeoutError,
+        urllib3.exceptions.NewConnectionError,
+        socket.gaierror,
+        ConnectionRefusedError,
+        requests.ConnectTimeout,
+    )
+    return any(isinstance(err, before_send_types) for err in _iter_error_chain(exc))
 
 # Le jeton CSRF est lié à la session (à ses cookies), pas à un appel : le redemander avant
 # chaque log et chaque image doublait le nombre de requêtes vers Geocaching.com sur un lot
@@ -598,15 +649,24 @@ class GeocachingSubmitLogsClient:
         """
         try:
             resp = self.session.post(url, params=params, json=payload, headers=headers, timeout=60)
-        except requests.ConnectionError as e:  # pragma: no cover
-            # Connexion impossible (DNS, refusé, timeout de connexion) : la
-            # requête n'a sans doute jamais atteint le serveur.
+        except requests.ConnectionError as e:
+            if connection_failed_before_send(e):
+                # Connexion impossible (DNS, refusé, timeout de connexion) : la
+                # requête n'a pas pu partir, réessayer est sans risque.
+                logger.error('Failed to submit log for %s: %s', gc_code, type(e).__name__)
+                raise LogSubmitNetworkError(
+                    f'Connexion impossible pour {gc_code} ({type(e).__name__})',
+                    outcome='network_failed_before_response',
+                ) from e
+            # Connexion établie puis cassée (reset, « Remote end closed connection »…) :
+            # ConnectionError ne veut PAS dire « rien n'est parti » — le serveur a pu
+            # recevoir et traiter la requête entière avant que ça coupe.
             logger.error('Failed to submit log for %s: %s', gc_code, type(e).__name__)
             raise LogSubmitNetworkError(
-                f'Connexion coupée avant la réponse pour {gc_code} ({type(e).__name__})',
-                outcome='network_failed_before_response',
+                f'Connexion coupée après établissement pour {gc_code} ({type(e).__name__})',
+                outcome='unknown_remote_outcome',
             ) from e
-        except requests.RequestException as e:  # pragma: no cover
+        except requests.RequestException as e:
             # ReadTimeout & co : la requête a pu être traitée côté serveur.
             logger.error('Failed to submit log for %s: %s', gc_code, type(e).__name__)
             raise LogSubmitNetworkError(
