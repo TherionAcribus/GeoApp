@@ -137,6 +137,15 @@ async function submitOneLogWithTimeout(
             };
         }
 
+        // Le site a répondu mais sa réponse n'est pas reconnue (forme changée, 5xx…) :
+        // le log a pu être créé — même prudence qu'une réponse perdue.
+        if (errorCode === 'GC_UNRECOGNIZED_RESPONSE') {
+            return {
+                retriable: false,
+                result: { ok: false, ambiguous: true, error: 'Réponse de Geocaching.com incomprise : le log a peut-être été créé.' },
+            };
+        }
+
         // L'envoi du premier essai n'a toujours pas fini côté backend après l'attente
         // (cas très lent, jeton CSRF renouvelé en vol…) : son issue reste inconnue.
         if (errorCode === 'OPERATION_IN_FLIGHT') {

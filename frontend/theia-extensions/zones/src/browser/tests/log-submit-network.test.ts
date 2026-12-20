@@ -60,6 +60,26 @@ async function testOperationInFlightIsAmbiguous(): Promise<void> {
     assert.equal(result.ambiguous, true);
 }
 
+async function testUnrecognizedResponseIsAmbiguous(): Promise<void> {
+    // Forme de réponse changée ou 5xx côté site : le log a pu être créé.
+    const result = await submitWith(async () => jsonResponse(502, {
+        error: 'Geocaching.com response not recognized',
+        error_code: 'GC_UNRECOGNIZED_RESPONSE',
+    }));
+    assert.equal(result.ok, false);
+    assert.equal(result.ambiguous, true);
+}
+
+async function testMissingLogReferenceIsAFirmFailure(): Promise<void> {
+    // Refus structuré du site : rien n'a été créé, le renvoi est sans risque.
+    const result = await submitWith(async () => jsonResponse(502, {
+        error: 'Geocaching.com did not return a logReferenceCode',
+        error_code: 'GC_MISSING_LOG_REFERENCE',
+    }));
+    assert.equal(result.ok, false);
+    assert.ok(!result.ambiguous);
+}
+
 async function testSuccessReturnsTheReferenceCode(): Promise<void> {
     const result = await submitWith(async () => jsonResponse(200, { log_reference_code: 'GL123ABC' }));
     assert.equal(result.ok, true);
@@ -109,6 +129,8 @@ async function run(): Promise<void> {
     await testNetworkFailedBeforeResponseIsAFirmFailure();
     await testUnknownRemoteOutcomeIsAmbiguous();
     await testOperationInFlightIsAmbiguous();
+    await testUnrecognizedResponseIsAmbiguous();
+    await testMissingLogReferenceIsAFirmFailure();
     await testSuccessReturnsTheReferenceCode();
     await testAlreadyLoggedIsNotAmbiguous();
     await testRetryAfterNetworkErrorReusesTheOperationId();
