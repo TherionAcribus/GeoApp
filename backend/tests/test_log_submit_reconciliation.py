@@ -315,3 +315,120 @@ def test_markdown_and_rendered_text_reconcile(client, app, monkeypatch):
 
     assert response.status_code == 200
     assert response.get_json()['reconciled'] == 'confirmed'
+
+
+# -- Signalements (Needs Maintenance / Needs Archived) : même réconciliation --------
+
+
+def _report(client, geocache_id, **overrides):
+    payload = {'category': 'needsMaintenance', 'text': 'Couvercle cassé.', 'date': '2026-07-26',
+               'main_log_type': 'found'}
+    payload.update(overrides)
+    return client.post(f'/api/geocaches/{geocache_id}/logs/report-problem', json=payload)
+
+
+def _nm_entry(**overrides):
+    """Le signalement NM tel que le logbook le rapporterait."""
+    base = dict(
+        external_id='1336648440',
+        author='Therion',
+        author_guid='guid-moi',
+        text='Couvercle cassé.',
+        date=datetime(2026, 7, 26),
+        log_type='Needs Maintenance',
+        is_favorite=False,
+    )
+    base.update(overrides)
+    return GeocacheLogData(**base)
+
+
+def test_report_unrecognized_response_confirmed_joins_success(client, app, monkeypatch):
+    """Le signalement est retrouvé dans le logbook : succès complet, comme si la
+    réponse avait été reconnue — le log est inséré en base."""
+    _gc_result(monkeypatch, {'ok': True, 'status': 200, 'body': 'forme inconnue'})
+    _install_logbook(monkeypatch, result=_own_logbook(_nm_entry()))
+
+    response = _report(client, app.geocache_id)
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body['submitted'] is True
+    assert body['reconciled'] == 'confirmed'
+    assert body['log_reference_code'] == '1336648440'
+    assert body['log'] is not None
+
+
+def test_report_unrecognized_response_absent_is_firm(client, app, monkeypatch):
+    _gc_result(monkeypatch, {'ok': True, 'status': 200, 'body': 'forme inconnue'})
+    _install_logbook(monkeypatch, result=_own_logbook())
+
+    response = _report(client, app.geocache_id)
+
+    assert response.status_code == 502
+    body = response.get_json()
+    assert body['error_code'] == 'GC_SUBMIT_FAILED'
+    assert body['reconciled'] == 'absent'
+
+
+def test_report_without_decisive_proof_stays_uncertain(client, app, monkeypatch):
+    _gc_result(monkeypatch, {'ok': True, 'status': 200, 'body': 'forme inconnue'})
+    _install_logbook(monkeypatch, error=GeocachingLogsError('boom'))
+
+    response = _report(client, app.geocache_id)
+
+    assert response.get_json()['error_code'] == 'GC_UNRECOGNIZED_RESPONSE'
+
+
+def test_report_network_cut_confirmed_joins_success(client, app, monkeypatch):
+    _gc_network_cut(monkeypatch)
+    _install_logbook(monkeypatch, result=_own_logbook(_nm_entry()))
+
+    response = _report(client, app.geocache_id)
+
+    assert response.status_code == 200
+    assert response.get_json()['reconciled'] == 'confirmed'
+
+
+def test_report_network_cut_absent_is_firm(client, app, monkeypatch):
+    _gc_network_cut(monkeypatch)
+    _install_logbook(monkeypatch, result=_own_logbook())
+
+    response = _report(client, app.geocache_id)
+
+    assert response.status_code == 502
+    assert response.get_json()['error_code'] == 'GC_SUBMIT_FAILED'
+
+
+def test_the_main_log_does_not_confirm_the_problem_report(client, app, monkeypatch):
+    """Cas réel du chaînage : le log principal (« Found it », même jour, même
+    auteur, texte parfois proche) est dans le logbook — il ne doit JAMAIS valider
+    le signalement NM, qui est un autre type de log."""
+    _gc_result(monkeypatch, {'ok': True, 'status': 200, 'body': 'forme inconnue'})
+    _install_logbook(monkeypatch, result=_own_logbook(
+        _log_entry(log_type='Found it', text='Couvercle cassé.', date=datetime(2026, 7, 26))))
+
+    response = _report(client, app.geocache_id)
+
+    assert response.get_json()['error_code'] == 'GC_SUBMIT_FAILED'
+
+
+def test_report_refusal_stays_firm_without_reconciliation(client, app, monkeypatch):
+    """Un refus structuré reste un refus : pas de relecture, la réconciliation
+    ne concerne que les issues incertaines."""
+    calls = {'count': 0}
+
+    class _CountingLogsClient:
+        def fetch_logbook(self, gc_code, **kwargs):
+            calls['count'] += 1
+            return _own_logbook()
+
+    monkeypatch.setattr(logs_bp, 'GeocachingLogsClient', lambda *a, **k: _CountingLogsClient())
+    _gc_result(monkeypatch, {
+        'ok': False, 'status': 200, 'error_http_status': 400,
+        'error_code': 'BAD_USER_INPUT', 'error_message': 'Cannot report',
+    })
+
+    response = _report(client, app.geocache_id)
+
+    assert response.get_json()['error_code'] == 'GC_MISSING_LOG_REFERENCE'
+    assert calls['count'] == 0

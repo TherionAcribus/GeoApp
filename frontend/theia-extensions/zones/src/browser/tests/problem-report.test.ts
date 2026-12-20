@@ -12,6 +12,7 @@ import {
     problemCategoryRefusal,
     sanitizeProblemReports,
     validateProblemReports,
+    submitProblemReport,
 } from '../log-editor/problem-report';
 import { GeocacheListItem, LogTypeValue, ProblemReport, ProblemSubmitStatus } from '../log-editor/types';
 
@@ -91,11 +92,64 @@ function testSanitize(): void {
     assert.deepEqual(sanitizeProblemReports(undefined, new Set([1])), { reports: {}, status: {}, references: {} });
 }
 
-testRefusals();
-testDefaultText();
-testPending();
-testValidation();
-testSummaryLines();
-testSanitize();
 
-console.log('problem-report tests passed');
+// -- Classification réseau du signalement -----------------------------------------
+
+// Le module utilise les globaux du navigateur : minuteurs et fetch.
+(global as any).window = (global as any).window || { setTimeout, clearTimeout };
+
+function jsonResponse(status: number, body: unknown): Response {
+    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+async function reportWith(responder: () => Promise<Response>) {
+    const original = (global as any).fetch;
+    (global as any).fetch = () => responder();
+    try {
+        return await submitProblemReport('http://backend', 42, {
+            category: 'needsMaintenance', text: 'Cassé', date: '2026-07-26', mainLogType: 'found',
+        });
+    } finally {
+        (global as any).fetch = original;
+    }
+}
+
+async function testNetworkClassification(): Promise<void> {
+    // Succès — direct ou réconcilié, même contrat : log_reference_code au premier niveau.
+    const ok = await reportWith(async () => jsonResponse(200, {
+        submitted: true, log_reference_code: '1336648440', reconciled: 'confirmed',
+    }));
+    assert.equal(ok.status, 'ok');
+    assert.equal(ok.logReferenceCode, '1336648440');
+
+    // GC_SUBMIT_FAILED : la relecture du logbook prouve que rien n'a été créé —
+    // échec FERME malgré la réponse incomprise, jamais uncertain.
+    const absent = await reportWith(async () => jsonResponse(502, {
+        error: 'no matching log', error_code: 'GC_SUBMIT_FAILED', reconciled: 'absent',
+    }));
+    assert.equal(absent.status, 'failed');
+    assert.match(absent.error || '', /rien n'a été créé/);
+
+    // L'incertain reste incertain : jamais de renvoi à l'aveugle.
+    const uncertain = await reportWith(async () => jsonResponse(502, {
+        error: 'x', error_code: 'GC_UNRECOGNIZED_RESPONSE',
+    }));
+    assert.equal(uncertain.status, 'uncertain');
+}
+
+async function run(): Promise<void> {
+    await testNetworkClassification();
+    testRefusals();
+    testDefaultText();
+    testPending();
+    testValidation();
+    testSummaryLines();
+    testSanitize();
+    console.log('problem-report tests passed');
+}
+
+run().catch(error => {
+    console.error(error);
+    process.exit(1);
+});
+

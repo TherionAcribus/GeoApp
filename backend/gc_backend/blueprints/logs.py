@@ -1240,23 +1240,53 @@ def report_geocache_problem(geocache_id: int):
                 visited_date=visited_date,
             )
         except LogSubmitNetworkError as e:
-            error_code = ('UNKNOWN_REMOTE_OUTCOME' if e.outcome == 'unknown_remote_outcome'
-                          else 'NETWORK_FAILED_BEFORE_RESPONSE')
-            return jsonify({
-                'error': 'Problem report interrupted by a network error',
-                'error_code': error_code,
-            }), 502
+            if e.outcome == 'network_failed_before_response':
+                return jsonify({
+                    'error': 'Problem report interrupted by a network error',
+                    'error_code': 'NETWORK_FAILED_BEFORE_RESPONSE',
+                }), 502
+            # Coupure en vol : comme pour le log principal, on relit le logbook
+            # avant de conclure — le signalement a pu être enregistré.
+            verdict, entry = _reconcile_submitted_cache_log(
+                gc_code, category.log_type_id, text, visited_date)
+            if verdict == 'confirmed':
+                # Pas de return : on rejoint le chemin de succès ci-dessous.
+                result = {'ok': True, 'logReferenceCode': entry.external_id, 'reconciled': 'confirmed'}
+            elif verdict == 'absent':
+                return jsonify({
+                    'error': 'Problem report interrupted, and no matching log in the logbook',
+                    'error_code': 'GC_SUBMIT_FAILED',
+                    'reconciled': 'absent',
+                }), 502
+            else:
+                return jsonify({
+                    'error': 'Problem report interrupted by a network error',
+                    'error_code': 'UNKNOWN_REMOTE_OUTCOME',
+                }), 502
         if not result:
             return jsonify({'error': 'Failed to submit problem report to Geocaching.com'}), 502
         if not isinstance(result, dict) or not result.get('logReferenceCode'):
-            if not is_firm_gc_refusal(result):
-                # Même logique que le log principal : réponse incomprise = peut-être créé.
+            if is_firm_gc_refusal(result):
+                return jsonify(_gc_refusal_payload(result)), 502
+            # Même logique que le log principal : réponse incomprise = peut-être
+            # créé — la relecture du logbook tranche avant de conclure.
+            verdict, entry = _reconcile_submitted_cache_log(
+                gc_code, category.log_type_id, text, visited_date)
+            if verdict == 'confirmed':
+                result = {'ok': True, 'logReferenceCode': entry.external_id, 'reconciled': 'confirmed'}
+            elif verdict == 'absent':
+                return jsonify({
+                    'error': 'Geocaching.com response not recognized, and no matching log in the logbook',
+                    'error_code': 'GC_SUBMIT_FAILED',
+                    'reconciled': 'absent',
+                    'gc_response': result,
+                }), 502
+            else:
                 return jsonify({
                     'error': 'Geocaching.com response not recognized',
                     'error_code': 'GC_UNRECOGNIZED_RESPONSE',
                     'gc_response': result,
                 }), 502
-            return jsonify(_gc_refusal_payload(result)), 502
 
         log_reference_code = result.get('logReferenceCode')
         stored_log = _store_submitted_log(
@@ -1274,7 +1304,7 @@ def report_geocache_problem(geocache_id: int):
             logger.warning('Could not record problem report on GPS visits for %s: %s', gc_code, e)
             db.session.rollback()
 
-        return jsonify({
+        payload = {
             'geocache_id': geocache_id,
             'gc_code': gc_code,
             'submitted': True,
@@ -1282,7 +1312,10 @@ def report_geocache_problem(geocache_id: int):
             'log_type_id': category.log_type_id,
             'log_reference_code': log_reference_code,
             'log': stored_log.to_dict() if stored_log else None,
-        })
+        }
+        if result.get('reconciled'):
+            payload['reconciled'] = result['reconciled']
+        return jsonify(payload)
     except Exception as e:
         # Même logique que le log principal : un 500 non structuré serait classé
         # en échec ferme alors que le signalement a pu partir — « incertain ».

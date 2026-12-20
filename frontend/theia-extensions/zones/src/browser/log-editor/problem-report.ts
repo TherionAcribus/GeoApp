@@ -265,6 +265,11 @@ export async function submitProblemReport(
         if (errorCode === 'NETWORK_FAILED_BEFORE_RESPONSE') {
             return { status: 'failed', error: 'Geocaching.com injoignable : rien n\'a été envoyé, le renvoi est sans risque.' };
         }
+        // Réponse incomprise ou coupure en vol, MAIS la relecture du logbook a
+        // tranché : aucun signalement correspondant — échec ferme, renvoi sans risque.
+        if (errorCode === 'GC_SUBMIT_FAILED') {
+            return { status: 'failed', error: 'Envoi non abouti, et le signalement n\'apparaît pas dans le logbook de la cache : rien n\'a été créé, le renvoi est sans risque.' };
+        }
         // Refus explicite du site : le motif remonté par le backend est la seule
         // information utile pour l'utilisateur.
         if (errorCode === 'GC_MISSING_LOG_REFERENCE') {
