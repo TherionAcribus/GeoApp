@@ -3004,6 +3004,15 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
                     await this.settleTrackableDrops(dropTracker, gc, toSubmit, 'failed');
                 }
 
+                // Session expirée : rien n'est parti pour cette cache, et toutes les
+                // suivantes échoueraient à l'identique. On arrête le lot ici — entre deux
+                // caches, comme pour un arrêt demandé — plutôt que de produire 20 échecs
+                // génériques : la reconnexion est le seul geste utile.
+                if (result.notAuthenticated) {
+                    this.messages.warn("Session Geocaching.com expirée : lot interrompu. Reconnectez-vous, puis relancez l'envoi.");
+                    break;
+                }
+
                 // Comme c:geo : le signalement part après le log principal, et seulement s'il a réussi
                 // (ou si Geocaching.com en a déjà un : la cache est alors passée en « Ne pas loguer »).
                 if ((this.isGeocacheSubmittedOk(gc.id) || this.isGeocacheSkipped(gc.id)) && this.isProblemPendingFor(gc.id)) {

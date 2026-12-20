@@ -101,6 +101,19 @@ async function testARefusalWithoutReasonStaysHonest(): Promise<void> {
     assert.match(result.error || '', /sans motif précisé/);
 }
 
+async function testNotAuthenticatedIsAFirmFailureWithTheFlag(): Promise<void> {
+    // Session morte : rien n'est parti (ni ambigu ni retry), mais le lot doit s'arrêter —
+    // c'est le drapeau notAuthenticated qui le dit à l'appelant.
+    const result = await submitWith(async () => jsonResponse(401, {
+        error: 'Not authenticated with Geocaching.com',
+        error_code: 'NOT_AUTHENTICATED',
+    }));
+    assert.equal(result.ok, false);
+    assert.equal(result.notAuthenticated, true);
+    assert.ok(!result.ambiguous);
+    assert.match(result.error || '', /reconnectez-vous/);
+}
+
 async function testSuccessReturnsTheReferenceCode(): Promise<void> {
     const result = await submitWith(async () => jsonResponse(200, { log_reference_code: 'GL123ABC' }));
     assert.equal(result.ok, true);
@@ -146,6 +159,29 @@ async function testTwoNetworkFailuresAreAmbiguous(): Promise<void> {
     assert.equal(result.ambiguous, true);
 }
 
+async function testTextTooLongIsAFirmActionableFailure(): Promise<void> {
+    // Validation du backend avant tout envoi : échec ferme, rien n'est parti,
+    // le message doit être en français et dire qu'on peut corriger puis renvoyer.
+    const result = await submitWith(async () => jsonResponse(400, {
+        error: 'Log text too long',
+        error_code: 'TEXT_TOO_LONG',
+    }));
+    assert.equal(result.ok, false);
+    assert.ok(!result.ambiguous);
+    assert.match(result.error || '', /4000 caractères/);
+    assert.match(result.error || '', /renvoyez/);
+}
+
+async function testInvalidLogTypeIsAFirmFailure(): Promise<void> {
+    const result = await submitWith(async () => jsonResponse(400, {
+        error: 'Unsupported log type',
+        error_code: 'INVALID_LOG_TYPE',
+    }));
+    assert.equal(result.ok, false);
+    assert.ok(!result.ambiguous);
+    assert.match(result.error || '', /Type de log non pris en charge/);
+}
+
 async function run(): Promise<void> {
     await testNetworkFailedBeforeResponseIsAFirmFailure();
     await testUnknownRemoteOutcomeIsAmbiguous();
@@ -154,10 +190,13 @@ async function run(): Promise<void> {
     await testMissingLogReferenceIsAFirmFailure();
     await testTheRefusalReasonReachesTheUser();
     await testARefusalWithoutReasonStaysHonest();
+    await testNotAuthenticatedIsAFirmFailureWithTheFlag();
     await testSuccessReturnsTheReferenceCode();
     await testAlreadyLoggedIsNotAmbiguous();
     await testRetryAfterNetworkErrorReusesTheOperationId();
     await testTwoNetworkFailuresAreAmbiguous();
+    await testTextTooLongIsAFirmActionableFailure();
+    await testInvalidLogTypeIsAFirmFailure();
     console.log('log-submit-network tests passed');
 }
 

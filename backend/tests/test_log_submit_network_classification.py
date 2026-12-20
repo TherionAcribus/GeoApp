@@ -194,6 +194,9 @@ class _FakeUserInfo:
 
 
 class _FakeAuthService:
+    def is_logged_in(self) -> bool:
+        return True
+
     def get_auth_state(self, force_check: bool = False):
         return type('State', (), {'user_info': _FakeUserInfo()})()
 

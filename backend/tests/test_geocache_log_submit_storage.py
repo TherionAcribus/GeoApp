@@ -48,6 +48,9 @@ class _FakeUserInfo:
 
 
 class _FakeAuthService:
+    def is_logged_in(self) -> bool:
+        return True
+
     """`get_auth_state().user_info` pour l'auteur, `apply_submitted_log` pour les stats."""
 
     def get_auth_state(self, force_check: bool = False):

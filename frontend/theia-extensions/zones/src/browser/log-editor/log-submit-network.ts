@@ -59,6 +59,12 @@ export interface SubmitLogResult {
      * Un tel résultat ne doit jamais être renvoyé à l'aveugle.
      */
     ambiguous?: boolean;
+    /**
+     * Vrai si le backend a refusé faute de session connectée (401 NOT_AUTHENTICATED) :
+     * rien n'a été envoyé, mais toutes les caches suivantes échoueraient pareil —
+     * l'appelant doit arrêter le lot et inviter à se reconnecter.
+     */
+    notAuthenticated?: boolean;
     /** Message d'erreur exploitable (en cas d'échec). */
     error?: string;
 }
@@ -114,6 +120,20 @@ async function submitOneLogWithTimeout(
         }
 
         const errorCode = typeof body?.error_code === 'string' ? body.error_code : undefined;
+
+        // Session morte détectée avant tout envoi : rien n'est parti (échec ferme),
+        // mais continuer le lot ne servirait à rien — l'appelant décide de l'arrêt.
+        if (res.status === 401 || errorCode === 'NOT_AUTHENTICATED') {
+            return {
+                retriable: false,
+                result: {
+                    ok: false,
+                    notAuthenticated: true,
+                    error: "Session Geocaching.com expirée : reconnectez-vous, puis relancez l'envoi.",
+                },
+            };
+        }
+
         if (res.status === 409 && errorCode === 'ALREADY_LOGGED') {
             // Le backend ne renvoie found_date que pour les "Found it". Pour les notes/DNF,
             // on transmet le type de log pour que le widget sache qu'il ne faut pas marquer
@@ -182,6 +202,22 @@ async function submitOneLogWithTimeout(
                         ? `Refusé par Geocaching.com : ${gcMessage}`
                         : 'Refusé par Geocaching.com, sans motif précisé.',
                 },
+            };
+        }
+
+        // Validation du backend, avant tout envoi : échec ferme, rien n'est parti.
+        // Le texte est borné à 4000 côté éditeur, mais un gabarit expansé peut
+        // dépasser — l'utilisateur peut corriger et renvoyer sans risque.
+        if (errorCode === 'TEXT_TOO_LONG') {
+            return {
+                retriable: false,
+                result: { ok: false, error: 'Texte trop long : 4000 caractères maximum. Rien n\'a été envoyé, corrigez puis renvoyez.' },
+            };
+        }
+        if (errorCode === 'INVALID_LOG_TYPE') {
+            return {
+                retriable: false,
+                result: { ok: false, error: 'Type de log non pris en charge. Rien n\'a été envoyé.' },
             };
         }
 

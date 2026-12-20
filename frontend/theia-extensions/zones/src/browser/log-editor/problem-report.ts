@@ -250,6 +250,10 @@ export async function submitProblemReport(
             return { status: 'ok', logReferenceCode: body.log_reference_code };
         }
         const errorCode = typeof body?.error_code === 'string' ? body.error_code : undefined;
+        // Session morte détectée avant tout envoi : rien n'est parti — échec ferme.
+        if (res.status === 401 || errorCode === 'NOT_AUTHENTICATED') {
+            return { status: 'failed', error: 'Session Geocaching.com expirée : reconnectez-vous, puis relancez l\'envoi.' };
+        }
         if (errorCode === 'UNKNOWN_REMOTE_OUTCOME') {
             return { status: 'uncertain', error: 'Réponse perdue : le signalement a peut-être été créé.' };
         }

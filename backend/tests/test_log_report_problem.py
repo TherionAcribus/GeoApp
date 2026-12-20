@@ -40,6 +40,9 @@ def app(monkeypatch):
 
 
 class _FakeAuthService:
+    def is_logged_in(self) -> bool:
+        return True
+
     def get_auth_state(self, force_check: bool = False):
         user = type('User', (), {'username': 'Moi', 'public_guid': None, 'reference_code': None})()
         return type('State', (), {'user_info': user})()

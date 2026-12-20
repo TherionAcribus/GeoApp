@@ -89,6 +89,10 @@ def upload_geocache_log_image(geocache_id: int):
     if not geocache:
         return jsonify({'error': 'Geocache not found'}), 404
 
+    if not get_auth_service().is_logged_in():
+        # Même garde que l'envoi de log : inutile d'uploader pour une session morte.
+        return _not_authenticated_response()
+
     upload, error_response, status_code = _get_uploaded_log_image_file()
     if error_response is not None:
         return error_response, status_code
@@ -364,6 +368,19 @@ _FOUND_LOG_TYPE_ID = 2
 _NOTE_LOG_TYPE_ID = 4
 _WEBCAM_LOG_TYPE_ID = 11
 _FIND_LOG_TYPE_IDS = (_FOUND_LOG_TYPE_ID, _WEBCAM_LOG_TYPE_ID)
+
+# Types de log acceptés comme log principal d'une cache : ceux que l'éditeur sait
+# produire. « Needs Maintenance » (45) et « Needs Archived » (7) n'en font pas
+# partie : ils relèvent du signalement structuré (logs/report-problem), qui a ses
+# règles de cohérence (catégories impossibles sur cache sans contenant, incompatibles
+# avec le log principal) et marque les visites GPS différemment. Les accepter ici
+# contournerait tout cela.
+_CACHE_LOG_TYPE_IDS = frozenset((_FOUND_LOG_TYPE_ID, 3, _NOTE_LOG_TYPE_ID))
+_PROBLEM_LOG_TYPE_IDS = frozenset((45, 7))
+
+# Même borne que le frontend (GC_LOG_MAX_LENGTH) : sans validation backend, un texte
+# trop long n'était refusé que par Geocaching.com, après l'envoi.
+_MAX_LOG_TEXT_LENGTH = 4000
 
 
 def _is_webcam_geocache(geocache) -> bool:
@@ -673,6 +690,15 @@ def _gc_refusal_payload(result) -> dict:
     return payload
 
 
+def _not_authenticated_response():
+    """Session morte ou absente : tout envoi vers Geocaching.com échouerait —
+    autant le dire tout de suite plutôt que cache par cache avec un message générique."""
+    return jsonify({
+        'error': 'Not authenticated with Geocaching.com',
+        'error_code': 'NOT_AUTHENTICATED',
+    }), 401
+
+
 # Clés d'opération, même idée que pour les logs de trackables (trackables.py) :
 # Geocaching.com ne supporte pas l'idempotence, donc un `operationId` fourni par le
 # client garantit qu'un même envoi ne part pas deux fois quand la réponse du premier
@@ -814,6 +840,13 @@ def _submit_geocache_log_impl(geocache_id: int, data: dict):
         if not gc_code:
             return jsonify({'error': 'Geocache has no GC code'}), 400
 
+        if not get_auth_service().is_logged_in():
+            # Une session morte ne produirait que des échecs génériques, cache par
+            # cache : le dire tout de suite — le frontend arrête le lot et propose
+            # de se reconnecter. Les doublons en vol sont déjà traités en amont par
+            # la clé d'opération ; cette vérification ne concerne que les nouveaux envois.
+            return _not_authenticated_response()
+
         images = data.get('images')
         safe_images = None
         if images is not None:
@@ -827,6 +860,8 @@ def _submit_geocache_log_impl(geocache_id: int, data: dict):
         text = data.get('text')
         if not isinstance(text, str) or not text.strip():
             return jsonify({'error': 'Missing log text'}), 400
+        if len(text) > _MAX_LOG_TEXT_LENGTH:
+            return jsonify({'error': 'Log text too long', 'error_code': 'TEXT_TOO_LONG'}), 400
 
         raw_date = data.get('date')
         if not isinstance(raw_date, str) or not raw_date.strip():
@@ -839,7 +874,12 @@ def _submit_geocache_log_impl(geocache_id: int, data: dict):
         log_type = data.get('logType')
         log_type_id = data.get('logTypeId')
 
-        if isinstance(log_type_id, int):
+        # `logTypeId`, quand il est fourni, est autoritaire : un invalide (y compris
+        # `true` — un `bool` est un `int` en Python) est un refus, pas un repli
+        # silencieux sur `logType` qui masquerait un bug du client.
+        if log_type_id is not None:
+            if isinstance(log_type_id, bool) or not isinstance(log_type_id, int):
+                return jsonify({'error': 'Missing/invalid log type (use logType or logTypeId)'}), 400
             resolved_log_type_id = log_type_id
         elif isinstance(log_type, str):
             key = log_type.strip().lower()
@@ -861,8 +901,18 @@ def _submit_geocache_log_impl(geocache_id: int, data: dict):
         else:
             resolved_log_type_id = None
 
-        if not isinstance(resolved_log_type_id, int):
+        if not isinstance(resolved_log_type_id, int) or isinstance(resolved_log_type_id, bool):
             return jsonify({'error': 'Missing/invalid log type (use logType or logTypeId)'}), 400
+
+        if resolved_log_type_id in _PROBLEM_LOG_TYPE_IDS:
+            # Le signalement structuré a ses règles de cohérence et marque les
+            # visites GPS autrement — le contourner ici casserait les deux.
+            return jsonify({
+                'error': 'Needs Maintenance / Needs Archived go through logs/report-problem',
+                'error_code': 'INVALID_LOG_TYPE',
+            }), 400
+        if resolved_log_type_id not in _CACHE_LOG_TYPE_IDS:
+            return jsonify({'error': 'Unsupported log type', 'error_code': 'INVALID_LOG_TYPE'}), 400
 
         if resolved_log_type_id == _FOUND_LOG_TYPE_ID and _is_webcam_geocache(geocache):
             resolved_log_type_id = _WEBCAM_LOG_TYPE_ID
@@ -1066,6 +1116,13 @@ def report_geocache_problem(geocache_id: int):
         gc_code = geocache.gc_code
         if not gc_code:
             return jsonify({'error': 'Geocache has no GC code'}), 400
+
+        if not get_auth_service().is_logged_in():
+            # Une session morte ne produirait que des échecs génériques, cache par
+            # cache : le dire tout de suite — le frontend arrête le lot et propose
+            # de se reconnecter. Les doublons en vol sont déjà traités en amont par
+            # la clé d'opération ; cette vérification ne concerne que les nouveaux envois.
+            return _not_authenticated_response()
 
         data = request.get_json(silent=True) or {}
         category_code = data.get('category')

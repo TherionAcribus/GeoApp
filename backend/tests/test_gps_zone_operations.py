@@ -197,6 +197,9 @@ def test_a_found_log_marks_every_copy_found(app, monkeypatch):
             return {'logReferenceCode': 'GL42'}
 
     class _FakeAuth:
+        def is_logged_in(self):
+            return True
+
         def get_auth_state(self, force_check=False):
             return type('S', (), {'user_info': None})()
 

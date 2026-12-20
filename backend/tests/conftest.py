@@ -46,3 +46,26 @@ def no_remote_found_check(monkeypatch):
     from gc_backend.services import my_found_dates
 
     monkeypatch.setattr(my_found_dates, 'remote_found_date', lambda gc_code: None)
+
+
+@pytest.fixture(autouse=True)
+def logged_in_by_default(monkeypatch):
+    """
+    Les routes de ``logs`` qui envoient vers Geocaching.com exigent une session
+    connectée : sans double, le vrai service tenterait un fetch réseau en test.
+    Connecté par défaut ici ; un test qui veut une session expirée substitue
+    son propre service (son monkeypatch passe après celui-ci).
+    """
+    from gc_backend.blueprints import logs as logs_bp
+
+    class _FakeAuthService:
+        def is_logged_in(self) -> bool:
+            return True
+
+        def get_auth_state(self, force_check: bool = False):
+            return type('State', (), {'user_info': None})()
+
+        def apply_submitted_log(self, **kwargs):
+            return None
+
+    monkeypatch.setattr(logs_bp, 'get_auth_service', lambda: _FakeAuthService())
