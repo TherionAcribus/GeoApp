@@ -189,6 +189,40 @@ def test_submit_does_not_fall_back_on_business_error():
     assert len(session.calls) == 1
 
 
+@pytest.mark.parametrize('status', [404, 405])
+def test_submit_does_not_fall_back_on_business_error_with_error_envelope(status):
+    """Un 404/405 portant une enveloppe d'erreur tRPC est un refus MÉTIER (cache
+    introuvable, verrouillée…) : le site a compris la requête. Le repli legacy —
+    un second POST vers un endpoint retiré — serait au mieux inutile."""
+    client, session = make_client([
+        FakeResponse(status, [{'error': {'message': 'Geocache not found',
+                                         'data': {'code': 'NOT_FOUND', 'httpStatus': status}}}]),
+    ])
+
+    result = submit(client)
+
+    assert result['ok'] is False
+    assert result['error_code'] == 'NOT_FOUND'
+    # Un seul POST : pas de repli vers l'endpoint legacy.
+    assert len(session.calls) == 1
+
+
+def test_submit_falls_back_only_when_the_404_has_no_error_envelope():
+    """Le repli reste utile si l'endpoint tRPC lui-même est absent : 404 technique
+    (page d'erreur du proxy, corps non structuré) — rien n'a été traité, reposter
+    ailleurs est sans risque de doublon."""
+    client, session = make_client([
+        FakeResponse(404, None, text='<html>404 Not Found</html>'),
+        FakeResponse(200, {'logReferenceCode': 'GL789ABC'}),
+    ])
+
+    result = submit(client)
+
+    assert result['logReferenceCode'] == 'GL789ABC'
+    assert len(session.calls) == 2
+    assert session.calls[1]['url'] == LEGACY_CREATE_GEOCACHE_LOG_URL.format(gc_code='GCB7C3Y')
+
+
 @pytest.mark.parametrize('payload,expected', [
     ([{'result': {'data': {'logReferenceCode': 'GL1'}}}], 'GL1'),
     ({'result': {'data': {'logReferenceCode': 'GL2'}}}, 'GL2'),

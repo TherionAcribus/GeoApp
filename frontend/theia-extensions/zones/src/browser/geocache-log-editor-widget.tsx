@@ -17,11 +17,11 @@ import {
     confirmSubmission as confirmSubmissionPure,
     escapeFieldNotesText,
     formatVisitedIso,
-    newSubmitOperationId,
     submitOneLog,
     uploadOneLogImage as uploadOneLogImagePure,
     type SubmitLogResult,
 } from './log-editor/log-submit-service';
+import { runSubmissionLoop, SubmissionLoopHost } from './log-editor/submission-loop';
 import { MemoizedFragment } from './log-editor/memoized-fragment';
 import { VirtualizedList } from './virtualized-list';
 import {
@@ -52,7 +52,6 @@ import {
 import {
     CLOSE_EDITOR_AFTER_SUBMIT_PREF,
     buildCloseAfterSubmitMessage,
-    buildLogSubmissionPayload,
     buildMissingTextWarning,
     buildStopMessage,
     buildSubmitSummaryMessage,
@@ -2836,191 +2835,25 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
             await this.refreshUserFindsCount();
         }
 
-        let ok = 0;
-        let failed = 0;
-        /** Résultats incertains : le log a pu être créé — jamais renvoyés à l'aveugle. */
-        let uncertain = 0;
-        let processed = 0;
-        /** Signalements : partis, en échec, à vérifier. */
-        const problemCounts = { ok: 0, failed: 0, uncertain: 0 };
-        /** "Envoyer sans les photos" appliqué au reste du lot : on ne redemande plus. */
-        let sendWithoutImagesForBatch = false;
-        /** Codes GC réellement publiés : récapitulatif de la notification si l'onglet se ferme. */
-        const submittedCodes: string[] = [];
         /** Fermeture de l'onglet décidée en fin de lot, exécutée après la remise à zéro de l'état. */
         let closeAfterSubmit = false;
-        // Plan des TBs figé avec l'instantané de confirmation : le payload ne peut
-        // pas diverger du récapitulatif accepté. Le tracker suit ce qui s'est
-        // *réellement* passé — un dépôt dont la cible échoue ne disparaît plus
-        // silencieusement des logs suivants.
-        const trackablePlan = trackableSnapshot.plan;
-        const dropTracker = new TrackableDropTracker(trackablePlan);
-        let trackablesSent = false;
-        /** Journal : entrées TB parties dans un log qui existe (ou peut exister) côté site. */
-        const sentTrackableEntries: Record<number, TrackablePayloadEntry[]> = {};
+
+        // La boucle d'envoi est extraite (log-editor/submission-loop.ts) et testée
+        // sans le widget : toute mutation d'état passe par les callbacks de l'hôte.
+        const loopHost = this.createSubmissionLoopHost(toSubmit);
 
         try {
-            for (const gc of this.geocaches) {
-                if (this.isGeocacheSubmittedOk(gc.id) || this.isGeocacheSkipped(gc.id)) {
-                    // Log principal déjà parti, ou pas de log principal : reste peut-être un signalement.
-                    if (!this.stopRequested && this.isProblemPendingFor(gc.id)) {
-                        problemCounts[await this.sendProblemReport(gc)] += 1;
-                        this.update();
-                    }
-                    continue;
-                }
-                // Arrêt demandé : on ne coupe jamais une géocache en plein vol (photos déjà
-                // uploadées, log peut-être posté), on s'arrête entre deux itérations.
-                if (this.stopRequested) {
-                    break;
-                }
-                processed += 1;
-                this.submitProgress = {
-                    current: processed,
-                    total: toSubmit.length,
-                    gcCode: gc.gc_code,
-                    imagesDone: 0,
-                    imagesTotal: this.getImagesForGeocacheId(gc.id).length,
-                };
-                this.update();
-
-                const logTypeForGc = this.getLogTypeForGeocacheId(gc.id);
-
-                const upload = await this.uploadImagesForGeocache(gc.id, (done, total) => {
-                    if (this.submitProgress) {
-                        this.submitProgress = { ...this.submitProgress, imagesDone: done, imagesTotal: total };
-                        this.update();
-                    }
-                });
-                if (upload.failed > 0 && !sendWithoutImagesForBatch) {
-                    const decision = await this.askImageFailureDecision(gc, upload);
-                    if (decision === 'send-all') {
-                        sendWithoutImagesForBatch = true;
-                    } else if (decision === 'skip') {
-                        failed += 1;
-                        this.perCacheSubmitStatus = { ...this.perCacheSubmitStatus, [gc.id]: 'failed' };
-                        this.perCacheSubmitError = {
-                            ...this.perCacheSubmitError,
-                            [gc.id]: `${upload.failed} photo(s) non envoyée(s) : log non soumis`,
-                        };
-                        this.messages.warn(`${gc.gc_code} - log non envoyé (${upload.failed} photo(s) en échec)`);
-                        // Cible sautée : les dépôts prévus ici n'ont pas eu lieu.
-                        await this.settleTrackableDrops(dropTracker, gc, toSubmit, 'skipped');
-                        this.update();
-                        continue;
-                    }
-                }
-                // Entrées ajustées au réel : un dépôt non confirmé sur une cible déjà
-                // passée remet le TB « en main » (none) au lieu de le faire disparaître.
-                const trackableEntries = dropTracker.effectiveEntries(gc.id);
-                const payload = buildLogSubmissionPayload(
-                    this.getResolvedTextForGeocacheId(gc.id),
-                    this.logDate,
-                    logTypeForGc,
-                    this.perCacheFavorite[gc.id] === true,
-                    upload.guids,
-                    trackableEntries,
-                    // Un identifiant par cache et par lot : les deux essais de la retry
-                    // le partagent (le backend rejoue alors la réponse du premier au
-                    // lieu de poster un doublon), un nouveau clic en génère un autre.
-                    newSubmitOperationId(gc.gc_code)
-                );
-
-                dropTracker.markSubmitted(gc.id);
-                const result = await submitOneLog(this.getBackendBaseUrl(), gc.id, payload);
-                if (result.ok) {
-                    ok += 1;
-                    submittedCodes.push(gc.gc_code);
-                    if (trackableEntries.some(entry => entry.action !== 'none')) {
-                        trackablesSent = true;
-                    }
-                    sentTrackableEntries[gc.id] = trackableEntries;
-                    await this.settleTrackableDrops(dropTracker, gc, toSubmit, 'submitted-ok');
-                    this.perCacheSubmitStatus = { ...this.perCacheSubmitStatus, [gc.id]: 'ok' };
-                    this.perCacheSubmitReference = { ...this.perCacheSubmitReference, [gc.id]: result.logReferenceCode };
-                    this.perCacheSubmitError = { ...this.perCacheSubmitError, [gc.id]: undefined };
-                    // On ne marque pas `already_found` ici : le statut 'ok' verrouille déjà la ligne
-                    // et affiche "loguée" plutôt que "déjà trouvée", qui serait trompeur juste après l'envoi.
-
-                    if (typeof window !== 'undefined') {
-                        window.dispatchEvent(new CustomEvent('geoapp-geocache-log-submitted', {
-                            detail: {
-                                geocacheId: gc.id,
-                                gcCode: gc.gc_code,
-                                logType: logTypeForGc,
-                                logDate: this.logDate,
-                                found: logTypeForGc === 'found',
-                                logReferenceCode: result.logReferenceCode,
-                            }
-                        }));
-                    }
-                    // Le backend a déjà persisté found/found_date/logs_count : on signale
-                    // le changement pour que la fiche détails, la table de la zone, la
-                    // carte et l'arbre se rafraîchissent sans attendre une réouverture.
-                    this.widgetEventsService.notifyGeocacheChanged({
-                        geocacheId: gc.id,
-                        reason: 'log-submitted',
-                        source: 'log-editor',
-                    });
-                } else if (result.alreadyLogged) {
-                    this.perCacheSubmitStatus = { ...this.perCacheSubmitStatus, [gc.id]: 'skipped' };
-                    // Le backend confirme qu'un log du même type existe déjà sur GC.
-                    // Pour "Found it" : on marque la cache comme trouvée (found_date fournie).
-                    // Pour notes/DNF : on ne marque PAS already_found — la cache n'est pas
-                    // "trouvée" pour autant, elle a juste un log existant (potentiellement
-                    // créé par le retry après un timeout).
-                    if (result.alreadyLoggedLogType === 'found' || result.foundDate) {
-                        this.geocaches = this.geocaches.map(item => item.id === gc.id
-                            ? { ...item, already_found: true, found_date: result.foundDate ?? item.found_date }
-                            : item);
-                    }
-                    this.perCacheLogType = { ...this.perCacheLogType, [gc.id]: 'skip' };
-                    const logTypeLabel = result.alreadyLoggedLogType === 'dnf'
-                        ? 'DNF'
-                        : result.alreadyLoggedLogType === 'note'
-                        ? 'note'
-                        : 'Found it';
-                    this.messages.warn(`${gc.gc_code} - déjà loguée (${logTypeLabel}, ignorée)`);
-                    // Le log existe côté site : les entrées TB envoyées ont pu y figurer.
-                    sentTrackableEntries[gc.id] = trackableEntries;
-                    // Le log existant a pu être le nôtre (essai coupé) : tranché par l'inventaire distant.
-                    await this.settleTrackableDrops(dropTracker, gc, toSubmit, 'alreadyLogged');
-                } else if (result.ambiguous) {
-                    // Le log a pu être créé malgré l'absence de réponse : la cache n'est
-                    // PAS en échec — un échec repartirait au prochain « Envoyer » — mais
-                    // « incertain », hors de tout renvoi aveugle. L'utilisateur vérifie
-                    // sur la page de la cache, puis laisse tel quel ou réarme à la main.
-                    uncertain += 1;
-                    this.perCacheSubmitStatus = { ...this.perCacheSubmitStatus, [gc.id]: 'uncertain' };
-                    this.perCacheSubmitError = { ...this.perCacheSubmitError, [gc.id]: result.error ?? 'Résultat distant incertain' };
-                    this.messages.warn(`${gc.gc_code} - résultat incertain : le log a peut-être été créé, vérifiez sur la page de la cache`);
-                    sentTrackableEntries[gc.id] = trackableEntries;
-                    await this.settleTrackableDrops(dropTracker, gc, toSubmit, 'ambiguous');
-                } else {
-                    failed += 1;
-                    this.perCacheSubmitStatus = { ...this.perCacheSubmitStatus, [gc.id]: 'failed' };
-                    this.perCacheSubmitError = { ...this.perCacheSubmitError, [gc.id]: result.error ?? 'Erreur réseau/backend' };
-                    this.messages.warn(`${gc.gc_code} - échec${result.error ? ` (${result.error})` : ''}`);
-                    await this.settleTrackableDrops(dropTracker, gc, toSubmit, 'failed');
-                }
-
-                // Session expirée : rien n'est parti pour cette cache, et toutes les
-                // suivantes échoueraient à l'identique. On arrête le lot ici — entre deux
-                // caches, comme pour un arrêt demandé — plutôt que de produire 20 échecs
-                // génériques : la reconnexion est le seul geste utile.
-                if (result.notAuthenticated) {
-                    this.messages.warn("Session Geocaching.com expirée : lot interrompu. Reconnectez-vous, puis relancez l'envoi.");
-                    break;
-                }
-
-                // Comme c:geo : le signalement part après le log principal, et seulement s'il a réussi
-                // (ou si Geocaching.com en a déjà un : la cache est alors passée en « Ne pas loguer »).
-                if ((this.isGeocacheSubmittedOk(gc.id) || this.isGeocacheSkipped(gc.id)) && this.isProblemPendingFor(gc.id)) {
-                    problemCounts[await this.sendProblemReport(gc)] += 1;
-                }
-
-                this.update();
-            }
+            const loopOutcome = await runSubmissionLoop(loopHost, {
+                geocaches: this.geocaches,
+                toSubmit,
+                logDate: this.logDate,
+                trackablePlan: trackableSnapshot.plan,
+            });
+            const {
+                ok, failed, uncertain, processed, problemCounts,
+                submittedCodes, trackablesSent, sentTrackableEntries,
+            } = loopOutcome;
+            const dropTracker = loopOutcome.dropTracker;
 
             this.lastSubmitSummary = { ok, failed, uncertain };
             const problemSummary = describeProblemOutcome(problemCounts);
@@ -3114,6 +2947,91 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
         if (closeAfterSubmit) {
             this.close();
         }
+    }
+
+    /**
+     * Hôte de la boucle d'envoi extraite (log-editor/submission-loop.ts) : de fines
+     * délégations vers les méthodes du widget. La boucle, elle, est testée sans Theia.
+     */
+    protected createSubmissionLoopHost(toSubmit: GeocacheListItem[]): SubmissionLoopHost {
+        return {
+            isSubmittedOk: id => this.isGeocacheSubmittedOk(id),
+            isSkipped: id => this.isGeocacheSkipped(id),
+            isUncertain: id => this.perCacheSubmitStatus[id] === 'uncertain',
+            isProblemPending: id => this.isProblemPendingFor(id),
+            isStopRequested: () => this.stopRequested,
+            imagesCountFor: id => this.getImagesForGeocacheId(id).length,
+            logTypeFor: id => this.getLogTypeForGeocacheId(id),
+            resolvedTextFor: id => this.getResolvedTextForGeocacheId(id),
+            isFavorite: id => this.perCacheFavorite[id] === true,
+            setProgress: progress => {
+                this.submitProgress = progress;
+                this.update();
+            },
+            iterationDone: () => this.update(),
+            uploadImages: (id, onProgress) => this.uploadImagesForGeocache(id, onProgress),
+            askImageFailureDecision: (gc, upload) => this.askImageFailureDecision(gc, upload),
+            submitLog: (id, payload) => submitOneLog(this.getBackendBaseUrl(), id, payload),
+            settleDrops: (gc, tracker, outcome) => this.settleTrackableDrops(tracker, gc, toSubmit, outcome),
+            sendProblemReport: gc => this.sendProblemReport(gc),
+            warn: message => { void this.messages.warn(message); },
+            applyImageSkip: (gc, failedCount) => {
+                this.perCacheSubmitStatus = { ...this.perCacheSubmitStatus, [gc.id]: 'failed' };
+                this.perCacheSubmitError = {
+                    ...this.perCacheSubmitError,
+                    [gc.id]: `${failedCount} photo(s) non envoyée(s) : log non soumis`,
+                };
+            },
+            applyOk: (gc, result, logType) => {
+                this.perCacheSubmitStatus = { ...this.perCacheSubmitStatus, [gc.id]: 'ok' };
+                this.perCacheSubmitReference = { ...this.perCacheSubmitReference, [gc.id]: result.logReferenceCode };
+                this.perCacheSubmitError = { ...this.perCacheSubmitError, [gc.id]: undefined };
+                // On ne marque pas `already_found` ici : le statut 'ok' verrouille déjà la ligne
+                // et affiche "loguée" plutôt que "déjà trouvée", qui serait trompeur juste après l'envoi.
+                if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('geoapp-geocache-log-submitted', {
+                        detail: {
+                            geocacheId: gc.id,
+                            gcCode: gc.gc_code,
+                            logType,
+                            logDate: this.logDate,
+                            found: logType === 'found',
+                            logReferenceCode: result.logReferenceCode,
+                        }
+                    }));
+                }
+                // Le backend a déjà persisté found/found_date/logs_count : on signale
+                // le changement pour que la fiche détails, la table de la zone, la
+                // carte et l'arbre se rafraîchissent sans attendre une réouverture.
+                this.widgetEventsService.notifyGeocacheChanged({
+                    geocacheId: gc.id,
+                    reason: 'log-submitted',
+                    source: 'log-editor',
+                });
+            },
+            applyAlreadyLogged: (gc, result) => {
+                this.perCacheSubmitStatus = { ...this.perCacheSubmitStatus, [gc.id]: 'skipped' };
+                // Le backend confirme qu'un log du même type existe déjà sur GC.
+                // Pour "Found it" : on marque la cache comme trouvée (found_date fournie).
+                // Pour notes/DNF : on ne marque PAS already_found — la cache n'est pas
+                // "trouvée" pour autant, elle a juste un log existant (potentiellement
+                // créé par le retry après un timeout).
+                if (result.alreadyLoggedLogType === 'found' || result.foundDate) {
+                    this.geocaches = this.geocaches.map(item => item.id === gc.id
+                        ? { ...item, already_found: true, found_date: result.foundDate ?? item.found_date }
+                        : item);
+                }
+                this.perCacheLogType = { ...this.perCacheLogType, [gc.id]: 'skip' };
+            },
+            applyUncertain: (gc, error) => {
+                this.perCacheSubmitStatus = { ...this.perCacheSubmitStatus, [gc.id]: 'uncertain' };
+                this.perCacheSubmitError = { ...this.perCacheSubmitError, [gc.id]: error ?? 'Résultat distant incertain' };
+            },
+            applyFailed: (gc, error) => {
+                this.perCacheSubmitStatus = { ...this.perCacheSubmitStatus, [gc.id]: 'failed' };
+                this.perCacheSubmitError = { ...this.perCacheSubmitError, [gc.id]: error ?? 'Erreur réseau/backend' };
+            },
+        };
     }
 
     /* ---------------------------------------------------------- Signalements */

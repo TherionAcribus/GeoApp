@@ -532,9 +532,20 @@ class GeocachingSubmitLogsClient:
 
         result = self._post_log_trpc(gc_code, log_body, headers)
 
-        # Si l'endpoint tRPC est absent (site revenu en arrière / déploiement partiel),
-        # on retente l'ancien endpoint REST plutôt que d'échouer sèchement.
-        if isinstance(result, dict) and not result.get('ok') and result.get('status') in (404, 405):
+        # Le repli vers l'ancien endpoint REST ne se justifie que si l'endpoint tRPC
+        # lui-même est absent (site revenu en arrière / déploiement partiel) — donc
+        # un 404/405 SANS enveloppe d'erreur tRPC. Un 404/405 portant une erreur
+        # structurée est un refus métier (cache introuvable, verrouillée…) : le site
+        # a bien compris la requête, et y répondre par un second POST vers un
+        # endpoint retiré serait au mieux inutile, au pire un envoi en double.
+        endpoint_missing = (
+            isinstance(result, dict)
+            and not result.get('ok')
+            and result.get('status') in (404, 405)
+            and not result.get('error_message')
+            and not result.get('error_code')
+        )
+        if endpoint_missing:
             logger.warning('tRPC log endpoint unavailable for %s (status=%s), falling back to legacy endpoint',
                            gc_code, result.get('status'))
             legacy = self._post_log_legacy(gc_code, log_body, headers)
