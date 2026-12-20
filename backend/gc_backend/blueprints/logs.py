@@ -34,6 +34,7 @@ from ..services.geocaching_logs import (
     GeocachingLogsError,
 )
 from ..services.geocaching_submit_logs import GeocachingSubmitLogsClient, LogSubmitNetworkError, is_firm_gc_refusal
+from ..utils.log_text import log_text_fingerprint
 from ..services.geocaching_trackables import CACHE_LOG_TRACKABLE_ACTIONS, is_public_code, normalize_code
 from ..services import gps_visit_store, my_found_dates, trackable_store
 from ..services.log_problems import PROBLEM_CATEGORIES, PROBLEM_LOG_TYPE_LABELS, validate_problem
@@ -647,6 +648,74 @@ def _looks_like_already_logged(result) -> bool:
     return False
 
 
+def _possible_log_dates(parsed) -> 'set[str] | None':
+    """Dates ISO possibles pour un log du logbook, ou None si sa date est illisible.
+
+    Le logbook affiche les dates au format du compte (MM/DD ou DD/MM) et le
+    parseur tranche sans garder la trace : un jour ≤ 12 a pu être lu à l'envers.
+    On retourne alors les deux lectures — élargir ne risque qu'un « ambigu » de
+    trop, jamais un « absent » ou un « confirmé » à tort.
+    """
+    if parsed is None:
+        return None
+    day = parsed.date() if isinstance(parsed, datetime) else parsed
+    dates = {day.isoformat()}
+    if day.day <= 12:
+        # month devient day (≤ 12, toujours valide) et day devient month (idem) :
+        # la date croisée est toujours constructible.
+        dates.add(day.replace(day=day.month, month=day.day).isoformat())
+    return dates
+
+
+def _reconcile_submitted_cache_log(gc_code: str, log_type_id: int, text: str, visited_date):
+    """
+    Cherche dans le logbook de la cache le log qu'on vient peut-être de créer :
+    empreinte = type + auteur courant + date + texte normalisé.
+
+    Retourne ``('confirmed', entrée)`` / ``('absent', None)`` / ``('ambiguous', None)`` —
+    le même contrat que la réconciliation des trackables. « absent » n'est répondu
+    que si la page « mes logs » a pu être lue (`own_external_ids` non None) : sinon
+    un log antidaté hors de la fenêtre passerait pour absent, et le renvoi ferait
+    un doublon. Toute correspondance partielle est « ambiguous » — même prudence.
+    """
+    try:
+        state = get_auth_service().get_auth_state()
+        author = getattr(getattr(state, 'user_info', None), 'username', None)
+    except Exception:
+        author = None
+    if not author:
+        return 'ambiguous', None
+
+    try:
+        logbook = GeocachingLogsClient().fetch_logbook(gc_code, count=10, include_own=True)
+    except Exception as e:
+        # La réconciliation est best-effort par nature : GeocachingLogsError, mais
+        # aussi toute surprise réseau ou de parsing ne doit jamais casser la route —
+        # l'issue reste « incertain », comme avant la réconciliation.
+        logger.info('Could not reconcile submitted log for %s: %s', gc_code, e)
+        return 'ambiguous', None
+
+    wanted_label = GeocacheLog.normalize_log_type(_LOG_TYPE_LABELS.get(log_type_id))
+    wanted_author = author.strip().casefold()
+    wanted_date = visited_date.isoformat()
+    wanted_text = log_text_fingerprint(text)
+    partial_match = False
+    for entry in logbook.logs:
+        if (entry.author or '').strip().casefold() != wanted_author:
+            continue
+        if GeocacheLog.normalize_log_type(entry.log_type) != wanted_label:
+            continue
+        dates = _possible_log_dates(entry.date)
+        if dates is not None and wanted_date not in dates:
+            continue  # log du même type et du même auteur, mais d'un autre jour
+        if dates is not None and log_text_fingerprint(entry.text) == wanted_text:
+            return ('confirmed', entry) if entry.external_id else ('ambiguous', None)
+        partial_match = True
+    if partial_match or logbook.own_external_ids is None:
+        return 'ambiguous', None
+    return 'absent', None
+
+
 def _gc_refusal_payload(result) -> dict:
     """
     Réponse d'échec ferme après un refus explicite de Geocaching.com.
@@ -951,15 +1020,33 @@ def _submit_geocache_log_impl(geocache_id: int, data: dict):
                 ],
             )
         except LogSubmitNetworkError as e:
-            # Coupure réseau : l'appelant (frontend) doit savoir si la réponse a pu
-            # être perdue après création du log — « unknown » ne se rejoue pas
-            # aveuglément, contrairement à une coupure avant réponse.
-            error_code = ('UNKNOWN_REMOTE_OUTCOME' if e.outcome == 'unknown_remote_outcome'
-                          else 'NETWORK_FAILED_BEFORE_RESPONSE')
-            return jsonify({
-                'error': 'Log submission interrupted by a network error',
-                'error_code': error_code,
-            }), 502
+            if e.outcome == 'network_failed_before_response':
+                # La requête n'a jamais quitté le serveur : rien n'a été créé,
+                # le renvoi est sans risque — pas de réconciliation nécessaire.
+                return jsonify({
+                    'error': 'Log submission interrupted by a network error',
+                    'error_code': 'NETWORK_FAILED_BEFORE_RESPONSE',
+                }), 502
+            # Coupure en vol : le log a pu être créé. Plutôt que de conclure
+            # d'office à l'incertain, on relit le logbook — la réconciliation
+            # tranche la plupart du temps, dans un sens ou dans l'autre.
+            verdict, entry = _reconcile_submitted_cache_log(
+                gc_code, resolved_log_type_id, text, visited_date)
+            if verdict == 'confirmed':
+                # Pas de return : on rejoint le chemin de succès ci-dessous, avec
+                # tout son bookkeeping local — le log EST sur Geocaching.com.
+                result = {'ok': True, 'logReferenceCode': entry.external_id, 'reconciled': 'confirmed'}
+            elif verdict == 'absent':
+                return jsonify({
+                    'error': 'Log submission interrupted, and no matching log in the logbook',
+                    'error_code': 'GC_SUBMIT_FAILED',
+                    'reconciled': 'absent',
+                }), 502
+            else:
+                return jsonify({
+                    'error': 'Log submission interrupted by a network error',
+                    'error_code': 'UNKNOWN_REMOTE_OUTCOME',
+                }), 502
         finally:
             # Un log portant des TBs est parti (accepté, refusé ou incertain) : leurs
             # fiches en cache court (position, derniers logs) ne sont plus fiables.
@@ -978,15 +1065,32 @@ def _submit_geocache_log_impl(geocache_id: int, data: dict):
                     'error_code': 'ALREADY_LOGGED',
                     'gc_response': result,
                 }), 409
-            if not is_firm_gc_refusal(result):
-                # Réponse reçue mais incomprise (forme changée, 5xx…) : le log a pu
-                # être créé — jamais d'échec ferme ici, ça inviterait au doublon.
+            if is_firm_gc_refusal(result):
+                return jsonify(_gc_refusal_payload(result)), 502
+            # Réponse reçue mais incomprise (forme changée, 5xx…) : le log a pu
+            # être créé. Comme pour une coupure en vol, on relit le logbook avant
+            # de conclure — un échec ferme non vérifié inviterait au doublon.
+            verdict, entry = _reconcile_submitted_cache_log(
+                gc_code, resolved_log_type_id, text, visited_date)
+            if verdict == 'confirmed':
+                # Le log EST sur Geocaching.com : on rejoint le chemin de succès
+                # ci-dessous, avec tout son bookkeeping local.
+                result = {'ok': True, 'logReferenceCode': entry.external_id, 'reconciled': 'confirmed'}
+            elif verdict == 'absent':
+                # Rien n'a été créé — la relecture du logbook le prouve, pas la
+                # forme de la réponse : l'échec est ferme, le renvoi sans risque.
+                return jsonify({
+                    'error': 'Geocaching.com response not recognized, and no matching log in the logbook',
+                    'error_code': 'GC_SUBMIT_FAILED',
+                    'reconciled': 'absent',
+                    'gc_response': result,
+                }), 502
+            else:
                 return jsonify({
                     'error': 'Geocaching.com response not recognized',
                     'error_code': 'GC_UNRECOGNIZED_RESPONSE',
                     'gc_response': result,
                 }), 502
-            return jsonify(_gc_refusal_payload(result)), 502
 
         if is_find_log:
             # Le log est publié sur Geocaching.com : tout ce qui suit est du
@@ -1043,7 +1147,7 @@ def _submit_geocache_log_impl(geocache_id: int, data: dict):
         except Exception as e:
             logger.warning('Could not update cached profile stats after log for %s: %s', gc_code, e)
 
-        return jsonify({
+        payload = {
             'geocache_id': geocache_id,
             'gc_code': gc_code,
             'submitted': True,
@@ -1053,7 +1157,12 @@ def _submit_geocache_log_impl(geocache_id: int, data: dict):
             'trackables': [{'code': code, 'action': action} for code, action in trackable_actions.items()],
             'found': bool(geocache.found),
             'found_date': geocache.found_date.isoformat() if geocache.found_date else None,
-        })
+        }
+        if result.get('reconciled'):
+            # Succès établi par relecture du logbook plutôt que par la réponse
+            # d'envoi — l'appelant peut le montrer s'il veut l'expliquer.
+            payload['reconciled'] = result['reconciled']
+        return jsonify(payload)
 
     except Exception as e:
         # Erreur inattendue n'importe où dans la chaîne : impossible de savoir si

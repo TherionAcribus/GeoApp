@@ -69,3 +69,23 @@ def logged_in_by_default(monkeypatch):
             return None
 
     monkeypatch.setattr(logs_bp, 'get_auth_service', lambda: _FakeAuthService())
+
+
+@pytest.fixture(autouse=True)
+def no_logbook_reconciliation_by_default(monkeypatch):
+    """
+    La réconciliation d'un envoi incertain relit le logbook sur Geocaching.com :
+    sans double, un test exercant un chemin incertain tenterait un vrai fetch.
+    Hors-ligne par défaut — la réconciliation sort « ambigu », ce qui préserve
+    le comportement historique attendu par les tests de classification. Un test
+    qui veut trancher injecte son propre faux client (son monkeypatch passe
+    après celui-ci).
+    """
+    from gc_backend.blueprints import logs as logs_bp
+    from gc_backend.services.geocaching_logs import GeocachingLogsError
+
+    class _OfflineLogsClient:
+        def fetch_logbook(self, *args, **kwargs):
+            raise GeocachingLogsError('no network in tests')
+
+    monkeypatch.setattr(logs_bp, 'GeocachingLogsClient', lambda *a, **k: _OfflineLogsClient())

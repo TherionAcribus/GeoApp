@@ -42,6 +42,19 @@ async function testNetworkFailedBeforeResponseIsAFirmFailure(): Promise<void> {
     assert.match(result.error || '', /injoignable/);
 }
 
+async function testSubmitFailedReconciledAbsentIsAFirmFailure(): Promise<void> {
+    const result = await submitWith(async () => jsonResponse(502, {
+        error: 'Geocaching.com response not recognized, and no matching log in the logbook',
+        error_code: 'GC_SUBMIT_FAILED',
+        reconciled: 'absent',
+    }));
+    assert.equal(result.ok, false);
+    // Échec ferme malgré la réponse incomprise : la relecture du logbook prouve
+    // que rien n'a été créé — jamais ambigu, le renvoi est sans risque.
+    assert.ok(!result.ambiguous);
+    assert.match(result.error || '', /rien n'a été créé/);
+}
+
 async function testUnknownRemoteOutcomeIsAmbiguous(): Promise<void> {
     const result = await submitWith(async () => jsonResponse(502, {
         error: 'Log submission interrupted by a network error',
@@ -185,6 +198,7 @@ async function testInvalidLogTypeIsAFirmFailure(): Promise<void> {
 async function run(): Promise<void> {
     await testNetworkFailedBeforeResponseIsAFirmFailure();
     await testUnknownRemoteOutcomeIsAmbiguous();
+    await testSubmitFailedReconciledAbsentIsAFirmFailure();
     await testOperationInFlightIsAmbiguous();
     await testUnrecognizedResponseIsAmbiguous();
     await testMissingLogReferenceIsAFirmFailure();

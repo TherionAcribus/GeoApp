@@ -32,6 +32,7 @@ from flask import Blueprint, jsonify, request
 from ..database import db
 from ..models import GeocacheTrackable, Trackable
 from ..services import trackable_store
+from ..utils.log_text import log_text_fingerprint
 from ..services.geocaching_auth import get_auth_service
 from ..services.geocaching_friends import NotAuthenticatedError
 from ..services.geocaching_submit_logs import (
@@ -747,7 +748,7 @@ def _reconcile_submitted_log(code: str, log_type_id: int, text: str, visited_dat
 
     wanted_author = author.strip().casefold()
     wanted_date = visited_date.isoformat()
-    wanted_text = _log_text_fingerprint(text, is_html=False)
+    wanted_text = log_text_fingerprint(text, is_html=False)
     partial_match = False
     for entry in details.logs:
         if entry.log_type_id != log_type_id or (entry.author_username or '').strip().casefold() != wanted_author:
@@ -755,28 +756,10 @@ def _reconcile_submitted_log(code: str, log_type_id: int, text: str, visited_dat
         dates = entry.possible_dates()
         if dates is not None and wanted_date not in dates:
             continue  # log du même type, mais d'un autre jour
-        if dates is not None and _log_text_fingerprint(entry.text_html, is_html=True) == wanted_text:
+        if dates is not None and log_text_fingerprint(entry.text_html, is_html=True) == wanted_text:
             return ('confirmed', entry) if entry.log_reference_code else ('ambiguous', None)
         partial_match = True
     return ('ambiguous', None) if partial_match else ('absent', None)
-
-
-def _log_text_fingerprint(text, *, is_html: bool) -> str:
-    """
-    Empreinte de texte pour comparer le corps envoyé (markdown brut) au `text_html`
-    rendu par le site : les balises sont retirées côté HTML, les liens et images
-    Markdown réduits à ce que le HTML en garde, puis tout caractère non
-    alphanumérique est ignoré — « **super** » et « <strong>super</strong> »
-    se rejoignent. Le but est de retrouver *le même* log : un écart restant
-    rend la réconciliation ambiguë, jamais « absent » à tort.
-    """
-    if is_html:
-        text = re.sub(r'<[^>]+>', '', text or '')
-    else:
-        text = re.sub(r'!\[[^\]]*\]\([^)]*\)', '', text or '')          # image : rien en texte
-        text = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', text)             # lien : son libellé
-    text = html_lib.unescape(text or '')
-    return re.sub(r'[^\w]+', '', text.lower())
 
 
 # ------------------------------------------------------------- Clés d'opération

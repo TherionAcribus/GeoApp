@@ -172,6 +172,20 @@ async function submitOneLogWithTimeout(
             };
         }
 
+        // Réponse incomprise ou coupure en vol, MAIS la relecture du logbook a
+        // tranché : aucun log correspondant n'existe sur la cache. Échec ferme —
+        // rien n'a été créé, le renvoi est sans risque (c'est la relecture qui
+        // le prouve, pas la forme de la réponse).
+        if (errorCode === 'GC_SUBMIT_FAILED') {
+            return {
+                retriable: false,
+                result: {
+                    ok: false,
+                    error: 'Envoi non abouti, et le log n\'apparaît pas dans le logbook de la cache : rien n\'a été créé, le renvoi est sans risque.',
+                },
+            };
+        }
+
         // L'envoi du premier essai n'a toujours pas fini côté backend après l'attente
         // (cas très lent, jeton CSRF renouvelé en vol…) : son issue reste inconnue.
         if (errorCode === 'OPERATION_IN_FLIGHT') {
