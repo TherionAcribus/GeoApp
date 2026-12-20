@@ -125,6 +125,27 @@ def test_a_structured_refusal_is_a_firm_failure(client, app, monkeypatch):
     assert response.get_json()['error_code'] == 'GC_MISSING_LOG_REFERENCE'
 
 
+def test_the_refusal_reason_is_hoisted_for_the_user(client, app, monkeypatch):
+    """Le motif du refus — la seule information utile — est hissé au premier niveau."""
+    _gc_result(monkeypatch, {
+        'ok': False, 'status': 200, 'error_http_status': 400,
+        'error_code': 'BAD_USER_INPUT', 'error_message': '  Log text is too short  ',
+    })
+
+    response = _submit(client, app.geocache_id)
+
+    assert response.get_json()['gc_error_message'] == 'Log text is too short'
+
+
+def test_a_4xx_without_envelope_has_no_refusal_reason(client, app, monkeypatch):
+    """Pas d'enveloppe, pas de motif : rien n'est inventé."""
+    _gc_result(monkeypatch, {'ok': False, 'status': 403, 'body': '<html>Access denied</html>'})
+
+    response = _submit(client, app.geocache_id)
+
+    assert 'gc_error_message' not in response.get_json()
+
+
 def test_a_4xx_without_envelope_is_a_firm_failure(client, app, monkeypatch):
     """Rejet avant traitement (WAF, endpoint déplacé) : la création n'a pas eu lieu."""
     _gc_result(monkeypatch, {'ok': False, 'status': 403, 'body': '<html>Access denied</html>'})
@@ -180,3 +201,4 @@ def test_a_problem_report_structured_refusal_is_firm(client, app, monkeypatch):
 
     assert response.status_code == 502
     assert response.get_json()['error_code'] == 'GC_MISSING_LOG_REFERENCE'
+    assert response.get_json()['gc_error_message'] == 'Cannot report'

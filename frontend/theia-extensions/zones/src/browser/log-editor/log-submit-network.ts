@@ -167,6 +167,24 @@ async function submitOneLogWithTimeout(
             };
         }
 
+        // Refus explicite du site : le motif (en anglais, celui de Geocaching.com)
+        // est la seule information utile pour l'utilisateur — « did not return a
+        // logReferenceCode » ne décrit que la mécanique interne.
+        if (errorCode === 'GC_MISSING_LOG_REFERENCE') {
+            const gcMessage = typeof body?.gc_error_message === 'string' && body.gc_error_message.trim()
+                ? body.gc_error_message.trim()
+                : undefined;
+            return {
+                retriable: false,
+                result: {
+                    ok: false,
+                    error: gcMessage
+                        ? `Refusé par Geocaching.com : ${gcMessage}`
+                        : 'Refusé par Geocaching.com, sans motif précisé.',
+                },
+            };
+        }
+
         const detail = body?.error ? `: ${body.error}` : '';
         return { retriable: false, result: { ok: false, error: `Envoi refusé par le backend${detail}` } };
     } catch (e) {

@@ -80,6 +80,27 @@ async function testMissingLogReferenceIsAFirmFailure(): Promise<void> {
     assert.ok(!result.ambiguous);
 }
 
+async function testTheRefusalReasonReachesTheUser(): Promise<void> {
+    // Le motif remonté par Geocaching.com est la seule information utile :
+    // il doit apparaître tel quel, pas la mécanique interne du logReferenceCode.
+    const result = await submitWith(async () => jsonResponse(502, {
+        error: 'Geocaching.com did not return a logReferenceCode',
+        error_code: 'GC_MISSING_LOG_REFERENCE',
+        gc_error_message: 'Log text is too short',
+    }));
+    assert.equal(result.ok, false);
+    assert.match(result.error || '', /Log text is too short/);
+    assert.doesNotMatch(result.error || '', /logReferenceCode/);
+}
+
+async function testARefusalWithoutReasonStaysHonest(): Promise<void> {
+    const result = await submitWith(async () => jsonResponse(502, {
+        error: 'Geocaching.com did not return a logReferenceCode',
+        error_code: 'GC_MISSING_LOG_REFERENCE',
+    }));
+    assert.match(result.error || '', /sans motif précisé/);
+}
+
 async function testSuccessReturnsTheReferenceCode(): Promise<void> {
     const result = await submitWith(async () => jsonResponse(200, { log_reference_code: 'GL123ABC' }));
     assert.equal(result.ok, true);
@@ -131,6 +152,8 @@ async function run(): Promise<void> {
     await testOperationInFlightIsAmbiguous();
     await testUnrecognizedResponseIsAmbiguous();
     await testMissingLogReferenceIsAFirmFailure();
+    await testTheRefusalReasonReachesTheUser();
+    await testARefusalWithoutReasonStaysHonest();
     await testSuccessReturnsTheReferenceCode();
     await testAlreadyLoggedIsNotAmbiguous();
     await testRetryAfterNetworkErrorReusesTheOperationId();

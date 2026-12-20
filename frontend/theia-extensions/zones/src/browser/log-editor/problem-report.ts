@@ -261,6 +261,19 @@ export async function submitProblemReport(
         if (errorCode === 'NETWORK_FAILED_BEFORE_RESPONSE') {
             return { status: 'failed', error: 'Geocaching.com injoignable : rien n\'a été envoyé, le renvoi est sans risque.' };
         }
+        // Refus explicite du site : le motif remonté par le backend est la seule
+        // information utile pour l'utilisateur.
+        if (errorCode === 'GC_MISSING_LOG_REFERENCE') {
+            const gcMessage = typeof body?.gc_error_message === 'string' && body.gc_error_message.trim()
+                ? body.gc_error_message.trim()
+                : undefined;
+            return {
+                status: 'failed',
+                error: gcMessage
+                    ? `Refusé par Geocaching.com : ${gcMessage}`
+                    : 'Refusé par Geocaching.com, sans motif précisé.',
+            };
+        }
         const detail = typeof body?.error === 'string' ? ` : ${body.error}` : '';
         return { status: 'failed', error: `Signalement refusé${detail}` };
     } catch {

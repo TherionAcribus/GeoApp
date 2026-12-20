@@ -654,6 +654,25 @@ def _is_firm_gc_refusal(result) -> bool:
     return isinstance(status, int) and not isinstance(status, bool) and 400 <= status < 500
 
 
+def _gc_refusal_payload(result) -> dict:
+    """
+    Réponse d'échec ferme après un refus explicite de Geocaching.com.
+
+    Le motif du refus (en anglais — celui du site) est hissé au premier niveau :
+    c'est lui qui explique à l'utilisateur pourquoi son log n'est pas parti.
+    « did not return a logReferenceCode » ne décrit que la mécanique interne.
+    """
+    payload = {
+        'error': 'Geocaching.com did not return a logReferenceCode',
+        'error_code': 'GC_MISSING_LOG_REFERENCE',
+        'gc_response': result,
+    }
+    message = result.get('error_message') if isinstance(result, dict) else None
+    if isinstance(message, str) and message.strip():
+        payload['gc_error_message'] = message.strip()[:500]
+    return payload
+
+
 # Clés d'opération, même idée que pour les logs de trackables (trackables.py) :
 # Geocaching.com ne supporte pas l'idempotence, donc un `operationId` fourni par le
 # client garantit qu'un même envoi ne part pas deux fois quand la réponse du premier
@@ -941,11 +960,7 @@ def _submit_geocache_log_impl(geocache_id: int, data: dict):
                     'error_code': 'GC_UNRECOGNIZED_RESPONSE',
                     'gc_response': result,
                 }), 502
-            return jsonify({
-                'error': 'Geocaching.com did not return a logReferenceCode',
-                'error_code': 'GC_MISSING_LOG_REFERENCE',
-                'gc_response': result,
-            }), 502
+            return jsonify(_gc_refusal_payload(result)), 502
 
         if is_find_log:
             # Le log est publié sur Geocaching.com : tout ce qui suit est du
@@ -1099,11 +1114,7 @@ def report_geocache_problem(geocache_id: int):
                     'error_code': 'GC_UNRECOGNIZED_RESPONSE',
                     'gc_response': result,
                 }), 502
-            return jsonify({
-                'error': 'Geocaching.com did not return a logReferenceCode',
-                'error_code': 'GC_MISSING_LOG_REFERENCE',
-                'gc_response': result,
-            }), 502
+            return jsonify(_gc_refusal_payload(result)), 502
 
         log_reference_code = result.get('logReferenceCode')
         stored_log = _store_submitted_log(
