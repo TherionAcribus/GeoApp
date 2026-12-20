@@ -13,8 +13,8 @@
  * l'utilisateur : leur log a pu être créé, les renvoyer serait un doublon).
  */
 
-import { newSubmitOperationId, SubmitLogResult } from './log-submit-network';
-import { buildLogSubmissionPayload, LogSubmissionPayload } from './submission-orchestrator';
+import { LogSubmissionPayload, newSubmitOperationId, SubmitLogResult } from './log-submit-network';
+import { buildLogSubmissionPayload } from './submission-orchestrator';
 import { TrackableBatchPlan, TrackableDropTracker, TrackablePayloadEntry } from './trackables';
 import { GeocacheListItem, ImagesUploadResult, LogTypeValue, ProblemSubmitStatus } from './types';
 

@@ -10,7 +10,7 @@
  */
 import * as assert from 'assert/strict';
 import { runSubmissionLoop, SubmissionLoopHost } from '../log-editor/submission-loop';
-import { LogSubmissionPayload } from '../log-editor/submission-orchestrator';
+import { LogSubmissionPayload } from '../log-editor/log-submit-network';
 import { SubmitLogResult } from '../log-editor/log-submit-network';
 import { TrackableBatchPlan } from '../log-editor/trackables';
 import { GeocacheListItem, ImagesUploadResult, LogTypeValue, ProblemSubmitStatus } from '../log-editor/types';

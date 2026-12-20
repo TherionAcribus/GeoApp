@@ -2,11 +2,12 @@
  * Validation et construction des payloads de soumission.
  *
  * Extrait de `geocache-log-editor-widget.tsx` (découpage phase 6). Les vérifications
- * pré-soumission et la construction du payload sont pures ; l'orchestration de la
- * boucle reste dans le widget car elle mute trop d'état.
+ * pré-soumission et la construction du payload sont pures ; la boucle d'envoi,
+ * elle aussi testable, vit dans submission-loop.ts.
  */
 
 import { formatIsoDateFr } from './helpers';
+import { LogSubmissionPayload } from './log-submit-network';
 import { TrackablePayloadEntry } from './trackables';
 import { GeocacheListItem, LogTypeValue } from './types';
 import { GC_LOG_MAX_LENGTH } from './constants';
@@ -83,23 +84,6 @@ export function buildTooLongTextWarning(
     const codes = tooLong.slice(0, 6).map(x => x.gc.gc_code).join(', ');
     const more = tooLong.length > 6 ? `, +${tooLong.length - 6}` : '';
     return `Texte final trop long (limite ${GC_LOG_MAX_LENGTH} caractères) pour ${tooLong.length} géocache(s) : ${codes}${more}.`;
-}
-
-/** Payload de soumission d'un log. */
-export interface LogSubmissionPayload {
-    text: string;
-    date: string;
-    logType: LogTypeValue;
-    favorite: boolean;
-    images?: string[];
-    /** Actions sur les TBs de mon inventaire (absent si aucun TB n'est concerné). */
-    trackables?: TrackablePayloadEntry[];
-    /**
-     * Identifie UN envoi aux yeux du backend (anti-doublon, cf. `newSubmitOperationId`).
-     * Généré une fois par géocache et par lot : les deux essais de la retry
-     * automatique le partagent, un nouveau clic sur « Envoyer » en crée un autre.
-     */
-    operationId?: string;
 }
 
 /** Construit le payload de soumission pour une géocache. */

@@ -8,12 +8,12 @@
  * rien ; inversement, traiter un ambigu comme un échec ferme créerait des doublons.
  */
 import * as assert from 'assert/strict';
-import { submitOneLog, SubmitLogPayload, SubmitLogResult } from '../log-editor/log-submit-network';
+import { submitOneLog, LogSubmissionPayload, SubmitLogResult } from '../log-editor/log-submit-network';
 
 // Le module utilise les globaux du navigateur : minuteurs et fetch.
 (global as any).window = { setTimeout, clearTimeout };
 
-function payload(): SubmitLogPayload {
+function payload(): LogSubmissionPayload {
     return { text: 'TFTC', date: '2026-07-26', logType: 'note', favorite: false, operationId: 'op-test' };
 }
 

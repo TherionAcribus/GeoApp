@@ -14,7 +14,7 @@ import { BackendBaseUrl, SUBMIT_RETRY_DELAY_MS } from './log-submit-network';
 
 export {
     BackendBaseUrl,
-    SubmitLogPayload,
+    LogSubmissionPayload,
     SubmitLogResult,
     newSubmitOperationId,
     submitOneLog,
@@ -44,6 +44,23 @@ const IMAGE_UPLOAD_TIMEOUT_MS = 60_000;
  * on renvoie le fichier d'origine : la compression ne doit jamais bloquer l'envoi.
  */
 async function compressImageForUpload(file: File): Promise<File> {
+    // Le résultat ne dépend que du fichier d'origine : en mode « même texte pour
+    // toutes », la même photo part sur chaque cache — le décodage + ré-encodage
+    // JPEG, coûteux, n'a lieu qu'une fois. On mémorise la promesse pour dédupliquer
+    // aussi les appels concurrents ; le WeakMap suit la vie du File, sans fuite.
+    const cached = compressedImageCache.get(file);
+    if (cached) {
+        return cached;
+    }
+    const promise = doCompressImageForUpload(file);
+    compressedImageCache.set(file, promise);
+    return promise;
+}
+
+/** Cache de compression : la même photo n'est ré-encodée qu'une fois par lot. */
+const compressedImageCache = new WeakMap<File, Promise<File>>();
+
+async function doCompressImageForUpload(file: File): Promise<File> {
     if (file.size <= IMAGE_COMPRESS_MIN_BYTES) {
         return file;
     }

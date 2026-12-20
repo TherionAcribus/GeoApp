@@ -12,8 +12,14 @@ import { LogTypeValue } from './types';
 /** URL de base du backend GeoApp. */
 export type BackendBaseUrl = string;
 
-/** Payload d'envoi d'un log vers le backend. */
-export interface SubmitLogPayload {
+/**
+ * Payload d'envoi d'un log vers le backend — le contrat de `POST /logs/submit`.
+ *
+ * Définition unique : construit par `buildLogSubmissionPayload` (submission-orchestrator),
+ * consommé ici. (Il y avait deux types identiques, `SubmitLogPayload` et
+ * `LogSubmissionPayload`, qui pouvaient diverger silencieusement.)
+ */
+export interface LogSubmissionPayload {
     text: string;
     date: string;
     logType: LogTypeValue;
@@ -94,7 +100,7 @@ const SUBMIT_TIMEOUT_MS = 75_000;
 async function submitOneLogWithTimeout(
     backendBaseUrl: BackendBaseUrl,
     geocacheId: number,
-    payload: SubmitLogPayload
+    payload: LogSubmissionPayload
 ): Promise<{ retriable: true } | { retriable: false; result: SubmitLogResult }> {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), SUBMIT_TIMEOUT_MS);
@@ -248,7 +254,7 @@ async function submitOneLogWithTimeout(
 export async function submitOneLog(
     backendBaseUrl: BackendBaseUrl,
     geocacheId: number,
-    payload: SubmitLogPayload
+    payload: LogSubmissionPayload
 ): Promise<SubmitLogResult> {
     const first = await submitOneLogWithTimeout(backendBaseUrl, geocacheId, payload);
     if (first.retriable === false) {
