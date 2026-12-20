@@ -9,6 +9,7 @@
 import * as assert from 'assert/strict';
 import {
     buildCloseAfterSubmitMessage,
+    buildSubmitSummaryMessage,
     shouldCloseEditorAfterSubmit,
 } from '../log-editor/submission-orchestrator';
 
@@ -28,6 +29,11 @@ function testNeverClosesOnAFailure(): void {
 function testNeverClosesWithWorkLeft(): void {
     // Envoi interrompu : les géocaches restantes n'ont d'existence que dans l'onglet.
     assert.equal(shouldCloseEditorAfterSubmit({ enabled: true, ok: 2, failed: 0, remainingToSubmit: 4 }), false);
+}
+
+function testNeverClosesWithUncertainResults(): void {
+    // Un log peut-être créé mais non confirmé : sa vérification ne se fait que depuis l'onglet.
+    assert.equal(shouldCloseEditorAfterSubmit({ enabled: true, ok: 2, failed: 0, uncertain: 1, remainingToSubmit: 0 }), false);
 }
 
 function testNeverClosesWithoutAnySubmission(): void {
@@ -72,14 +78,31 @@ function testMessageTruncatesLongBatches(): void {
     assert.ok(!message.includes('GC7'));
 }
 
+function testSummaryMentionsUncertainResults(): void {
+    // Incertain = vérification manuelle requise : au même niveau d'attention qu'un échec.
+    const summary = buildSubmitSummaryMessage(2, 0, 0, 1);
+    assert.equal(summary.isError, true);
+    assert.ok(summary.text.includes('1 à vérifier'));
+    assert.ok(!summary.text.includes('échec'));
+}
+
+function testSummaryStaysCleanWithoutUncertain(): void {
+    const summary = buildSubmitSummaryMessage(2, 0, 0);
+    assert.equal(summary.isError, false);
+    assert.ok(!summary.text.includes('vérifier'));
+}
+
 testClosesOnACleanBatch();
 testNeverClosesWhenDisabled();
 testNeverClosesOnAFailure();
 testNeverClosesWithWorkLeft();
+testNeverClosesWithUncertainResults();
 testNeverClosesWithoutAnySubmission();
 testMessageNamesCachesAndDate();
 testMessageIsSingularForOneLog();
 testMessageMentionsSkippedCaches();
 testMessageTruncatesLongBatches();
+testSummaryMentionsUncertainResults();
+testSummaryStaysCleanWithoutUncertain();
 
 console.log('submission-close-after-submit.test.ts OK');

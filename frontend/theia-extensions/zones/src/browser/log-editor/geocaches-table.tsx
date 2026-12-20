@@ -85,6 +85,8 @@ const GeocacheLogEditorGeocachesTableImpl: React.FC<{
     perCacheSubmitError: Record<number, string | undefined>;
     onToggleFavorite: (geocacheId: number, nextValue: boolean) => void;
     onToggleLogType: (geocacheId: number, nextValue: LogTypeValue) => void;
+    /** « Pas parti, renvoyer » sur un log au résultat incertain, après vérification sur la page de la cache. */
+    onRetryUncertain?: (geocacheId: number) => void;
     /** Ordre d'envoi manuel : la liste complète des identifiants, dans le nouvel ordre. */
     onReorder: (orderedGeocacheIds: number[]) => void;
     reorderDisabled?: boolean;
@@ -106,7 +108,7 @@ const GeocacheLogEditorGeocachesTableImpl: React.FC<{
     /** Ce que le GPS a noté, par géocache (onglet ouvert depuis les visites GPS). */
     gpsVisits?: Record<number, GpsVisitHint>;
     maxHeight?: number;
-}> = ({ data, logType, perCacheLogType, perCacheFavorite, perCacheSubmitStatus, perCacheSubmitReference, perCacheSubmitError, onToggleFavorite, onToggleLogType, onReorder, reorderDisabled = false, remainingFavoritePoints, favoritePointsPending = false, outingFlags, gpsVisits, maxHeight = 220 }) => {
+}> = ({ data, logType, perCacheLogType, perCacheFavorite, perCacheSubmitStatus, perCacheSubmitReference, perCacheSubmitError, onToggleFavorite, onToggleLogType, onRetryUncertain, onReorder, reorderDisabled = false, remainingFavoritePoints, favoritePointsPending = false, outingFlags, gpsVisits, maxHeight = 220 }) => {
     const [sorting, setSorting] = React.useState<SortingState>([]);
     const [draggedId, setDraggedId] = React.useState<number | null>(null);
     const [dropIndicator, setDropIndicator] = React.useState<{ id: number; position: 'before' | 'after' } | null>(null);
@@ -256,19 +258,35 @@ const GeocacheLogEditorGeocachesTableImpl: React.FC<{
             {
                 id: 'status',
                 header: 'Statut',
-                cell: ({ row }) => statusBadge(row.original),
+                cell: ({ row }) => (
+                    <div className='geoapp-log-table__status'>
+                        {statusBadge(row.original)}
+                        {perCacheSubmitStatus[row.original.id] === 'uncertain' && onRetryUncertain && (
+                            <button
+                                className='theia-button secondary geoapp-log-table__retry-uncertain'
+                                title="À utiliser seulement après avoir vérifié sur la page de la cache que le log n'existe pas"
+                                onClick={() => onRetryUncertain(row.original.id)}
+                            >
+                                Pas parti, renvoyer
+                            </button>
+                        )}
+                    </div>
+                ),
                 sortingFn: (a, b) => {
                     const rank = (s: SubmissionStatus | undefined): number => {
                         if (s === 'failed') {
                             return 0;
                         }
-                        if (s === 'skipped') {
+                        if (s === 'uncertain') {
                             return 1;
                         }
-                        if (s === 'ok') {
+                        if (s === 'skipped') {
                             return 2;
                         }
-                        return 3;
+                        if (s === 'ok') {
+                            return 3;
+                        }
+                        return 4;
                     };
                     return rank(perCacheSubmitStatus[a.original.id]) - rank(perCacheSubmitStatus[b.original.id]);
                 },
@@ -413,7 +431,7 @@ const GeocacheLogEditorGeocachesTableImpl: React.FC<{
                 enableSorting: false,
             },
         ];
-    }, [data, canReorder, logType, perCacheLogType, perCacheFavorite, perCacheSubmitStatus, perCacheSubmitReference, perCacheSubmitError, onToggleFavorite, onToggleLogType, remainingFavoritePoints, favoritePointsPending, outingFlags, gpsVisits]);
+    }, [data, canReorder, logType, perCacheLogType, perCacheFavorite, perCacheSubmitStatus, perCacheSubmitReference, perCacheSubmitError, onToggleFavorite, onToggleLogType, onRetryUncertain, remainingFavoritePoints, favoritePointsPending, outingFlags, gpsVisits]);
 
     const table = useReactTable({
         data,

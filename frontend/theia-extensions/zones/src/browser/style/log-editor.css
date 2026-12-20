@@ -1252,6 +1252,25 @@
     background: var(--theia-errorForeground);
 }
 
+/* « À vérifier » : jaune d'avertissement — ni le rouge de l'échec certain ni l'orange du « déjà loguée ». Texte sombre fixe : lisible sur le jaune en thème clair comme sombre. */
+.geoapp-log-submit-badge--uncertain {
+    background: var(--theia-editorWarning-foreground, #eab308);
+    color: #1f2937;
+}
+
+/* Badge d'envoi et bouton « Pas parti, renvoyer » dans la colonne Statut du tableau. */
+.geoapp-log-table__status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+}
+
+.geoapp-log-table__retry-uncertain {
+    font-size: 11px;
+    padding: 1px 6px;
+}
+
 /* « À envoyer » et « Ne pas loguer » : gris, ce ne sont pas des verdicts. */
 .geoapp-log-submit-badge--pending {
     background: var(--theia-charts-lines, #6b7280);

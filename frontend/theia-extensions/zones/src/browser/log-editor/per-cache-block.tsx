@@ -30,6 +30,8 @@ export interface PerCacheBlockProps {
     submitStatus?: SubmissionStatus;
     submitReference?: string;
     submitError?: string;
+    /** « Pas parti, renvoyer » sur un résultat incertain, après vérification sur la page de la cache. */
+    onRetryUncertain?: () => void;
 
     // Type de log et favoris
     logType: LogTypeValue;
@@ -126,7 +128,7 @@ export interface PerCacheBlockProps {
 export const PerCacheBlock: React.FC<PerCacheBlockProps> = (props) => {
     const {
         gc, isSubmittedOk, isPendingDnf, isPendingAlreadyFound,
-        submitStatus, submitReference, submitError,
+        submitStatus, submitReference, submitError, onRetryUncertain,
         logType, onLogTypeChange, isFavorite, onFavoriteChange, remainingFavoritePoints,
         favoritePointsPending = false,
         formatFavoritePercent, getLogTypeLabel, trackablesSummary, gpsVisit,
@@ -176,12 +178,21 @@ export const PerCacheBlock: React.FC<PerCacheBlockProps> = (props) => {
                             Déjà trouvée
                         </span>
                     )}
-                    {(submitStatus === 'ok' || submitStatus === 'failed') && (
+                    {(submitStatus === 'ok' || submitStatus === 'failed' || submitStatus === 'uncertain') && (
                         <SubmitBadge
                             status={submitStatus}
                             reference={submitReference}
                             error={submitError}
                         />
+                    )}
+                    {submitStatus === 'uncertain' && onRetryUncertain && (
+                        <button
+                            className='theia-button secondary'
+                            title="À utiliser seulement après avoir vérifié sur la page de la cache que le log n'existe pas"
+                            onClick={onRetryUncertain}
+                        >
+                            Pas parti, renvoyer
+                        </button>
                     )}
                     <div className='geoapp-log-cache-block__name'>{gc.name}</div>
                 </div>

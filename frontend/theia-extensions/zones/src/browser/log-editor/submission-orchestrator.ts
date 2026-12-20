@@ -134,13 +134,18 @@ export function buildLogSubmissionPayload(
 export function buildSubmitSummaryMessage(
     ok: number,
     failed: number,
-    notLoggedCount: number
+    notLoggedCount: number,
+    uncertain = 0
 ): { text: string; isError: boolean } {
     const notLoggedSuffix = notLoggedCount > 0 ? `, ${notLoggedCount} non loguée(s)` : '';
-    if (failed === 0) {
-        return { text: `Logs envoyés sur Geocaching.com: ${ok}/${ok}${notLoggedSuffix}`, isError: false };
+    const uncertainSuffix = uncertain > 0 ? `, ${uncertain} à vérifier sur Geocaching.com` : '';
+    // Un résultat incertain demande une vérification manuelle : au même niveau d'attention qu'un échec.
+    const isError = failed > 0 || uncertain > 0;
+    if (!isError) {
+        return { text: `Logs envoyés sur Geocaching.com: ${ok}/${ok}${notLoggedSuffix}`, isError };
     }
-    return { text: `Logs envoyés sur Geocaching.com: ${ok} ok, ${failed} échec(s)${notLoggedSuffix}`, isError: true };
+    const failedPart = failed > 0 ? `, ${failed} échec(s)` : '';
+    return { text: `Logs envoyés sur Geocaching.com: ${ok} ok${failedPart}${uncertainSuffix}${notLoggedSuffix}`, isError };
 }
 
 /** Construit le message d'interruption de lot. */
@@ -162,6 +167,8 @@ export interface CloseAfterSubmitDecision {
     ok: number;
     /** Logs en échec pendant ce lot. */
     failed: number;
+    /** Logs au résultat incertain : leur vérification ne se fait que depuis l'onglet. */
+    uncertain?: number;
     /** Géocaches encore à envoyer après le lot (arrêt demandé, lot incomplet…). */
     remainingToSubmit: number;
 }
@@ -170,14 +177,15 @@ export interface CloseAfterSubmitDecision {
  * Faut-il fermer l'onglet après l'envoi ?
  *
  * Seulement quand il ne reste rien à faire dedans : au moins un log publié, aucun
- * échec, plus aucune géocache en attente. Un échec ou un reste de lot ne vit que
- * dans cet onglet (statuts par ligne, messages d'erreur) — le fermer perdrait la
- * seule trace de ce qui n'est pas parti.
+ * échec, aucun incertain, plus aucune géocache en attente. Un échec, un incertain
+ * ou un reste de lot ne vit que dans cet onglet (statuts par ligne, messages
+ * d'erreur) — le fermer perdrait la seule trace de ce qui n'est pas parti.
  */
 export function shouldCloseEditorAfterSubmit(decision: CloseAfterSubmitDecision): boolean {
     return decision.enabled
         && decision.ok > 0
         && decision.failed === 0
+        && (decision.uncertain ?? 0) === 0
         && decision.remainingToSubmit === 0;
 }
 

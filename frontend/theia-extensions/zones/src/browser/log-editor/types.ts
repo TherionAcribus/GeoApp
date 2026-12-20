@@ -47,7 +47,13 @@ export interface AiRewriteJob {
     };
 }
 
-export type SubmissionStatus = 'ok' | 'failed' | 'skipped';
+/**
+ * Issue d'un envoi de log. `uncertain` : la réponse s'est perdue en vol et le log
+ * a pu être créé côté Geocaching.com — la géocache n'est JAMAIS renvoyée à
+ * l'aveugle dans cet état ; l'utilisateur vérifie sur la page de la cache, puis
+ * laisse tel quel ou réarmer explicitement (« Pas parti, renvoyer »).
+ */
+export type SubmissionStatus = 'ok' | 'failed' | 'skipped' | 'uncertain';
 
 /** Catégories de signalement, codes de c:geo (`ReportProblemType`). */
 export type ProblemCategory = 'needsMaintenance' | 'logFull' | 'logWet' | 'damaged' | 'missing' | 'other' | 'archive';
@@ -75,7 +81,7 @@ export interface ProblemReportsRecord {
 }
 
 export function isSubmissionStatus(value: unknown): value is SubmissionStatus {
-    return value === 'ok' || value === 'failed' || value === 'skipped';
+    return value === 'ok' || value === 'failed' || value === 'skipped' || value === 'uncertain';
 }
 
 export type ImageUploadStatus = 'pending' | 'uploading' | 'ok' | 'failed';
@@ -129,7 +135,7 @@ export interface LogHistoryEntry {
     logType: LogTypeValue;
     perCacheLogType: Record<number, LogTypeValue>;
     perCacheFavorite: Record<number, boolean>;
-    /** Issue de l'envoi par géocache (`ok`/`failed`/`skipped`). Absent des entrées anciennes. */
+    /** Issue de l'envoi par géocache (`ok`/`failed`/`skipped`/`uncertain`). Absent des entrées anciennes. */
     perCacheSubmitStatus?: Record<number, SubmissionStatus>;
     /** Signalements (NM / NA) et leur issue. Absent des entrées antérieures. */
     problems?: ProblemReportsRecord;

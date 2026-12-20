@@ -323,7 +323,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
     protected isSubmitting = false;
     /** Empêche un second envoi tant que le récapitulatif de confirmation est ouvert. */
     protected isConfirmingSubmit = false;
-    protected lastSubmitSummary: { ok: number; failed: number } | undefined;
+    protected lastSubmitSummary: { ok: number; failed: number; uncertain: number } | undefined;
     /**
      * Progression de l'envoi en cours. `current` est l'index 1-based de la géocache
      * traitée ; `imagesDone`/`imagesTotal` détaillent l'upload des photos, qui domine
@@ -2340,10 +2340,39 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
         return this.getLogTypeForGeocacheId(geocacheId) === 'skip';
     }
 
-    /** Les seules géocaches qui partiront : ni déjà envoyées, ni marquées "Ne pas loguer". */
+    /**
+     * Les seules géocaches qui partiront : ni déjà envoyées, ni marquées "Ne pas
+     * loguer", ni au résultat incertain — ces dernières ont pu créer leur log et
+     * ne repartent que sur décision explicite (« Pas parti, renvoyer »).
+     */
     protected getGeocachesToSubmit(): GeocacheListItem[] {
-        return this.geocaches.filter(gc => !this.isGeocacheSubmittedOk(gc.id) && !this.isGeocacheSkipped(gc.id));
+        return this.geocaches.filter(gc =>
+            !this.isGeocacheSubmittedOk(gc.id)
+            && !this.isGeocacheSkipped(gc.id)
+            && this.perCacheSubmitStatus[gc.id] !== 'uncertain'
+        );
     }
+
+    /** Des logs au résultat incertain attendent une vérification sur Geocaching.com. */
+    protected hasUncertainSubmissions(): boolean {
+        return Object.values(this.perCacheSubmitStatus).some(status => status === 'uncertain');
+    }
+
+    /**
+     * « Pas parti, renvoyer » : l'utilisateur a vérifié sur la page de la cache que
+     * le log n'existe pas — la géocache redevient envoyable au prochain lot.
+     * À n'utiliser qu'après vérification : si le log existait, ce serait un doublon.
+     */
+    protected readonly handleRetryUncertainSubmission = (geocacheId: number): void => {
+        if (this.perCacheSubmitStatus[geocacheId] !== 'uncertain') {
+            return;
+        }
+        const next = { ...this.perCacheSubmitStatus };
+        delete next[geocacheId];
+        this.perCacheSubmitStatus = next;
+        this.perCacheSubmitError = { ...this.perCacheSubmitError, [geocacheId]: undefined };
+        this.update();
+    };
 
     protected getTextForGeocacheId(geocacheId: number): string {
         return this.useSameTextForAll ? this.globalText : (this.perCacheText[geocacheId] ?? '');
@@ -2388,6 +2417,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
             getImagesForGeocacheId: id => this.getImagesForGeocacheId(id).length,
             isGeocacheSkipped: id => this.isGeocacheSkipped(id),
             isGeocacheSubmittedOk: id => this.isGeocacheSubmittedOk(id),
+            isGeocacheUncertain: id => this.perCacheSubmitStatus[id] === 'uncertain',
             trackableLines: [...trackableLines],
             problemLine: describePendingProblems(this.geocaches, this.perCacheProblem, this.perCacheProblemStatus),
         });
@@ -2704,7 +2734,11 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
 
         const toSubmit = this.getGeocachesToSubmit();
         if (toSubmit.length === 0 && this.getProblemsToSend().length === 0) {
-            this.messages.warn('Aucune géocache à envoyer : les géocaches restantes sont en "Ne pas loguer".');
+            // Message au plus juste : un lot entièrement incertain n'a rien à voir
+            // avec du « Ne pas loguer » — la vérification attend l'utilisateur.
+            this.messages.warn(this.hasUncertainSubmissions()
+                ? 'Aucune géocache à envoyer : vérifiez d\'abord les logs au résultat incertain sur Geocaching.com, puis « Pas parti, renvoyer » le cas échéant.'
+                : 'Aucune géocache à envoyer : les géocaches restantes sont en "Ne pas loguer".');
             return;
         }
 
@@ -2804,6 +2838,8 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
 
         let ok = 0;
         let failed = 0;
+        /** Résultats incertains : le log a pu être créé — jamais renvoyés à l'aveugle. */
+        let uncertain = 0;
         let processed = 0;
         /** Signalements : partis, en échec, à vérifier. */
         const problemCounts = { ok: 0, failed: 0, uncertain: 0 };
@@ -2949,16 +2985,23 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
                     sentTrackableEntries[gc.id] = trackableEntries;
                     // Le log existant a pu être le nôtre (essai coupé) : tranché par l'inventaire distant.
                     await this.settleTrackableDrops(dropTracker, gc, toSubmit, 'alreadyLogged');
+                } else if (result.ambiguous) {
+                    // Le log a pu être créé malgré l'absence de réponse : la cache n'est
+                    // PAS en échec — un échec repartirait au prochain « Envoyer » — mais
+                    // « incertain », hors de tout renvoi aveugle. L'utilisateur vérifie
+                    // sur la page de la cache, puis laisse tel quel ou réarme à la main.
+                    uncertain += 1;
+                    this.perCacheSubmitStatus = { ...this.perCacheSubmitStatus, [gc.id]: 'uncertain' };
+                    this.perCacheSubmitError = { ...this.perCacheSubmitError, [gc.id]: result.error ?? 'Résultat distant incertain' };
+                    this.messages.warn(`${gc.gc_code} - résultat incertain : le log a peut-être été créé, vérifiez sur la page de la cache`);
+                    sentTrackableEntries[gc.id] = trackableEntries;
+                    await this.settleTrackableDrops(dropTracker, gc, toSubmit, 'ambiguous');
                 } else {
                     failed += 1;
                     this.perCacheSubmitStatus = { ...this.perCacheSubmitStatus, [gc.id]: 'failed' };
                     this.perCacheSubmitError = { ...this.perCacheSubmitError, [gc.id]: result.error ?? 'Erreur réseau/backend' };
                     this.messages.warn(`${gc.gc_code} - échec${result.error ? ` (${result.error})` : ''}`);
-                    if (result.ambiguous) {
-                        // Le log a pu être créé malgré l'absence de réponse : journal à l'incertain.
-                        sentTrackableEntries[gc.id] = trackableEntries;
-                    }
-                    await this.settleTrackableDrops(dropTracker, gc, toSubmit, result.ambiguous ? 'ambiguous' : 'failed');
+                    await this.settleTrackableDrops(dropTracker, gc, toSubmit, 'failed');
                 }
 
                 // Comme c:geo : le signalement part après le log principal, et seulement s'il a réussi
@@ -2970,7 +3013,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
                 this.update();
             }
 
-            this.lastSubmitSummary = { ok, failed };
+            this.lastSubmitSummary = { ok, failed, uncertain };
             const problemSummary = describeProblemOutcome(problemCounts);
             if (problemSummary) {
                 if (problemCounts.failed > 0 || problemCounts.uncertain > 0) {
@@ -3009,13 +3052,13 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
                 await this.saveCurrentStateToHistory({ sent: sentTrackableEntries, dropOutcomes });
             }
 
-            if (this.getGeocachesToSubmit().length === 0 && !this.hasProblemsToFollowUp()) {
+            if (this.getGeocachesToSubmit().length === 0 && !this.hasProblemsToFollowUp() && !this.hasUncertainSubmissions()) {
                 // Tout est parti : le travail vit désormais dans l'historique, le brouillon n'a plus d'objet.
                 this.draftAutosaveSuspended = true;
                 this.restoredDraftAt = undefined;
                 await this.deleteDraft();
             } else {
-                // Lot incomplet : on fige tout de suite l'état, y compris les logs déjà postés.
+                // Lot incomplet ou incertain : on fige tout de suite l'état, y compris les logs déjà postés.
                 this.flushPendingDraftSave();
                 await this.persistDraft();
             }
@@ -3024,6 +3067,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
                 enabled: this.preferenceService.get<boolean>(CLOSE_EDITOR_AFTER_SUBMIT_PREF, false) === true,
                 ok,
                 failed,
+                uncertain,
                 // Un signalement en échec ou à vérifier garde l'onglet ouvert : son statut n'est visible qu'ici.
                 remainingToSubmit: this.getGeocachesToSubmit().length + (this.hasProblemsToFollowUp() ? 1 : 0),
             });
@@ -3035,7 +3079,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
                     { timeout: 0 }
                 );
             } else {
-                const summary = buildSubmitSummaryMessage(ok, failed, notLogged);
+                const summary = buildSubmitSummaryMessage(ok, failed, notLogged, uncertain);
                 if (summary.isError) {
                     this.messages.warn(summary.text);
                 } else {
@@ -3688,6 +3732,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
                 submitStatus={this.perCacheSubmitStatus[gc.id]}
                 submitReference={this.perCacheSubmitReference[gc.id]}
                 submitError={this.perCacheSubmitError[gc.id]}
+                onRetryUncertain={() => this.handleRetryUncertainSubmission(gc.id)}
                 gpsVisit={this.gpsVisits[gc.id]}
                 logType={this.getLogTypeForGeocacheId(gc.id)}
                 onLogTypeChange={value => this.setLogTypeForGeocacheId(gc.id, value)}
@@ -3868,6 +3913,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
                     {this.lastSubmitSummary && (
                         <div className='geoapp-log-counters__summary'>
                             Résultat: {this.lastSubmitSummary.ok} ok, {this.lastSubmitSummary.failed} échec(s)
+                            {this.lastSubmitSummary.uncertain > 0 && `, ${this.lastSubmitSummary.uncertain} à vérifier`}
                         </div>
                     )}
                     <div className='geoapp-log-counters__group'>
@@ -3943,6 +3989,7 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
                             perCacheSubmitError={this.perCacheSubmitError}
                             onToggleFavorite={this.handleTableToggleFavorite}
                             onToggleLogType={this.handleTableToggleLogType}
+                            onRetryUncertain={this.handleRetryUncertainSubmission}
                             onReorder={this.handleTableReorder}
                             reorderDisabled={this.isSubmitting}
                             remainingFavoritePoints={remainingFavoritePoints}

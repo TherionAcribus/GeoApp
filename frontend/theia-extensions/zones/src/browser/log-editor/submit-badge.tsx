@@ -51,6 +51,18 @@ export const SubmitBadge: React.FC<{
             </span>
         );
     }
+    if (status === 'uncertain') {
+        return (
+            <span
+                className={`${BADGE} ${BADGE}--uncertain`}
+                title={error
+                    ? `${error} — vérifiez sur la page de la cache avant tout renvoi`
+                    : 'Résultat incertain : le log a peut-être été créé — vérifiez sur la page de la cache avant tout renvoi'}
+            >
+                ❓{compact ? '' : ' À vérifier'}
+            </span>
+        );
+    }
     if (isSkipped) {
         return (
             <span

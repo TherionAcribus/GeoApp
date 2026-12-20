@@ -376,6 +376,8 @@ export interface SubmissionSummaryContext {
     isGeocacheSkipped: (geocacheId: number) => boolean;
     /** Vrai si le log a déjà été envoyé avec succès. */
     isGeocacheSubmittedOk: (geocacheId: number) => boolean;
+    /** Vrai si le résultat du dernier envoi est incertain : jamais renvoyée à l'aveugle. */
+    isGeocacheUncertain?: (geocacheId: number) => boolean;
     /** Lignes sur les trackables (visites, dépôts), cf. `buildTrackableSummaryLines`. */
     trackableLines?: { text: string; highlight: boolean }[];
     /** Signalements (NM / NA) à envoyer, cf. `describePendingProblems`. */
@@ -462,6 +464,15 @@ export function buildSubmissionSummaryNode(
         const codes = skipped.slice(0, 6).map(gc => gc.gc_code).join(', ');
         const more = skipped.length > 6 ? `, +${skipped.length - 6}` : '';
         addLine(`⏭️ ${skipped.length} géocache(s) en « Ne pas loguer », non envoyée(s) : ${codes}${more}`);
+    }
+
+    const uncertain = ctx.isGeocacheUncertain
+        ? ctx.geocaches.filter(gc => ctx.isGeocacheUncertain!(gc.id) && !ctx.isGeocacheSkipped(gc.id))
+        : [];
+    if (uncertain.length > 0) {
+        const codes = uncertain.slice(0, 6).map(gc => gc.gc_code).join(', ');
+        const more = uncertain.length > 6 ? `, +${uncertain.length - 6}` : '';
+        addLine(`❓ ${uncertain.length} géocache(s) au résultat incertain, non renvoyée(s) : ${codes}${more} — à vérifier sur Geocaching.com`, true);
     }
 
     for (const line of ctx.trackableLines ?? []) {
