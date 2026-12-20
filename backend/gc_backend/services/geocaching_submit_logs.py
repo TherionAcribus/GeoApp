@@ -206,6 +206,13 @@ class GeocachingSubmitLogsClient:
             isinstance(result, dict)
             and not result.get('ok')
             and result.get('status') in CSRF_REJECTION_STATUSES
+            # Une enveloppe d'erreur tRPC prouve que la requête a atteint la
+            # procédure métier — la validation CSRF est donc passée, et renouveler
+            # le jeton ne changerait strictement rien : c'est un refus métier
+            # (« déjà loguée »…). Sans elle, un tel 403 coûterait un second POST
+            # inutile dès que le site sert un jeton différent au renouvellement.
+            and not result.get('error_message')
+            and not result.get('error_code')
         )
 
     def _fetch_csrf_token(self) -> str | None:

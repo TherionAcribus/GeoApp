@@ -571,3 +571,22 @@ def test_a_network_failure_during_image_upload_is_a_clean_failure():
 
     assert result['ok'] is False
     assert result['status'] == 0
+
+
+def test_a_business_403_with_envelope_never_retries_even_with_rotating_tokens():
+    """Un 403 métier (« déjà loguée ») prouve que la requête a atteint la
+    procédure — le jeton était valide. Sans la garde de l'enveloppe, un site qui
+    sert un jeton différent au renouvellement déclencherait un second POST inutile."""
+    client, session = make_client(
+        [
+            FakeResponse(403, [{'error': {'message': 'You have already logged this cache',
+                                          'data': {'code': 'CONFLICT', 'httpStatus': 409}}}]),
+            FakeResponse(200, [{'result': {'data': {'logReferenceCode': 'GL456'}}}]),
+        ],
+        tokens=['token-1', 'token-2'],  # jetons rotatifs : la garde « même jeton » ne protège pas
+    )
+
+    result = submit(client)
+
+    assert result['ok'] is False
+    assert len(session.calls) == 1  # un seul POST, aucun retry

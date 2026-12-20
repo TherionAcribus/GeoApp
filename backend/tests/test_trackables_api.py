@@ -1264,3 +1264,50 @@ def test_a_bare_4xx_stays_firm_without_reconciliation(app, trackable_log_client,
     assert response.status_code == 502
     assert response.get_json()['error'] == 'submit_rejected'
     assert not any(name == 'details' for name, _ in fake.calls)
+
+
+
+# ---------------- Couverture des branches best-effort restantes ----------------
+
+def test_local_bookkeeping_failure_does_not_fail_the_sent_log(trackable_log_client, monkeypatch):
+    """Le log est parti sur Geocaching.com : un échec de la base locale ne doit
+    pas le faire croire raté — succès quand même, trackable simplement absent."""
+    def boom(*args, **kwargs):
+        boom.called = True
+        raise RuntimeError('base verrouillée')
+    boom.called = False
+    monkeypatch.setattr(trackable_store, 'apply_trackable_log', boom)
+
+    response = _post_tb_log(trackable_log_client)
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body['success'] is True
+    assert body['trackable'] is None
+    assert boom.called
+
+
+def test_reconciliation_is_ambiguous_when_auth_state_is_unreadable(app, trackable_log_client, fake_network, monkeypatch):
+    """L'état d'authentification local est illisible : impossible de savoir quel
+    auteur chercher — la réconciliation répond « ambigu », jamais « absent »."""
+    class _FailingAuthService:
+        def is_logged_in(self) -> bool:
+            return True
+
+        def get_auth_state(self, force_check: bool = False):
+            raise RuntimeError('état local corrompu')
+
+    monkeypatch.setattr(trackables_bp, 'get_auth_service', lambda: _FailingAuthService())
+    fake_network(
+        log_info=TrackableLogPageInfo(reference_code='TBBAQ0Z', allowed_log_type_ids=[4, 13, 19, 48],
+                                      current_geocache_code='GC1E51'),
+        details=TrackableDetails(reference_code='TBBAQ0Z', logs=[_log_entry()]),
+    )
+    trackable_log_client.sent['result'] = {'ok': True, 'status': 200, 'body': 'forme inconnue'}
+
+    response = _post_tb_log(trackable_log_client)
+
+    assert response.status_code == 502
+    body = response.get_json()
+    assert body['error'] == 'unknown_remote_outcome'
+    assert body['reconciled'] == 'ambiguous'

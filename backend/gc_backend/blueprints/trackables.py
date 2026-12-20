@@ -702,7 +702,7 @@ def _success_payload(code: str, log_type_id: int, geocache_code, log_reference_c
     try:
         row = trackable_store.apply_trackable_log(code, log_type_id, tracking_code=tracking_code)
         trackable = row.to_dict()
-    except Exception as exc:  # pragma: no cover - le log est parti, la base locale est secondaire
+    except Exception as exc:
         logger.warning('Could not record trackable log for %s locally: %s', code, exc)
         db.session.rollback()
         trackable = None
@@ -736,7 +736,7 @@ def _reconcile_submitted_log(code: str, log_type_id: int, text: str, visited_dat
     try:
         state = get_auth_service().get_auth_state()
         author = getattr(getattr(state, 'user_info', None), 'username', None)
-    except Exception:  # pragma: no cover - état d'auth local indisponible
+    except Exception:
         author = None
     if not author:
         return 'ambiguous', None
