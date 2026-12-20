@@ -140,6 +140,14 @@ function testPayloadCarriesTrackablesOnlyWhenPresent(): void {
     assert.deepEqual(withTbs.trackables, [{ code: 'TBVISIT', action: 'visit' }]);
 }
 
+function testPayloadCarriesTheOperationId(): void {
+    // Anti-doublon : le backend déduplique sur cette clé, elle doit arriver telle quelle.
+    const payload = buildLogSubmissionPayload('Merci', '2026-09-29', 'note', false, [], [], 'log-GC1-abc');
+    assert.equal(payload.operationId, 'log-GC1-abc');
+    const without = buildLogSubmissionPayload('Merci', '2026-09-29', 'note', false, []);
+    assert.equal('operationId' in without, false);
+}
+
 function testSummaryLinesAndWarning(): void {
     const ctx = batch();
     const summary = summarizeTrackableSelection(INVENTORY, selection({ TBVISIT: 'visit', TBDROP: 'drop' }, { TBDROP: 1 }), ctx);
@@ -416,6 +424,7 @@ testDroppedTrackableDoesNotVisitEarlierCaches();
 testNotesCarryVisitsButCannotReceiveDrops();
 testAlreadySubmittedCachesAreNotDropCandidates();
 testPayloadCarriesTrackablesOnlyWhenPresent();
+testPayloadCarriesTheOperationId();
 testSummaryLinesAndWarning();
 testPerCacheDescription();
 testFilterIgnoresCaseAndAccents();

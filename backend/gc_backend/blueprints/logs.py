@@ -9,9 +9,11 @@ Ce module fournit les routes API pour :
 
 import json
 import logging
+import threading
 from datetime import date as date_type
 from datetime import datetime, time as time_type
 from pathlib import Path
+from time import monotonic
 
 from flask import Blueprint, Response, jsonify, request, send_file, stream_with_context
 
@@ -628,8 +630,138 @@ def _looks_like_already_logged(result) -> bool:
     return False
 
 
+# Clés d'opération, même idée que pour les logs de trackables (trackables.py) :
+# Geocaching.com ne supporte pas l'idempotence, donc un `operationId` fourni par le
+# client garantit qu'un même envoi ne part pas deux fois quand la réponse du premier
+# se perd. Le cas typique : le client coupe au bout de son timeout et réessaie
+# pendant que le premier envoi attend encore Geocaching.com (jusqu'à 60 s de POST,
+# davantage avec le pré-contrôle de trouvaille et le renouvellement du jeton CSRF).
+# À la différence des trackables, un envoi en cours est ici *attendu* (au plus
+# _LOG_SUBMIT_WAIT_SECONDS) plutôt que refusé d'emblée : le second appel repart
+# avec la réponse du premier au lieu d'un 409, et le retry automatique de
+# l'éditeur ne risque plus de poster un doublon.
+_log_submit_operations: dict[str, dict] = {}
+_log_submit_operations_lock = threading.Lock()
+_LOG_SUBMIT_OPERATION_TTL_SECONDS = 10 * 60
+_LOG_SUBMIT_WAIT_SECONDS = 70
+_MAX_SUBMIT_OPERATION_ID_LENGTH = 100
+
+
+def _claim_submit_operation(operation_id: str):
+    """Réserve `operation_id`. Retourne (entrée, True si l'appelant en est propriétaire)."""
+    with _log_submit_operations_lock:
+        now = monotonic()
+        for key in [k for k, v in _log_submit_operations.items() if v['expires_at'] <= now]:
+            _log_submit_operations.pop(key, None)
+        entry = _log_submit_operations.get(operation_id)
+        if entry is None:
+            entry = {
+                'state': 'in_flight',
+                'event': threading.Event(),
+                'expires_at': now + _LOG_SUBMIT_OPERATION_TTL_SECONDS,
+            }
+            _log_submit_operations[operation_id] = entry
+            return entry, True
+        return entry, False
+
+
+def _store_submit_operation(operation_id: str, payload, status: int) -> None:
+    """Mémorise la réponse finie et réveille les appels qui attendaient l'envoi."""
+    with _log_submit_operations_lock:
+        entry = _log_submit_operations.get(operation_id)
+        if entry is None:
+            return
+        entry.update({
+            'state': 'done',
+            'payload': payload,
+            'status': status,
+            'expires_at': monotonic() + _LOG_SUBMIT_OPERATION_TTL_SECONDS,
+        })
+        event = entry.get('event')
+    if event is not None:
+        event.set()
+
+
+def _release_submit_operation(operation_id: str) -> None:
+    """Erreur inattendue en vol : la clé est libérée, en réveillant les appels en attente."""
+    with _log_submit_operations_lock:
+        entry = _log_submit_operations.pop(operation_id, None)
+    event = entry.get('event') if entry else None
+    if event is not None:
+        event.set()
+
+
+def _await_submit_operation(operation_id: str, entry: dict):
+    """
+    L'envoi est déjà en cours (le premier appel n'a pas fini) : on attend sa
+    réponse au lieu de poster un doublon. Trois issues :
+
+    - l'envoi finit dans l'intervalle : sa réponse est rejouée telle quelle ;
+    - la clé disparaît sans résultat (erreur inattendue dans le premier appel) :
+      impossible de savoir si le log est parti — incertain, jamais de renvoi aveugle ;
+    - toujours en cours après `_LOG_SUBMIT_WAIT_SECONDS` : 409 `OPERATION_IN_FLIGHT`,
+      à classer comme incertain côté client.
+    """
+    event = entry.get('event')
+    if event is not None:
+        event.wait(_LOG_SUBMIT_WAIT_SECONDS)
+    with _log_submit_operations_lock:
+        current = _log_submit_operations.get(operation_id)
+    if current is not None and current.get('state') == 'done':
+        return current['payload'], current['status']
+    if current is None:
+        return {
+            'error': 'Log submission ended without a result',
+            'error_code': 'UNKNOWN_REMOTE_OUTCOME',
+        }, 502
+    return {
+        'error': 'A submission for this log is still in flight',
+        'error_code': 'OPERATION_IN_FLIGHT',
+    }, 409
+
+
 @bp.post('/api/geocaches/<int:geocache_id>/logs/submit')
 def submit_geocache_log(geocache_id: int):
+    """
+    Envoie un log de cache. Corps : text, date, logType/logTypeId, images, favorite,
+    trackables, et optionnellement ``operationId``.
+
+    ``operationId`` identifie UN envoi (l'éditeur en génère un par géocache et par
+    lot, commun aux deux essais de sa retry automatique) : tant qu'il est en cours
+    ou mémorisé, un second appel avec le même identifiant ne reposte rien — il
+    attend le premier ou rejoue sa réponse. Un nouvel identifiant par clic sur
+    « Envoyer » garde à l'utilisateur la maîtrise d'un renvoi volontaire.
+    """
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
+
+    operation_id = str(data.get('operationId') or '').strip()
+    if len(operation_id) > _MAX_SUBMIT_OPERATION_ID_LENGTH:
+        return jsonify({'error': 'operationId too long', 'error_code': 'INVALID_OPERATION_ID'}), 400
+
+    if not operation_id:
+        return _submit_geocache_log_impl(geocache_id, data)
+
+    entry, is_owner = _claim_submit_operation(operation_id)
+    if not is_owner:
+        if entry.get('state') == 'done':
+            return entry['payload'], entry['status']
+        return _await_submit_operation(operation_id, entry)
+
+    try:
+        result = _submit_geocache_log_impl(geocache_id, data)
+    except Exception:
+        # Erreur inattendue : impossible de savoir si le log est parti — la clé
+        # est libérée plutôt qu'une réponse inventée ne soit mémorisée.
+        _release_submit_operation(operation_id)
+        raise
+    response, status = result if isinstance(result, tuple) else (result, 200)
+    _store_submit_operation(operation_id, response.get_json(), status)
+    return result
+
+
+def _submit_geocache_log_impl(geocache_id: int, data: dict):
     try:
         geocache = db.session.get(Geocache, geocache_id)
         if not geocache:
@@ -638,10 +770,6 @@ def submit_geocache_log(geocache_id: int):
         gc_code = geocache.gc_code
         if not gc_code:
             return jsonify({'error': 'Geocache has no GC code'}), 400
-
-        data = request.get_json(silent=True) or {}
-        if not isinstance(data, dict):
-            return jsonify({'error': 'Invalid JSON payload'}), 400
 
         images = data.get('images')
         safe_images = None

@@ -17,6 +17,7 @@ import {
     confirmSubmission as confirmSubmissionPure,
     escapeFieldNotesText,
     formatVisitedIso,
+    newSubmitOperationId,
     submitOneLog,
     uploadOneLogImage as uploadOneLogImagePure,
     type SubmitLogResult,
@@ -2882,7 +2883,11 @@ export class GeocacheLogEditorWidget extends ReactWidget implements StatefulWidg
                     logTypeForGc,
                     this.perCacheFavorite[gc.id] === true,
                     upload.guids,
-                    trackableEntries
+                    trackableEntries,
+                    // Un identifiant par cache et par lot : les deux essais de la retry
+                    // le partagent (le backend rejoue alors la réponse du premier au
+                    // lieu de poster un doublon), un nouveau clic en génère un autre.
+                    newSubmitOperationId(gc.gc_code)
                 );
 
                 dropTracker.markSubmitted(gc.id);

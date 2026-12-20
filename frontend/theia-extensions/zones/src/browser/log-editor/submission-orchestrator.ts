@@ -94,6 +94,12 @@ export interface LogSubmissionPayload {
     images?: string[];
     /** Actions sur les TBs de mon inventaire (absent si aucun TB n'est concerné). */
     trackables?: TrackablePayloadEntry[];
+    /**
+     * Identifie UN envoi aux yeux du backend (anti-doublon, cf. `newSubmitOperationId`).
+     * Généré une fois par géocache et par lot : les deux essais de la retry
+     * automatique le partagent, un nouveau clic sur « Envoyer » en crée un autre.
+     */
+    operationId?: string;
 }
 
 /** Construit le payload de soumission pour une géocache. */
@@ -103,7 +109,8 @@ export function buildLogSubmissionPayload(
     logType: LogTypeValue,
     isFavorite: boolean,
     imageGuids: string[],
-    trackables: TrackablePayloadEntry[] = []
+    trackables: TrackablePayloadEntry[] = [],
+    operationId?: string
 ): LogSubmissionPayload {
     const payload: LogSubmissionPayload = {
         text: resolvedText,
@@ -116,6 +123,9 @@ export function buildLogSubmissionPayload(
     }
     if (trackables.length > 0) {
         payload.trackables = trackables;
+    }
+    if (operationId) {
+        payload.operationId = operationId;
     }
     return payload;
 }

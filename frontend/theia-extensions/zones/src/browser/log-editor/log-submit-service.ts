@@ -22,6 +22,26 @@ export interface SubmitLogPayload {
     favorite: boolean;
     images?: string[];
     trackables?: TrackablePayloadEntry[];
+    /**
+     * Identifie UN envoi aux yeux du backend : tant qu'il est en cours ou mémorisé,
+     * un second POST avec le même identifiant attend le premier ou rejoue sa réponse
+     * au lieu de poster un doublon. Commun aux deux essais de la retry automatique ;
+     * un nouvel identifiant par clic sur « Envoyer » (cf. `newSubmitOperationId`).
+     */
+    operationId?: string;
+}
+
+/**
+ * Identifiant d'opération pour un envoi de log, unique par géocache et par lot.
+ *
+ * Le préfixe du code GC rend l'identifiant lisible dans les journaux ; le suffixe
+ * le distingue de tout autre envoi, y compris du prochain clic sur « Envoyer ».
+ */
+export function newSubmitOperationId(gcCode: string): string {
+    const suffix = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    return `log-${gcCode}-${suffix}`;
 }
 
 /** Résultat structuré d'un envoi de log. */
@@ -195,8 +215,17 @@ export async function uploadOneLogImage(
     return { ...img, status: 'failed', error: 'Erreur réseau (2 tentatives échouées)' };
 }
 
-/** Délai avant timeout d'un envoi de log (ms). GC peut mettre 10-15s avec des photos. */
-const SUBMIT_TIMEOUT_MS = 30_000;
+/**
+ * Délai avant timeout d'un envoi de log (ms). Il doit couvrir la durée réelle
+ * côté backend — pré-contrôle de trouvaille (~5 s) puis POST vers Geocaching.com
+ * (jusqu'à 60 s) — sinon le premier essai est abandonné alors que le backend
+ * travaille encore, et son résultat n'arrive jamais jusqu'ici. En dessous de cette
+ * durée, un log lent mais réussi serait systématiquement classé « incertain ».
+ * Le dépassement résiduel (jeton CSRF renouvelé en vol, site très lent) reste
+ * sûr : le retry porte le même `operationId` et rejoue la réponse du premier
+ * essai au lieu de poster un doublon.
+ */
+const SUBMIT_TIMEOUT_MS = 75_000;
 
 /**
  * Tente un envoi de log avec timeout.
@@ -257,13 +286,24 @@ async function submitOneLogWithTimeout(
             };
         }
 
+        // L'envoi du premier essai n'a toujours pas fini côté backend après l'attente
+        // (cas très lent, jeton CSRF renouvelé en vol…) : son issue reste inconnue.
+        if (errorCode === 'OPERATION_IN_FLIGHT') {
+            return {
+                retriable: false,
+                result: { ok: false, ambiguous: true, error: 'Envoi encore en cours côté serveur : le log a peut-être été créé.' },
+            };
+        }
+
         const detail = body?.error ? `: ${body.error}` : '';
         return { retriable: false, result: { ok: false, error: `Envoi refusé par le backend${detail}` } };
     } catch (e) {
         // TypeError = échec de connexion (réseau coupé, DNS, etc.)
         // AbortError = timeout
-        // Dans les deux cas, le backend n'a pas répondu : on peut réessayer sans risque de doublon
-        // (si le log a été accepté, le retry recevra un 409 ALREADY_LOGGED, géré ci-dessus).
+        // Dans les deux cas, le backend n'a pas répondu : on peut réessayer sans
+        // risque de doublon — le retry porte le même `operationId`, donc même si le
+        // premier essai est encore en vol ou a été accepté entre-temps, le backend
+        // rejoue sa réponse au lieu de poster une seconde fois.
         const isAbort = e instanceof DOMException && e.name === 'AbortError';
         const isNetwork = e instanceof TypeError;
         if (isAbort || isNetwork) {
@@ -289,8 +329,10 @@ export async function submitOneLog(
         return first.result;
     }
 
-    // Retry unique après un court délai. Le cas vicieux (timeout après acceptation par GC)
-    // est sûr : le retry recevra un 409 ALREADY_LOGGED, géré par submitOneLogWithTimeout.
+    // Retry unique après un court délai. Le cas vicieux (timeout alors que le backend
+    // travaille encore) est sûr : le payload — donc l'`operationId` — est identique,
+    // et le backend attend le premier essai ou rejoue sa réponse plutôt que de
+    // poster un doublon.
     await new Promise(resolve => window.setTimeout(resolve, SUBMIT_RETRY_DELAY_MS));
     const retry = await submitOneLogWithTimeout(backendBaseUrl, geocacheId, payload);
     if (retry.retriable === false) {
