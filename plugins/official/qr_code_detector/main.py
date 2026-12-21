@@ -1,315 +1,301 @@
-﻿"""Plugin MysterAI pour détecter et décoder les QR codes dans les images d'une géocache.
+﻿"""Plugin MysterAI : QR codes et codes-barres dans les images d'une géocache.
 
-Ce plugin récupère une géocache depuis la base de données à partir de son ID,
-collecte les URLs d'images associées (champ `images` + images dans `description_html`),
-télécharge ces images et tente d'y détecter des QR codes.
+Lit tous les codes d'une image avec ``gc_backend.services.barcode_reader``
+(zxing-cpp, complété par zbar) : codes linéaires (EAN-13/8, UPC-A/E, Code 39,
+Code 93, Code 128, ITF, Codabar, DataBar…) et 2D (QR, Micro QR, DataMatrix,
+Aztec, PDF417…). Une image difficile (code inversé, flou, penché, petit) est
+retravaillée avant d'abandonner.
 
-La sortie est renvoyée au format standardisé attendu par le système de plugins.
+Sources d'images, dans cet ordre :
+
+1. ``image_file`` : une image déposée (base64) ;
+2. ``image_url`` / ``images`` : des adresses explicites ;
+3. la géocache (``geocache_id``) : champ ``images`` puis balises ``<img>`` de la
+   description ;
+4. les balises ``<img>`` du HTML fourni dans ``text``.
+
+Sortie (contrat inchangé, lu par l'analyse du listing et l'interface) :
+``results`` (un résultat par code : ``text_output`` = contenu décodé,
+``barcode_type`` au format zbar ``QRCODE``, ``EAN13``…), ``qr_codes``
+(``data``, ``type``…), ``images_analyzed``, ``primary_coordinates``.
 """
 
 from __future__ import annotations
 
-from typing import Dict, Any, List
-from io import BytesIO
+import base64
+import binascii
+import re
 import time
+from typing import Any, Dict, List, Optional, Tuple
 
 from loguru import logger
 
-# Imports optionnels pour la détection de QR codes
 try:  # pragma: no cover - gestion d'environnement dynamique
     import requests
-    from PIL import Image
-    from pyzbar.pyzbar import decode as decode_qr
-except Exception as import_error:  # noqa: F401
-    IMPORT_ERROR = import_error
-    requests = None  # type: ignore
-    Image = None  # type: ignore
-    decode_qr = None  # type: ignore
-else:
-    IMPORT_ERROR = None
+except Exception:  # noqa: BLE001
+    requests = None  # type: ignore[assignment]
+
+try:
+    from gc_backend.services.barcode_reader import available_engines, read_barcodes_from_bytes
+except ImportError:  # exécution hors backend (tests standalone)
+    import sys as _sys, pathlib as _pathlib
+    _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[3] / "backend"))
+    from gc_backend.services.barcode_reader import available_engines, read_barcodes_from_bytes
+
+DOWNLOAD_TIMEOUT = 15
+MAX_IMAGES = 40
+EFFORTS = ("fast", "normal", "deep")
+_DATA_URL = re.compile(r"^data:image/[\w.+-]+;base64,(.*)$", re.IGNORECASE | re.DOTALL)
+
+
+def barcode_type_code(format_name: str) -> str:
+    """« QR Code » -> ``QRCODE``, « EAN-13 » -> ``EAN13`` (noms historiques de zbar, lus par le listing)."""
+    return re.sub(r"[^A-Z0-9]", "", format_name.upper()) or "BARCODE"
+
+
+def decode_base64_image(value: str) -> Optional[bytes]:
+    raw = value.strip()
+    match = _DATA_URL.match(raw)
+    if match:
+        raw = match.group(1)
+    try:
+        return base64.b64decode(re.sub(r"\s+", "", raw), validate=True)
+    except (binascii.Error, ValueError):
+        return None
 
 
 class QRCodeDetectorPlugin:
-    """Plugin pour détecter et décoder les QR codes dans les images d'une géocache."""
+    """QR codes et codes-barres des images d'une géocache."""
 
     def __init__(self) -> None:
         self.name = "qr_code_detector"
-        self.version = "1.0.0"
-        self.description = (
-            "Détecte et décode les QR codes dans les images associées à une géocache"
-        )
+        self.version = "2.0.0"
+        self.description = "QR codes, codes-barres et codes 2D des images d'une géocache"
 
+    # ------------------------------------------------------------------
     def execute(self, inputs: Dict[str, Any]) -> Dict[str, Any]:
-        """Point d'entrée principal du plugin.
-
-        Args:
-            inputs: Dictionnaire contenant au minimum `geocache_id` (str ou int).
-
-        Returns:
-            Dictionnaire de résultat au format standardisé MysterAI.
-        """
         start_time = time.time()
+        if not available_engines():
+            return self._error("Aucun lecteur de codes-barres installé (pip install zxing-cpp).", start_time)
+        effort = str(inputs.get("effort", "normal") or "normal").lower()
+        if effort not in EFFORTS:
+            effort = "normal"
 
-        # Vérification des dépendances
-        if IMPORT_ERROR is not None or not (requests and Image and decode_qr):
-            summary = (
-                "Dépendances manquantes pour la détection de QR codes: "
-                f"{IMPORT_ERROR}"
-            )
-            logger.error(summary)
-            return {
-                "status": "error",
-                "summary": summary,
-                "results": [],
-                "qr_codes": [],
-                "images_analyzed": 0,
-                "plugin_info": self._build_plugin_info(start_time),
-            }
+        sources: List[Tuple[str, Optional[bytes]]] = []  # (étiquette / URL, contenu déjà disponible)
+        image_file = inputs.get("image_file")
+        if isinstance(image_file, str) and image_file.strip():
+            content = decode_base64_image(image_file)
+            if content is None:
+                return self._error("Image déposée illisible (base64 attendu).", start_time)
+            sources.append((str(inputs.get("image_filename") or "image déposée"), content))
 
-        try:
-            from gc_backend.blueprints.coordinates import detect_gps_coordinates  # type: ignore
-        except Exception:  # pragma: no cover - dépend du contexte Flask
-            detect_gps_coordinates = None  # type: ignore
-
-        geocache_id_raw = inputs.get("geocache_id")
-        explicit_images = inputs.get("images")
-        has_explicit_images = isinstance(explicit_images, list) and any(
-            isinstance((entry.get("url") if isinstance(entry, dict) else entry), str)
-            and str(entry.get("url") if isinstance(entry, dict) else entry).strip()
-            for entry in explicit_images
-        )
-        if geocache_id_raw is None and not has_explicit_images:
-            summary = "Champ 'geocache_id' manquant dans les inputs"
-            logger.warning(summary)
-            return {
-                "status": "error",
-                "summary": summary,
-                "results": [],
-                "qr_codes": [],
-                "images_analyzed": 0,
-                "plugin_info": self._build_plugin_info(start_time),
-            }
-
+        explicit = self._explicit_urls(inputs)
         geocache = None
-        if geocache_id_raw is not None:
-            # Import lazy pour éviter les problèmes de dépendances circulaires
-            try:
-                from gc_backend.database import db
-                from gc_backend.geocaches.models import Geocache
-            except Exception as exc:  # pragma: no cover - dépend du contexte Flask
-                summary = f"Impossible d'importer les modèles Geocache: {exc}"
-                logger.error(summary)
-                return {
-                    "status": "error",
-                    "summary": summary,
-                    "results": [],
-                    "qr_codes": [],
-                    "images_analyzed": 0,
-                    "plugin_info": self._build_plugin_info(start_time),
-                }
+        if not sources and not explicit and inputs.get("geocache_id") is not None:
+            geocache, error = self._load_geocache(inputs.get("geocache_id"))
+            if error and not inputs.get("text"):
+                return self._error(error, start_time)
+        urls = explicit or (self._collect_image_urls(geocache) if geocache is not None else [])
+        if not sources and not urls and isinstance(inputs.get("text"), str):
+            urls = self._img_sources(inputs["text"])
+        sources.extend((url, None) for url in urls[:MAX_IMAGES])
 
-            geocache_id_str = str(geocache_id_raw).strip()
+        if not sources:
+            if inputs.get("geocache_id") is None and not inputs.get("text"):
+                return self._error("Indiquez une image, une adresse d'image ou une géocache.", start_time)
+            return self._response([], [], 0, None, "Aucune image associée à cette géocache", start_time)
 
-            # 1) Tentative par ID numérique (clé primaire)
-            try:
-                geocache_id_int = int(geocache_id_str)
-            except (TypeError, ValueError):  # Non numérique -> on ignore cette étape
-                geocache_id_int = None
-
-            if geocache_id_int is not None:
-                geocache = db.session.query(Geocache).get(geocache_id_int)
-
-            # 2) Si introuvable ou non numérique, tentative par code GC (gc_code)
-            if geocache is None:
-                geocache = (
-                    db.session.query(Geocache)
-                    .filter(Geocache.gc_code == geocache_id_str)
-                    .first()
-                )
-
-            if not geocache and not has_explicit_images:
-                summary = f"Géocache introuvable pour identifiant {geocache_id_str!r}"
-                logger.warning(summary)
-                return {
-                    "status": "error",
-                    "summary": summary,
-                    "results": [],
-                    "qr_codes": [],
-                    "images_analyzed": 0,
-                    "plugin_info": self._build_plugin_info(start_time),
-                }
-
-        image_urls: List[str] = []
-        if isinstance(explicit_images, list):
-            for entry in explicit_images:
-                url = None
-                if isinstance(entry, dict):
-                    url = entry.get("url")
-                else:
-                    url = entry
-                if isinstance(url, str) and url.strip():
-                    image_urls.append(url.strip())
-
-        if not image_urls and geocache is not None:
-            image_urls = self._collect_image_urls(geocache)
-
-        logger.info(
-            "[qr_code_detector] %d URL(s) d'images collectées pour %s",
-            len(image_urls),
-            geocache.gc_code if geocache is not None else "les images explicites",
-        )
-
-        if not image_urls:
-            summary = "Aucune image associée à cette géocache"
-            return {
-                "status": "success",
-                "summary": summary,
-                "results": [],
-                "qr_codes": [],
-                "images_analyzed": 0,
-                "plugin_info": self._build_plugin_info(start_time),
-            }
-
+        detect_gps_coordinates = self._coordinate_detector()
         findings: List[Dict[str, Any]] = []
         qr_codes: List[Dict[str, Any]] = []
         images_analyzed = 0
         primary_coordinates = None
-
-        for url in image_urls:
-            full_url = self._normalize_image_url(url)
-            try:
-                response = requests.get(full_url, timeout=10)
-                if response.status_code != 200:
-                    logger.warning(
-                        "[qr_code_detector] Impossible de télécharger %s (status=%s)",
-                        full_url,
-                        response.status_code,
-                    )
+        for label, content in sources:
+            image_url = label if content is None else ""
+            if content is None:
+                content = self._download(label)
+                if content is None:
                     continue
-
-                images_analyzed += 1
-                image = Image.open(BytesIO(response.content))
-                image = image.convert("RGB")
-                decoded_items = decode_qr(image)
-            except Exception as exc:  # pragma: no cover - dépend du contenu distant
-                logger.warning(
-                    "[qr_code_detector] Erreur lors du traitement de %s: %s",
-                    full_url,
-                    exc,
-                )
+            try:
+                codes = read_barcodes_from_bytes(content, effort=effort)
+            except Exception as exc:  # noqa: BLE001 - image corrompue, format inconnu…
+                logger.warning("[qr_code_detector] Image illisible {}: {}", label, exc)
                 continue
+            images_analyzed += 1
+            for code in codes:
+                coordinates_info, decimal = self._coordinates(detect_gps_coordinates, code.text, label)
+                if primary_coordinates is None and decimal is not None:
+                    primary_coordinates = {"latitude": decimal[0], "longitude": decimal[1]}
+                type_code = barcode_type_code(code.format)
+                index = len(qr_codes) + 1
+                where = image_url or label
+                details = code.as_dict()
+                findings.append({
+                    "id": f"qr_{index}",
+                    "text_output": code.text,
+                    "description": f"{code.format} dans {where}" + (f" (après {code.variant})" if code.variant != "original" else ""),
+                    "qr_data": code.text,
+                    "barcode_type": type_code,
+                    "barcode_format": code.format,
+                    "image_url": image_url,
+                    "confidence": 1.0,
+                    "coordinates": coordinates_info,
+                    "decimal_latitude": decimal[0] if decimal else None,
+                    "decimal_longitude": decimal[1] if decimal else None,
+                    "metadata": details,
+                })
+                qr_codes.append({
+                    "data": code.text,
+                    "type": type_code,
+                    "format": code.format,
+                    "kind": code.kind,
+                    "image_url": image_url,
+                    "image": where,
+                    "position": code.position,
+                    "variant": code.variant,
+                    "engine": code.engine,
+                    "frame": code.frame,
+                    **{k: v for k, v in code.details.items()},
+                })
+                logger.info("[qr_code_detector] {} trouvé dans {}: {}", code.format, where, code.text[:80])
 
-            for decoded in decoded_items:
-                data_bytes = decoded.data or b""
-                text = data_bytes.decode("utf-8", errors="replace")
-                barcode_type = str(getattr(decoded, "type", "") or "QRCODE").strip().upper() or "QRCODE"
-
-                rect = getattr(decoded, "rect", None)
-                rect_dict = {
-                    "left": getattr(rect, "left", None) if rect is not None else None,
-                    "top": getattr(rect, "top", None) if rect is not None else None,
-                    "width": getattr(rect, "width", None) if rect is not None else None,
-                    "height": getattr(rect, "height", None) if rect is not None else None,
-                }
-
-                polygon_points = []
-                polygon = getattr(decoded, "polygon", None)
-                if polygon:
-                    for point in polygon:
-                        if hasattr(point, "x") and hasattr(point, "y"):
-                            polygon_points.append({"x": point.x, "y": point.y})
-
-                qr_index = len(qr_codes) + 1
-
-                coordinates_info = None
-                decimal_lat = None
-                decimal_lon = None
-
-                if detect_gps_coordinates and text:
-                    try:
-                        detection = detect_gps_coordinates(text)
-                    except Exception as exc:  # pragma: no cover - dépend du contenu
-                        logger.warning(
-                            "[qr_code_detector] Erreur detect_gps_coordinates pour %s: %s",
-                            full_url,
-                            exc,
-                        )
-                        detection = None
-
-                    if detection and detection.get("exist"):
-                        decimal_lat = detection.get("decimal_latitude")
-                        decimal_lon = detection.get("decimal_longitude")
-                        ddm_lat = detection.get("ddm_lat")
-                        ddm_lon = detection.get("ddm_lon")
-                        ddm = detection.get("ddm")
-
-                        formatted = ddm
-                        if not formatted and ddm_lat and ddm_lon:
-                            formatted = f"{ddm_lat} {ddm_lon}"
-
-                        coordinates_info = {
-                            "latitude": ddm_lat or "",
-                            "longitude": ddm_lon or "",
-                            "formatted": formatted or "",
-                            "decimalLatitude": decimal_lat,
-                            "decimalLongitude": decimal_lon,
-                            "decimal_latitude": decimal_lat,
-                            "decimal_longitude": decimal_lon,
-                        }
-
-                        if (
-                            primary_coordinates is None
-                            and decimal_lat is not None
-                            and decimal_lon is not None
-                        ):
-                            primary_coordinates = {
-                                "latitude": decimal_lat,
-                                "longitude": decimal_lon,
-                            }
-
-                findings.append(
-                    {
-                        "id": f"qr_{qr_index}",
-                        "text_output": (
-                            f"{barcode_type} détecté dans une image: {text[:80]}"
-                        ),
-                        "qr_data": text,
-                        "barcode_type": barcode_type,
-                        "image_url": full_url,
-                        "confidence": 1.0,
-                        "coordinates": coordinates_info,
-                        "decimal_latitude": decimal_lat,
-                        "decimal_longitude": decimal_lon,
-                    }
-                )
-
-                qr_codes.append(
-                    {
-                        "data": text,
-                        "type": barcode_type,
-                        "image_url": full_url,
-                        "rect": rect_dict,
-                        "polygon": polygon_points,
-                    }
-                )
-
-                logger.info(
-                    "[qr_code_detector] %s trouvé dans %s: %s...",
-                    barcode_type,
-                    full_url,
-                    text[:80],
-                )
-
-        if not qr_codes:
-            summary = (
-                f"Aucun QR code / code-barres détecté dans {images_analyzed} image(s) analysée(s)"
-            )
+        if qr_codes:
+            kinds = sorted({q["format"] for q in qr_codes})
+            summary = f"{len(qr_codes)} code(s) lu(s) ({', '.join(kinds)}) dans {images_analyzed} image(s) analysée(s)"
         else:
-            summary = (
-                f"{len(qr_codes)} code(s) QR / barcode détecté(s) dans "
-                f"{images_analyzed} image(s) analysée(s)"
-            )
+            summary = f"Aucun QR code / code-barres détecté dans {images_analyzed} image(s) analysée(s)"
+        return self._response(findings, qr_codes, images_analyzed, primary_coordinates, summary, start_time)
 
+    # ------------------------------------------------------------------
+    # Sources
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _explicit_urls(inputs: Dict[str, Any]) -> List[str]:
+        urls: List[str] = []
+        single = inputs.get("image_url")
+        if isinstance(single, str) and single.strip():
+            urls.append(single.strip())
+        images = inputs.get("images")
+        if isinstance(images, list):
+            for entry in images:
+                url = entry.get("url") if isinstance(entry, dict) else entry
+                if isinstance(url, str) and url.strip():
+                    urls.append(url.strip())
+        return list(dict.fromkeys(urls))
+
+    @staticmethod
+    def _load_geocache(raw_id: Any) -> Tuple[Any, Optional[str]]:
+        try:
+            from gc_backend.database import db
+            from gc_backend.geocaches.models import Geocache
+        except Exception as exc:  # pragma: no cover - dépend du contexte Flask
+            return None, f"Impossible d'importer les modèles Geocache: {exc}"
+        identifier = str(raw_id).strip()
+        geocache = None
+        try:
+            geocache = db.session.get(Geocache, int(identifier))
+        except (TypeError, ValueError):
+            geocache = None
+        except Exception:  # noqa: BLE001 - hors contexte d'application
+            return None, "Base de données indisponible"
+        if geocache is None:
+            try:
+                geocache = db.session.query(Geocache).filter(Geocache.gc_code == identifier).first()
+            except Exception:  # noqa: BLE001
+                return None, "Base de données indisponible"
+        if geocache is None:
+            return None, f"Géocache introuvable pour identifiant {identifier!r}"
+        return geocache, None
+
+    def _collect_image_urls(self, geocache: Any) -> List[str]:
+        """Champ ``images`` de la géocache, puis balises ``<img>`` de sa description."""
+        urls: List[str] = []
+        for entry in getattr(geocache, "images", None) or []:
+            url = entry.get("url") if isinstance(entry, dict) else None
+            if isinstance(url, str) and url.strip():
+                urls.append(url.strip())
+        description_html = getattr(geocache, "description_html", None)
+        if description_html:
+            urls.extend(self._img_sources(description_html))
+        return list(dict.fromkeys(urls))
+
+    @staticmethod
+    def _img_sources(html: str) -> List[str]:
+        try:
+            from bs4 import BeautifulSoup
+
+            soup = BeautifulSoup(html, "html.parser")
+            return list(dict.fromkeys(
+                img.get("src").strip() for img in soup.find_all("img")
+                if isinstance(img.get("src"), str) and img.get("src").strip()
+            ))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[qr_code_detector] Analyse HTML impossible: {}", exc)
+            return []
+
+    @staticmethod
+    def _normalize_image_url(url: str) -> str:
+        url = (url or "").strip()
+        if url.startswith("//"):
+            return "https:" + url
+        if url.startswith(("http://", "https://")):
+            return url
+        return "https://www.geocaching.com" + url
+
+    def _download(self, url: str) -> Optional[bytes]:
+        if _DATA_URL.match(url.strip()):
+            return decode_base64_image(url)
+        if requests is None:
+            return None
+        full_url = self._normalize_image_url(url)
+        try:
+            response = requests.get(full_url, timeout=DOWNLOAD_TIMEOUT)
+        except Exception as exc:  # noqa: BLE001 - réseau
+            logger.warning("[qr_code_detector] Téléchargement impossible {}: {}", full_url, exc)
+            return None
+        if response.status_code != 200:
+            logger.warning("[qr_code_detector] {} : HTTP {}", full_url, response.status_code)
+            return None
+        return response.content
+
+    # ------------------------------------------------------------------
+    # Coordonnées et réponse
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _coordinate_detector():
+        try:
+            from gc_backend.blueprints.coordinates import detect_gps_coordinates  # type: ignore
+        except Exception:  # pragma: no cover - dépend du contexte Flask
+            return None
+        return detect_gps_coordinates
+
+    @staticmethod
+    def _coordinates(detector, text: str, label: str) -> Tuple[Optional[Dict[str, Any]], Optional[Tuple[float, float]]]:
+        if not detector or not text:
+            return None, None
+        try:
+            detection = detector(text)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[qr_code_detector] detect_gps_coordinates pour {}: {}", label, exc)
+            return None, None
+        if not detection or not detection.get("exist"):
+            return None, None
+        lat, lon = detection.get("decimal_latitude"), detection.get("decimal_longitude")
+        formatted = detection.get("ddm") or (
+            f"{detection.get('ddm_lat')} {detection.get('ddm_lon')}" if detection.get("ddm_lat") else ""
+        )
+        info = {
+            "latitude": detection.get("ddm_lat") or "",
+            "longitude": detection.get("ddm_lon") or "",
+            "formatted": formatted or "",
+            "decimalLatitude": lat,
+            "decimalLongitude": lon,
+            "decimal_latitude": lat,
+            "decimal_longitude": lon,
+        }
+        return info, ((lat, lon) if lat is not None and lon is not None else None)
+
+    def _response(self, findings, qr_codes, images_analyzed, primary_coordinates, summary, start_time) -> Dict[str, Any]:
         return {
             "status": "success",
             "summary": summary,
@@ -320,73 +306,22 @@ class QRCodeDetectorPlugin:
             "plugin_info": self._build_plugin_info(start_time),
         }
 
-    def _collect_image_urls(self, geocache: Any) -> List[str]:
-        """Collecte et déduplique les URLs d'images associées à une géocache.
-
-        - Utilise en priorité le champ `images` (liste d'objets {url: str}).
-        - Complète avec les balises <img> trouvées dans `description_html`.
-        """
-        urls: List[str] = []
-
-        # 1) Images stockées dans le champ JSON `images`
-        images_field = geocache.images or []
-        if isinstance(images_field, list):
-            for entry in images_field:
-                if isinstance(entry, dict):
-                    url = entry.get("url")
-                else:
-                    url = None
-                if isinstance(url, str) and url.strip():
-                    urls.append(url.strip())
-
-        # 2) Images présentes dans la description HTML (fallback)
-        description_html = getattr(geocache, "description_html", None)
-        if description_html:
-            try:
-                from bs4 import BeautifulSoup
-
-                soup = BeautifulSoup(description_html, "html.parser")
-                for img in soup.find_all("img"):
-                    src = img.get("src")
-                    if isinstance(src, str) and src.strip():
-                        urls.append(src.strip())
-            except Exception as exc:
-                logger.warning(
-                    "[qr_code_detector] Erreur lors de l'analyse de description_html: %s",
-                    exc,
-                )
-
-        # Déduplication en préservant l'ordre
-        seen = set()
-        unique_urls: List[str] = []
-        for url in urls:
-            if url not in seen:
-                seen.add(url)
-                unique_urls.append(url)
-
-        return unique_urls
-
-    @staticmethod
-    def _normalize_image_url(url: str) -> str:
-        """Normalise une URL d'image potentiellement relative.
-
-        - "//..." -> "https://..."
-        - URL relative -> préfixée par "https://www.geocaching.com"
-        """
-        url = (url or "").strip()
-        if url.startswith("//"):
-            return "https:" + url
-        if url.startswith("http://") or url.startswith("https://"):
-            return url
-        return "https://www.geocaching.com" + url
+    def _error(self, summary: str, start_time: float) -> Dict[str, Any]:
+        logger.warning("[qr_code_detector] {}", summary)
+        return {
+            "status": "error",
+            "summary": summary,
+            "results": [],
+            "qr_codes": [],
+            "images_analyzed": 0,
+            "plugin_info": self._build_plugin_info(start_time),
+        }
 
     def _build_plugin_info(self, start_time: float) -> Dict[str, Any]:
-        """Construit la section `plugin_info` du résultat."""
-        duration_ms = int((time.time() - start_time) * 1000)
         return {
             "name": self.name,
             "version": self.version,
-            "execution_time_ms": duration_ms,
+            "execution_time_ms": int((time.time() - start_time) * 1000),
         }
 
 
@@ -396,4 +331,3 @@ plugin = QRCodeDetectorPlugin()
 def execute(inputs: Dict[str, Any]) -> Dict[str, Any]:
     """Fonction de compatibilité pour le chargement dynamique du plugin."""
     return plugin.execute(inputs)
-

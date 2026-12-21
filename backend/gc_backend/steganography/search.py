@@ -7,8 +7,9 @@ Trois recherches, du moins cher au plus cher :
    sont relues en entier (64 Ko) et notées pour de bon (coordonnées, langue).
 2. **Plans de bits** : un plan faible plus « structuré » (pixels voisins
    identiques) que le plan au-dessus de lui cache souvent un dessin ou un QR.
-   Les plans de bruit sont écartés en quelques millisecondes : pyzbar, qui prend
-   1,2 s sur un plan de bruit de 12 Mpx, ne lit que les plans structurés.
+   Les plans de bruit sont écartés en quelques millisecondes : le lecteur de
+   codes (zxing-cpp, puis zbar ; zbar seul prenait 1,2 s sur un plan de bruit
+   de 12 Mpx) ne lit que les plans structurés.
 3. **Signature de Steganography Online** : bit 0 de R, G, B effacé sur toute
    l'image après les premiers bits.
 
@@ -363,14 +364,17 @@ def search_planes(fb: FrameBands, mode: str) -> List[SearchHit]:
 
 
 def _decode_qr(plane: Image.Image) -> List[str]:
+    """Codes lisibles dans un plan de bits (QR, DataMatrix, Aztec, codes linéaires…), plan inversé ensuite."""
     try:
-        from pyzbar.pyzbar import decode
-    except Exception:  # noqa: BLE001 - pyzbar absent : pas de lecture de QR
+        from ..services.barcode_reader import available_engines, read_barcodes
+    except Exception:  # noqa: BLE001 - lecteurs absents : pas de lecture de code
         return []
-    texts = []
+    if not available_engines():
+        return []
+    texts: List[str] = []
     for image in (plane.convert('L'), ImageChops.invert(plane.convert('L'))):
-        for symbol in decode(image):
-            text = symbol.data.decode('utf-8', errors='replace').strip()
+        for symbol in read_barcodes(image, effort='fast', max_frames=1):
+            text = symbol.text.strip()
             if text and text not in texts:
                 texts.append(text)
         if texts:

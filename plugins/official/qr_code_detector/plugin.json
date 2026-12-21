@@ -1,40 +1,70 @@
 {
   "name": "qr_code_detector",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "plugin_api_version": "2.0",
-  "description": "Détecte et décode les QR codes dans les images d'une géocache",
+  "description": "Lit les QR codes et codes-barres des images d'une géocache (ou d'une image déposée) : codes linéaires (EAN-13/8, UPC-A/E, Code 39, Code 93, Code 128, ITF, Codabar, DataBar…) et 2D (QR, Micro QR, DataMatrix, Aztec, PDF417). Moteur zxing-cpp complété par zbar ; une image difficile (inversée, floue, penchée, petite) est retravaillée.",
   "author": "MysterAI",
   "plugin_type": "python",
   "entry_point": "main.py",
-  "dependencies": ["pyzbar", "Pillow", "requests"],
-  "categories": ["Analysis", "Image"],
+  "dependencies": ["zxing-cpp", "pyzbar", "Pillow", "requests"],
+  "categories": ["Analysis", "Image", "Barcode"],
   "kinds": ["image", "analyze"],
   "brute_force": false,
   "heavy_cpu": true,
   "needs_network": true,
   "needs_filesystem": false,
+  "timeout_seconds": 120,
   "input_types": {
+    "image_file": {
+      "type": "file",
+      "label": "Image à analyser (facultative)",
+      "accept": ".png,.jpg,.jpeg,.gif,.bmp,.webp,.tif,.tiff",
+      "filename_field": "image_filename",
+      "max_size_mb": 25,
+      "description": "Sinon : l'adresse ci-dessous, ou les images de la géocache."
+    },
+    "image_filename": {
+      "type": "string",
+      "label": "Nom du fichier",
+      "hidden": true
+    },
+    "image_url": {
+      "type": "string",
+      "label": "Adresse d'une image (facultative)",
+      "placeholder": "https://img.geocaching.com/…"
+    },
     "geocache_id": {
       "type": "string",
       "label": "ID de la géocache à analyser",
-      "required": true,
+      "required": false,
       "default_value_source": "geocache_id"
     },
     "text": {
       "type": "textarea",
       "label": "HTML de la page (optionnel)",
       "required": false,
-      "default_value_source": "geocache_description"
+      "default_value_source": "geocache_description",
+      "description": "Ses balises <img> servent quand la géocache n'a pas d'images enregistrées."
+    },
+    "effort": {
+      "type": "select",
+      "label": "Effort de lecture",
+      "options": [
+        {"value": "normal", "label": "Normal : image retravaillée tant que rien n'est lu"},
+        {"value": "fast", "label": "Rapide : image telle quelle"},
+        {"value": "deep", "label": "Approfondi : toutes les variantes (plusieurs codes par image)"}
+      ],
+      "default": "normal"
     }
   },
   "output_types": {
     "results": {
       "type": "object",
-      "label": "Résultats standardisés (findings)"
+      "label": "Résultats standardisés (un par code lu)"
     },
     "qr_codes": {
       "type": "array",
-      "label": "QR codes décodés"
+      "label": "Codes décodés"
     },
     "images_analyzed": {
       "type": "integer",

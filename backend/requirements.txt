@@ -18,6 +18,10 @@ s2sphere==0.2.5
 sympy==1.14.0
 z3-solver==4.16.0.0
 Pillow==11.0.0
+# Lecture des QR codes et codes-barres (qr_code_detector, stéganographie) : zxing-cpp,
+# complété par zbar (pyzbar, qui embarque la DLL zbar sous Windows).
+zxing-cpp==3.2.2
+pyzbar==0.1.9
 # Fuseaux IANA sous Windows (zoneinfo) : préférence geoApp.gpsVisits.timezone.
 tzdata==2026.4
 duckduckgo-search==6.3.5

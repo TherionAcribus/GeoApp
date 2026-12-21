@@ -1,0 +1,103 @@
+{
+  "name": "four_state_postal",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Codes postaux à 4 états (barres pleines, hautes, basses, courtes) : Royal Mail RM4SCC, PostNL KIX, Australia Post 4-State et USPS Intelligent Mail. Décode une suite de barres (lettres FADT, chiffres 0-3, dessins ┃╹╻·) ou une image, reconnaît la symbologie et vérifie le contrôle ; encode aussi.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": ["Pillow"],
+  "categories": ["Barcode", "Codes"],
+  "kinds": ["code", "image"],
+  "brute_force": false,
+  "enable_scoring": false,
+  "accept_accents": false,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Barres (ou texte à encoder)",
+      "placeholder": "Ex : ATTFATTDTTADTAATTDTD…  |  1301011030121130…  |  ┃╹╻·┃…"
+    },
+    "image_file": {
+      "type": "file",
+      "label": "Image du code (facultative)",
+      "accept": ".png,.jpg,.jpeg,.gif,.bmp,.webp",
+      "max_size_mb": 15,
+      "description": "Les barres sont mesurées dans l'image (code droit ou tourné de 90° / 180°)."
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Décoder"},
+        {"value": "encode", "label": "Encoder"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "symbology": {
+      "type": "select",
+      "label": "Symbologie",
+      "options": [
+        {"value": "auto", "label": "Automatique (décodage)"},
+        {"value": "rm4scc", "label": "Royal Mail RM4SCC (A … contrôle … F)"},
+        {"value": "kix", "label": "PostNL KIX (sans contrôle)"},
+        {"value": "auspost", "label": "Australia Post 4-State (37, 52, 67 barres)"},
+        {"value": "imb", "label": "USPS Intelligent Mail (65 barres)"}
+      ],
+      "default": "auto",
+      "description": "En encodage : RM4SCC si automatique. Intelligent Mail : 20 chiffres de suivi + 0, 5, 9 ou 11 de routage. Australia Post : DPID de 8 chiffres + information client."
+    },
+    "fcc": {
+      "type": "string",
+      "label": "Australia Post : code de format (encodage)",
+      "placeholder": "11, 59 ou 62 (automatique si vide)"
+    },
+    "customer_table": {
+      "type": "select",
+      "label": "Australia Post : table de l'information client",
+      "options": [
+        {"value": "C", "label": "C (lettres, chiffres, espace, #)"},
+        {"value": "N", "label": "N (chiffres)"}
+      ],
+      "default": "C"
+    },
+    "output_format": {
+      "type": "select",
+      "label": "Encodage : écriture des barres",
+      "options": [
+        {"value": "letters", "label": "Lettres F A D T"},
+        {"value": "glyphs", "label": "Dessins ┃ ╹ ╻ ·"},
+        {"value": "digits", "label": "Chiffres 0 1 2 3 (Australia Post)"}
+      ],
+      "default": "letters"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Contenu"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "symbols",
+    "tags": ["barcode", "no_key"],
+    "priority": 20,
+    "family": "barcode",
+    "requires_key": false
+  }
+}
