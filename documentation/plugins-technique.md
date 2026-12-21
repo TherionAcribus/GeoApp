@@ -438,6 +438,8 @@ API exposée :
 
 **Moteur de stéganographie** (`gc_backend.steganography`, hors de `code_solving` car partagé avec les routes de l'atelier) : `analyze_image_bytes(octets, mode=…, source_url=…)` découpe la structure d'une image, cherche les données ajoutées, les fichiers cachés et les métadonnées en texte libre ; `loader.load_gallery_image(id)` choisit les octets à analyser (version la plus grande des images geocaching.com, sinon le fichier stocké). Utilisé par `steg_image_analyzer`. Voir `documentation/steganographie-technique.md`.
 
+**Moteur audio** (`gc_backend.audio`, Python pur, sans décodeur) : `analyze_audio_bytes(octets)` lit la structure d'un MP3, AAC, WAV, AIFF, FLAC, Ogg ou M4A, toutes ses balises (ID3, APE, Lyrics3, RIFF INFO, Vorbis, iTunes) et cherche les données cachées dans le fichier ; `sources.find_audio_links(html)` trouve les sons d'une description et `sources.download_audio(url)` convertit les liens de partage Dropbox et Google Drive. Utilisé par `steg_audio_analyzer`. Voir `documentation/steganographie-audio-technique.md`.
+
 ### 7.4 Tests
 
 Chaque plugin officiel possède un `test_<nom>.py` exécutable directement (les imports gèrent le repli `sys.path`). Lancer la suite via `pytest` à la racine backend/projet.

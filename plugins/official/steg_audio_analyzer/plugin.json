@@ -1,0 +1,69 @@
+{
+  "name": "steg_audio_analyzer",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Stéganographie des fichiers audio (MP3, WAV, FLAC, Ogg, Opus, M4A, AIFF, AAC) : lit toutes les balises (ID3, APE, Lyrics3, RIFF INFO, Vorbis, iTunes) et cherche ce qui est caché dans le fichier — données après la fin du son ou entre deux trames, fichiers joints ou cachés, pochette analysée comme une image, blocs inconnus, remplissage non vide, message dans le bit privé des trames MP3. Prend les liens audio de la description (Dropbox et Google Drive acceptés).",
+  "author": "GeoApp",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": ["Pillow", "requests", "beautifulsoup4"],
+  "categories": ["Analysis", "Audio", "Steganography"],
+  "kinds": ["analyze"],
+  "brute_force": false,
+  "heavy_cpu": false,
+  "needs_network": true,
+  "needs_filesystem": false,
+  "timeout_seconds": 180,
+  "input_types": {
+    "audio_file": {
+      "type": "file",
+      "label": "Fichier audio à analyser (facultatif)",
+      "accept": ".mp3,.wav,.wave,.flac,.ogg,.oga,.opus,.m4a,.m4b,.aac,.aif,.aiff,.aifc,.wma,.mp2",
+      "filename_field": "audio_filename",
+      "max_size_mb": 50,
+      "description": "Sinon : l'adresse ci-dessous, ou les liens audio de la géocache."
+    },
+    "audio_filename": {
+      "type": "string",
+      "label": "Nom du fichier",
+      "hidden": true
+    },
+    "audio_url": {
+      "type": "string",
+      "label": "Adresse d'un fichier audio (facultative)",
+      "placeholder": "https://www.dropbox.com/s/…/indice.mp3?dl=0",
+      "description": "Les liens de partage Dropbox et Google Drive sont acceptés tels quels."
+    },
+    "geocache_id": {
+      "type": "string",
+      "label": "ID de la géocache (ses liens audio sont téléchargés)",
+      "required": false,
+      "default_value_source": "geocache_id"
+    },
+    "text": {
+      "type": "textarea",
+      "label": "HTML de la page (optionnel)",
+      "required": false,
+      "default_value_source": "geocache_description",
+      "description": "Ses liens audio servent quand la géocache n'est pas enregistrée."
+    }
+  },
+  "output_types": {
+    "results": {
+      "type": "object",
+      "label": "Résultats standardisés"
+    },
+    "audio_files": {
+      "type": "array",
+      "label": "Analyse détaillée de chaque fichier"
+    },
+    "links": {
+      "type": "array",
+      "label": "Liens audio trouvés dans la description"
+    },
+    "files_analyzed": {
+      "type": "integer",
+      "label": "Nombre de fichiers analysés"
+    }
+  }
+}
