@@ -1,0 +1,155 @@
+{
+  "name": "turning_grille",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Grille tournante (Fleissner) : le texte est écrit dans les trous d'une grille carrée tournée quatre fois d'un quart de tour, puis relevé ligne par ligne. Encodage, décodage, cassage sans grille (côté pair, les deux sens de rotation). Aussi la grille de Cardan : lettres d'un texte relevées sous les trous d'un cache.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "ClassicCiphers",
+    "Transposition"
+  ],
+  "kinds": [
+    "code",
+    "solver"
+  ],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": true,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 60,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "required": true,
+      "placeholder": "Ex : SLLRG EFLRI SEINE G  (Cardan : le texte écrit en lignes)"
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Décoder (grille vide : cassage)"
+        },
+        {
+          "value": "encode",
+          "label": "Encoder"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "grille_type": {
+      "type": "select",
+      "label": "Type de grille",
+      "options": [
+        {
+          "value": "turning",
+          "label": "Grille tournante (Fleissner)"
+        },
+        {
+          "value": "cardan",
+          "label": "Grille de Cardan (cache fixe)"
+        }
+      ],
+      "default": "turning"
+    },
+    "grille": {
+      "type": "textarea",
+      "label": "Grille",
+      "placeholder": "Ex : ..../..XX/...X/X...  ou en abrégé 3122",
+      "description": "Une ligne par rangée (X, #, 1 ou * = trou ; ., 0, - ou O = plein), lignes séparées par un retour ou /. En abrégé (côté pair) : un chiffre 1-4 par case du quart haut gauche, le quart où est son trou (1 haut gauche, 2 haut droit, 3 bas droit, 4 bas gauche). Vide : cassage."
+    },
+    "direction": {
+      "type": "select",
+      "label": "Sens de rotation",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Les deux (horaire à l'encodage)"
+        },
+        {
+          "value": "clockwise",
+          "label": "Horaire"
+        },
+        {
+          "value": "counterclockwise",
+          "label": "Antihoraire"
+        }
+      ],
+      "default": "auto"
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Français + anglais"
+        },
+        {
+          "value": "all",
+          "label": "Toutes"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "letters",
+    "tags": [
+      "classic",
+      "transposition",
+      "requires_key"
+    ],
+    "priority": 20,
+    "family": "transposition",
+    "requires_key": true
+  }
+}
