@@ -1,0 +1,231 @@
+{
+  "name": "numeral_systems",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Numérations du monde en Unicode -> chiffres arabes, et inversement : chiffres de toutes les écritures (devanagari, arabe, persan, thaï, tibétain…), chinois / japonais (y compris financiers), coréen, tamoul traditionnel, éthiopien, hiéroglyphes égyptiens, nombres égéens et attiques, Suzhou, baguettes à calculer, grec, hébreu, arménien et cyrillique alphabétiques.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "Numeral",
+    "NumeralSystems"
+  ],
+  "kinds": [
+    "code"
+  ],
+  "brute_force": false,
+  "enable_scoring": false,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 10,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : N ४८° ५१.२३४  |  二千零二十四  |  ה׳תשפ״ד  |  ͵αϡπδʹ",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Lire les nombres"
+        },
+        {
+          "value": "encode",
+          "label": "Écrire les nombres"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "system": {
+      "type": "select",
+      "label": "Numération",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Automatique (toutes les numérations reconnaissables)"
+        },
+        {
+          "value": "digits",
+          "label": "Chiffres d'une écriture (devanagari, arabe, thaï…)"
+        },
+        {
+          "value": "chinese",
+          "label": "Chinois / japonais"
+        },
+        {
+          "value": "korean",
+          "label": "Coréen (sino-coréen)"
+        },
+        {
+          "value": "tamil",
+          "label": "Tamoul traditionnel (௰ ௱ ௲)"
+        },
+        {
+          "value": "ethiopic",
+          "label": "Éthiopien (guèze)"
+        },
+        {
+          "value": "egyptian",
+          "label": "Hiéroglyphes égyptiens"
+        },
+        {
+          "value": "aegean",
+          "label": "Nombres égéens (linéaire B)"
+        },
+        {
+          "value": "attic",
+          "label": "Nombres attiques (acrophoniques)"
+        },
+        {
+          "value": "suzhou",
+          "label": "Chiffres de Suzhou"
+        },
+        {
+          "value": "rods",
+          "label": "Baguettes à calculer"
+        },
+        {
+          "value": "greek",
+          "label": "Grec (alphabétique)"
+        },
+        {
+          "value": "hebrew",
+          "label": "Hébreu (alphabétique)"
+        },
+        {
+          "value": "armenian",
+          "label": "Arménien (alphabétique)"
+        },
+        {
+          "value": "cyrillic",
+          "label": "Cyrillique (slavon)"
+        },
+        {
+          "value": "digits:devanagari",
+          "label": "Chiffres devanagari (hindi)"
+        },
+        {
+          "value": "digits:arabic",
+          "label": "Chiffres arabe (indo-arabe)"
+        },
+        {
+          "value": "digits:persian",
+          "label": "Chiffres persan / ourdou"
+        },
+        {
+          "value": "digits:bengali",
+          "label": "Chiffres bengali"
+        },
+        {
+          "value": "digits:gurmukhi",
+          "label": "Chiffres gurmukhi"
+        },
+        {
+          "value": "digits:gujarati",
+          "label": "Chiffres gujarati"
+        },
+        {
+          "value": "digits:oriya",
+          "label": "Chiffres oriya"
+        },
+        {
+          "value": "digits:tamil",
+          "label": "Chiffres tamoul"
+        },
+        {
+          "value": "digits:telugu",
+          "label": "Chiffres télougou"
+        },
+        {
+          "value": "digits:kannada",
+          "label": "Chiffres kannada"
+        },
+        {
+          "value": "digits:malayalam",
+          "label": "Chiffres malayalam"
+        },
+        {
+          "value": "digits:thai",
+          "label": "Chiffres thaï"
+        },
+        {
+          "value": "digits:lao",
+          "label": "Chiffres lao"
+        },
+        {
+          "value": "digits:tibetan",
+          "label": "Chiffres tibétain"
+        },
+        {
+          "value": "digits:myanmar",
+          "label": "Chiffres birman"
+        },
+        {
+          "value": "digits:khmer",
+          "label": "Chiffres khmer"
+        },
+        {
+          "value": "digits:mongolian",
+          "label": "Chiffres mongol"
+        },
+        {
+          "value": "digits:nko",
+          "label": "Chiffres n'ko"
+        },
+        {
+          "value": "digits:fullwidth",
+          "label": "Chiffres pleine chasse"
+        },
+        {
+          "value": "financial",
+          "label": "Chinois financier (壹 贰 拾 佰 仟)"
+        },
+        {
+          "value": "japanese",
+          "label": "Japonais (一 十 百 千 万 億, sans zéro)"
+        }
+      ],
+      "default": "auto",
+      "description": "En lecture automatique, les lettres grecques, hébraïques et cyrilliques doivent porter leur signe de nombre (ʹ, ׳ ״, ҃) ; l'arménien se choisit. En écriture : chinois si automatique, devanagari pour « chiffres »."
+    },
+    "hebrew_high_finals": {
+      "type": "boolean",
+      "label": "Hébreu : lettres finales ך ם ן ף ץ = 500 à 900",
+      "default": false
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "symbols",
+    "tags": [
+      "numeral",
+      "no_key"
+    ],
+    "priority": 40,
+    "family": "numeral_system",
+    "requires_key": false
+  }
+}
