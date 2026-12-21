@@ -1,14 +1,19 @@
 {
   "name": "morbit_cipher",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "plugin_api_version": "2.0",
-  "description": "Chiffre Morbit : Morse international puis substitution numerique par paires avec une cle de 9 positions.",
+  "description": "Chiffre Morbit (ACA) : Morse international puis substitution numerique par paires avec une cle de 9 positions. Sans cle : cassage (squelettes de separateurs plausibles, puis paires permutees), classe par le modele de langue.",
   "author": "MysterAI Team",
   "plugin_type": "python",
   "entry_point": "main.py",
   "dependencies": [],
-  "categories": ["SymbolsDecryption", "Substitution"],
-  "kinds": ["code"],
+  "categories": [
+    "SymbolsDecryption",
+    "Substitution"
+  ],
+  "kinds": [
+    "code"
+  ],
   "brute_force": false,
   "enable_scoring": true,
   "accept_accents": false,
@@ -35,21 +40,67 @@
     "mode": {
       "type": "select",
       "label": "Mode",
-      "options": ["decode", "encode", "detect"],
+      "options": [
+        "decode",
+        "encode",
+        "detect"
+      ],
       "default": "decode",
       "required": true
     },
     "key": {
       "type": "string",
-      "label": "Cle Morbit",
+      "label": "Cle Morbit (facultative pour decoder)",
       "placeholder": "Ex: SECRETKEY ou 721638549",
       "required": false,
-      "description": "mot clé de neuf lettres, ou permutation des chiffres 1-9. Requis pour encoder/decoder."
+      "description": "Mot cle de neuf lettres, ou permutation des chiffres 1-9. Requis pour encoder ; vide en decodage : cassage sans cle."
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Français + anglais"
+        },
+        {
+          "value": "all",
+          "label": "Toutes"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        }
+      ],
+      "default": "auto"
     },
     "strict": {
       "type": "select",
       "label": "Mode strict",
-      "options": ["strict", "smooth"],
+      "options": [
+        "strict",
+        "smooth"
+      ],
       "default": "smooth"
     },
     "embedded": {
@@ -82,8 +133,14 @@
     }
   },
   "text_handling": {
-    "fields": ["text", "key"],
-    "allowed_ranges": ["0031-0039", "0041-005A"],
+    "fields": [
+      "text",
+      "key"
+    ],
+    "allowed_ranges": [
+      "0031-0039",
+      "0041-005A"
+    ],
     "allowed_characters": " \t\r\n",
     "unknown_char_policy": "warn_keep",
     "normalize": {
@@ -95,11 +152,18 @@
   "metasolver": {
     "eligible": true,
     "input_charset": "digits",
-    "tags": ["classic", "substitution"],
+    "tags": [
+      "classic",
+      "substitution",
+      "no_key"
+    ],
     "priority": 45,
     "family": "morse_cipher",
-    "preferred_when": ["digits_only", "grouped_input"],
-    "requires_key": true,
+    "preferred_when": [
+      "digits_only",
+      "grouped_input"
+    ],
+    "requires_key": false,
     "supports_grouped_input": true
   }
 }

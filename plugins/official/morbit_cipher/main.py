@@ -26,7 +26,60 @@ except ImportError:  # execution standalone / tests hors backend
     )
     from gc_backend.plugins.base import CipherPluginBase
 
+try:
+    from gc_backend.plugins.code_solving import decode_separated, score_morse_text
+    from gc_backend.plugins.code_solving.periodic_cracker import resolve_languages
+    from gc_backend.plugins.scoring.language_model import language_model
+except Exception:  # pragma: no cover - ressources de scoring absentes
+    language_model = None  # type: ignore[assignment]
+
 MORBIT_DIGITS = "123456789"
+CRACK_RESULTS = 10
+
+# Classes de paires selon la place du séparateur : on fixe d'abord où tombent les
+# « x » (squelette), puis on permute les paires à l'intérieur de chaque classe.
+PAIR_CLASSES: Dict[str, Tuple[str, ...]] = {
+    "oo": ("..", ".-", "-.", "--"),
+    "ox": (".x", "-x"),
+    "xo": ("x.", "x-"),
+    "xx": ("xx",),
+}
+
+
+def _class_assignments(digits: List[str], counts: Dict[str, int]):
+    """Toutes les façons de donner une classe à chaque chiffre, dans la limite des paires de chaque classe."""
+    if not digits:
+        yield {}
+        return
+    first, rest = digits[0], digits[1:]
+    for name in PAIR_CLASSES:
+        if counts[name]:
+            counts[name] -= 1
+            for tail in _class_assignments(rest, counts):
+                yield {first: name, **tail}
+            counts[name] += 1
+
+
+def morbit_candidate_maps(digits: str):
+    """Correspondances chiffre -> paire plausibles pour le texte ``digits`` (cassage sans clé)."""
+    from itertools import permutations
+
+    present = sorted(set(digits))
+    counts = {name: len(pairs) for name, pairs in PAIR_CLASSES.items()}
+    for classes in _class_assignments(present, counts):
+        skeleton = "".join(classes[d] for d in digits)
+        if "xxx" in skeleton or re.search(r"o{6,}", skeleton):
+            continue
+        groups = {name: [d for d in present if classes[d] == name] for name in PAIR_CLASSES}
+        options = [
+            [dict(zip(members, chosen)) for chosen in permutations(PAIR_CLASSES[name], len(members))]
+            for name, members in groups.items()
+        ]
+        for a in options[0]:
+            for b in options[1]:
+                for c in options[2]:
+                    for d in options[3]:
+                        yield {**a, **b, **c, **d}
 
 
 class MorbitCipherPlugin(CipherPluginBase):
@@ -41,7 +94,7 @@ class MorbitCipherPlugin(CipherPluginBase):
     def __init__(self) -> None:
         super().__init__()
         self.name = "morbit_cipher"
-        self.version = "1.0.0"
+        self.version = "1.1.0"
 
         self._letter_to_morse: Dict[str, str] = {
             "A": ".-",
@@ -97,6 +150,9 @@ class MorbitCipherPlugin(CipherPluginBase):
 
         if not isinstance(text, str) or not text.strip():
             return self._error_response("Aucun texte fourni", start_time)
+
+        if mode == "decode" and not key.strip() and not embedded:
+            return self._crack(text, inputs, start_time)
 
         if mode in {"encode", "decode"}:
             try:
@@ -175,6 +231,55 @@ class MorbitCipherPlugin(CipherPluginBase):
             }
 
         return self._error_response(f"Mode inconnu: {mode}", start_time)
+
+    def _crack(self, text: str, inputs: Dict[str, Any], start_time: float) -> Dict[str, Any]:
+        """Sans clé : squelettes de séparateurs plausibles, puis paires permutées dans chaque classe."""
+        if language_model is None:
+            return self._error_response("Cle Morbit requise (cassage indisponible : modele de langue absent)", start_time)
+        digits = re.sub(r"[^1-9]", "", text)
+        if len(digits) < 6:
+            return self._error_response("Cle Morbit requise : texte trop court pour un cassage", start_time)
+        try:
+            languages = resolve_languages(inputs.get("language", "auto"))
+        except ValueError as exc:
+            return self._error_response(str(exc), start_time)
+        models = [m for m in (language_model(lang) for lang in languages) if m is not None]
+        seen: Dict[str, Tuple[float, Dict[str, str]]] = {}
+        tried = valid = 0
+        for mapping in morbit_candidate_maps(digits):
+            tried += 1
+            decoded, invalid = decode_separated("".join(mapping[d] for d in digits), letters_only=True)
+            if invalid or not decoded:
+                continue
+            valid += 1
+            score = score_morse_text(decoded, models)
+            if decoded not in seen or score > seen[decoded][0]:
+                seen[decoded] = (score, mapping)
+        if not seen:
+            return self._error_response(f"Aucune cle ne donne du Morse valide ({tried} essayees)", start_time)
+        ranked = sorted(seen.items(), key=lambda item: item[1][0], reverse=True)[:CRACK_RESULTS]
+        results = []
+        previous = 1.0
+        for index, (decoded, (_score, mapping)) in enumerate(ranked, 1):
+            # clé : chiffre de chaque paire dans l'ordre .. .- .x -. -- -x x. x- xx (? si absent du texte)
+            pair_to_digit = {pair: digit for digit, pair in mapping.items()}
+            permutation = "".join(pair_to_digit.get(pair, "?") for pair in self.PAIRS)
+            confidence = min(0.95, 0.35 + 0.6 * self._score_full(decoded), previous - 0.02)
+            previous = confidence
+            results.append({
+                "id": f"result_{index}",
+                "text_output": decoded,
+                "confidence": round(confidence, 3),
+                "parameters": {"mode": "decode", "key": permutation, "permutation": permutation},
+                "metadata": {"method": "cassage sans cle", "keys_tried": tried, "valid_keys": valid},
+            })
+        return {
+            "status": "ok",
+            "summary": f"Morbit sans cle ({valid} cles valides sur {tried}) : {results[0]['text_output'][:80]} "
+                       f"(cle {results[0]['parameters']['key']})",
+            "results": results,
+            "plugin_info": self._get_plugin_info(start_time),
+        }
 
     def encode(self, text: str, pair_to_digit: Dict[str, str], group_output: bool = True) -> Tuple[str, Dict[str, Any]]:
         morse_stream, metadata = self._text_to_morbit_stream(text)

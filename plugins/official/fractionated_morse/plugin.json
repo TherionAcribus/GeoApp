@@ -1,0 +1,93 @@
+{
+  "name": "fractionated_morse",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Morse fractionné (ACA) : Morse à séparateurs découpé en triplets, chaque triplet remplacé par une lettre d'un alphabet à mot-clé (ROUNDTABLE : ... = R, ..- = O…). Avec la clé, ou sans clé : mots du dictionnaire essayés comme mot-clé, puis affinage par échanges de lettres.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["ClassicCiphers", "Substitution"],
+  "kinds": ["code", "solver"],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 40,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : CBIIL TMHVV FL",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Décoder"},
+        {"value": "encode", "label": "Encoder"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "key": {
+      "type": "string",
+      "label": "Mot-clé ou alphabet (facultatif pour décoder)",
+      "placeholder": "Ex : ROUNDTABLE  |  ROUNDTABLECFGHIJKMPQSVWXYZ",
+      "description": "Vide : cassage (mots du dictionnaire essayés comme mot-clé)."
+    },
+    "candidate_keys": {
+      "type": "string",
+      "label": "Mots-clés à essayer en plus (cassage)",
+      "placeholder": "Ex : GEOCACHE, MYSTERE",
+      "description": "Mots du thème de la cache, absents du dictionnaire, séparés par des virgules."
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue (cassage)",
+      "options": [
+        {"value": "auto", "label": "Français + anglais"},
+        {"value": "all", "label": "Toutes"},
+        {"value": "fr", "label": "Français"},
+        {"value": "en", "label": "Anglais"},
+        {"value": "de", "label": "Allemand"},
+        {"value": "nl", "label": "Néerlandais"},
+        {"value": "es", "label": "Espagnol"},
+        {"value": "it", "label": "Italien"}
+      ],
+      "default": "auto"
+    },
+    "group_output": {
+      "type": "boolean",
+      "label": "Encodage : groupes de 5 lettres",
+      "default": true
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": ["classic", "substitution", "no_key"],
+    "priority": 25,
+    "family": "morse_cipher",
+    "preferred_when": ["letters_only", "long_input"],
+    "requires_key": false
+  }
+}

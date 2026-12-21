@@ -1,0 +1,87 @@
+{
+  "name": "pollux_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Chiffre Pollux (ACA) : Morse dont les points, traits et séparateurs sont remplacés par des chiffres (clé sous 1234567890, ex : x-..x.--x.). Avec la clé, une clé partielle (?) ou sans clé : toutes les répartitions des chiffres sont essayées et classées.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["ClassicCiphers", "Substitution"],
+  "kinds": ["code", "solver"],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : 08639 34257 02417 68596 30414 56234 90874 5360",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Décoder"},
+        {"value": "encode", "label": "Encoder"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "key": {
+      "type": "string",
+      "label": "Clé (facultative pour décoder)",
+      "placeholder": "Ex : x-..x.--x.  |  x-..?.--x?  |  .=3460 -=278 x=159",
+      "description": "10 symboles (point, trait, x) sous les chiffres 1234567890, ? pour un chiffre inconnu ; ou des groupes symbole=chiffres. Vide : cassage."
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue (cassage)",
+      "options": [
+        {"value": "auto", "label": "Français + anglais"},
+        {"value": "all", "label": "Toutes"},
+        {"value": "fr", "label": "Français"},
+        {"value": "en", "label": "Anglais"},
+        {"value": "de", "label": "Allemand"},
+        {"value": "nl", "label": "Néerlandais"},
+        {"value": "es", "label": "Espagnol"},
+        {"value": "it", "label": "Italien"}
+      ],
+      "default": "auto"
+    },
+    "group_output": {
+      "type": "boolean",
+      "label": "Encodage : groupes de 5 chiffres",
+      "default": true
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "digits",
+    "tags": ["classic", "substitution", "no_key"],
+    "priority": 30,
+    "family": "morse_cipher",
+    "preferred_when": ["digits_only", "long_input"],
+    "requires_key": false
+  }
+}

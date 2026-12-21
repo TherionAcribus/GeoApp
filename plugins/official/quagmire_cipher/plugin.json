@@ -1,0 +1,122 @@
+{
+  "name": "quagmire_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Quagmire I, II, III, IV (ACA) : chiffres périodiques à alphabets à mot-clé, indicateur placé sous une lettre de référence. Décodage avec les clés, ou cassage : indicateur cherché si le mot-clé est connu, mot-clé cherché dans le dictionnaire si l'indicateur est connu, lettre de référence cherchée.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["ClassicCiphers", "Polyalphabetic"],
+  "kinds": ["code", "solver"],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": true,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 60,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : QPMGQ RBUJU YIFDM PYAIF…",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Décoder"},
+        {"value": "encode", "label": "Encoder"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "variant": {
+      "type": "select",
+      "label": "Type",
+      "options": [
+        {"value": "1", "label": "Quagmire I : alphabet clair à mot-clé, chiffré normal"},
+        {"value": "2", "label": "Quagmire II : clair normal, chiffré à mot-clé"},
+        {"value": "3", "label": "Quagmire III : le même alphabet à mot-clé des deux côtés"},
+        {"value": "4", "label": "Quagmire IV : deux mots-clés (clair, chiffré)"}
+      ],
+      "default": "1"
+    },
+    "keyword": {
+      "type": "string",
+      "label": "Mot-clé (alphabet clair ; chiffré pour le Quagmire II)",
+      "placeholder": "Ex : SPRINGFEVER"
+    },
+    "keyword2": {
+      "type": "string",
+      "label": "Second mot-clé (alphabet chiffré, Quagmire IV)",
+      "placeholder": "Ex : PERCEPTION"
+    },
+    "indicator": {
+      "type": "string",
+      "label": "Indicateur",
+      "placeholder": "Ex : FLOWER",
+      "description": "Mot dont chaque lettre règle un alphabet chiffré ; sa longueur est la période. Vide : cherché (mot-clé connu)."
+    },
+    "reference": {
+      "type": "string",
+      "label": "Lettre de référence",
+      "default": "A",
+      "placeholder": "A",
+      "description": "Lettre de l'alphabet clair sous laquelle est écrit l'indicateur (A d'habitude). « auto » : les 26 essayées."
+    },
+    "candidate_keys": {
+      "type": "string",
+      "label": "Mots à essayer (cassage)",
+      "placeholder": "Ex : GEOCACHE, MYSTERE",
+      "description": "Mots du thème de la cache, essayés en premier comme mot-clé ou indicateur."
+    },
+    "max_period": {
+      "type": "number",
+      "label": "Longueur maximale de l'indicateur (cassage)",
+      "min": 1,
+      "max": 30,
+      "default": 10
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue (cassage)",
+      "options": [
+        {"value": "auto", "label": "Français + anglais"},
+        {"value": "all", "label": "Toutes"},
+        {"value": "fr", "label": "Français"},
+        {"value": "en", "label": "Anglais"},
+        {"value": "de", "label": "Allemand"},
+        {"value": "nl", "label": "Néerlandais"},
+        {"value": "es", "label": "Espagnol"},
+        {"value": "it", "label": "Italien"}
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "letters",
+    "tags": ["classic", "polyalphabetic", "requires_key"],
+    "priority": 20,
+    "family": "vigenere_variant",
+    "requires_key": true
+  }
+}

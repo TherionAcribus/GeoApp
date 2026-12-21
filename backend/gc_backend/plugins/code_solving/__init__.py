@@ -36,6 +36,19 @@ from .fragments import (
     merge_overlapping,
     split_into_words,
 )
+from .keyed_alphabet import (
+    is_permutation,
+    keyword_alphabet,
+)
+from .morse import (
+    MORSE,
+    MORSE_TO_CHAR,
+    decode_separated,
+    encode_separated,
+    normalize_symbols,
+    score_morse_text,
+    word_coverage,
+)
 from .params import (
     DEFAULT_ALLOWED_CHARS,
     NON_BREAKING_WHITESPACES,
@@ -84,6 +97,17 @@ __all__ = [
     "confidence_from_fragments",
     "extract_digit_fragments",
     "is_strict_digits",
+    # keyed_alphabet
+    "is_permutation",
+    "keyword_alphabet",
+    # morse
+    "MORSE",
+    "MORSE_TO_CHAR",
+    "decode_separated",
+    "encode_separated",
+    "normalize_symbols",
+    "score_morse_text",
+    "word_coverage",
     # text_layout
     "html_emphasis",
     "html_source_text",

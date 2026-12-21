@@ -162,3 +162,37 @@ def test_is_strict_digits():
     assert ok is True
     bad, reason = is_strict_digits("123x", digit_chars="123456789", allowed_chars=" ")
     assert bad is False and reason
+
+
+# --- morse à séparateurs et alphabets à mot-clé (Pollux, Morse fractionné, Morbit, Quagmire) ---
+def test_morse_separated_round_trip() -> None:
+    from gc_backend.plugins.code_solving import decode_separated, encode_separated, normalize_symbols
+
+    symbols, skipped = encode_separated("Luck helps!")
+    assert symbols == ".-..x..-x-.-.x-.-xx....x.x.-..x.--.x..."  # fiche POLLUX de l'ACA
+    assert skipped == []  # la ponctuation est omise sans être signalée
+    assert decode_separated(symbols) == ("LUCK HELPS", 0)
+    assert decode_separated("x.-x--x" + "xx") == ("AM", 0)  # bourrage ignoré
+    assert decode_separated(".-.-.-x...") == (".S", 0)  # ponctuation UIT acceptée par défaut
+    assert decode_separated(".-.-.-x...", letters_only=True) == ("?S", 1)
+    assert decode_separated("......") == ("?", 1)
+    assert normalize_symbols("•–• / –") == ".-.x-"
+
+
+def test_keyword_alphabet() -> None:
+    from gc_backend.plugins.code_solving import is_permutation, keyword_alphabet
+
+    assert keyword_alphabet("SPRINGFEVER") == "SPRINGFEVABCDHJKLMOQTUWXYZ"
+    assert keyword_alphabet("Perception") == "PERCTIONABDFGHJKLMQSUVWXYZ"
+    assert keyword_alphabet("") == "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    assert is_permutation(keyword_alphabet("été"))
+    assert not is_permutation("ABC")
+
+
+def test_score_morse_text_prefers_real_words() -> None:
+    from gc_backend.plugins.code_solving import score_morse_text, word_coverage
+    from gc_backend.plugins.scoring.language_model import language_model
+
+    models = [language_model("en")]
+    assert score_morse_text("LUCK HELPS", models) > score_morse_text("FETER D E ST T I", models)
+    assert word_coverage("LUCK HELPS", models) == 1.0
