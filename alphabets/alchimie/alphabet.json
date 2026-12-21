@@ -1,0 +1,59 @@
+{
+  "name": "Symboles alchimiques",
+  "description": "Les quatre éléments (air, feu, terre, eau), la quintessence et le sel ; le soufre et les métaux valent leur symbole chimique : Au or (☉ ou 🜚), Ag argent (☽ ou 🜛), Hg mercure, Fe fer, Cu cuivre, Sn étain, Pb plomb, Sb antimoine, As arsenic, Bi bismuth, S soufre.",
+  "type": "alphabet",
+  "category": "symbols",
+  "version": "2.0.0",
+  "tags": [
+    "alchimie",
+    "chimie",
+    "métaux",
+    "symboles"
+  ],
+  "sources": [
+    {
+      "type": "font",
+      "label": "Symboles : Noto Sans Symbols, SIL Open Font License 1.1",
+      "url": "https://notofonts.github.io/"
+    },
+    {
+      "type": "reference",
+      "label": "Unicode : Alchemical Symbols (U+1F700-U+1F77F)",
+      "url": "https://www.unicode.org/charts/PDF/U1F700.pdf"
+    }
+  ],
+  "alphabetConfig": {
+    "type": "images",
+    "imageFormat": "svg",
+    "imageDir": "images",
+    "hasUpperCase": false,
+    "characters": {
+      "letters": [],
+      "numbers": [],
+      "special": {
+        "air": "air",
+        "feu": "feu",
+        "terre": "terre",
+        "eau": "eau",
+        "quintessence": "quintessence",
+        "sel": "sel",
+        "S": "soufre",
+        "Hg": "mercure",
+        "Au": "or",
+        "Au_": "or_2",
+        "Ag": "argent",
+        "Ag_": "argent_2",
+        "Fe": "fer",
+        "Cu": "cuivre",
+        "Sn": "etain",
+        "Pb": "plomb",
+        "Sb": "antimoine",
+        "As": "arsenic",
+        "Bi": "bismuth"
+      }
+    }
+  },
+  "families": [
+    "visual"
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "name": "Signes du zodiaque",
+  "description": "Les 12 signes numérotés dans l'ordre : 1 Bélier, 2 Taureau, 3 Gémeaux, 4 Cancer, 5 Lion, 6 Vierge, 7 Balance, 8 Scorpion, 9 Sagittaire, 10 Capricorne, 11 Verseau, 12 Poissons.",
+  "type": "alphabet",
+  "category": "symbols",
+  "version": "2.0.0",
+  "tags": [
+    "nombres",
+    "zodiaque",
+    "astrologie",
+    "symboles"
+  ],
+  "sources": [
+    {
+      "type": "font",
+      "label": "Signes : Noto Sans Symbols, SIL Open Font License 1.1",
+      "url": "https://notofonts.github.io/"
+    },
+    {
+      "type": "reference",
+      "label": "Unicode : Miscellaneous Symbols (U+2600-U+26FF)",
+      "url": "https://www.unicode.org/charts/PDF/U2600.pdf"
+    }
+  ],
+  "alphabetConfig": {
+    "type": "images",
+    "imageFormat": "svg",
+    "imageDir": "images",
+    "hasUpperCase": false,
+    "characters": {
+      "letters": [],
+      "numbers": [],
+      "special": {
+        "1": "belier",
+        "2": "taureau",
+        "3": "gemeaux",
+        "4": "cancer",
+        "5": "lion",
+        "6": "vierge",
+        "7": "balance",
+        "8": "scorpion",
+        "9": "sagittaire",
+        "10": "capricorne",
+        "11": "verseau",
+        "12": "poissons"
+      }
+    }
+  },
+  "families": [
+    "visual",
+    "numeric"
+  ]
+}

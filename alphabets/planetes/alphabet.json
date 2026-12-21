@@ -1,0 +1,53 @@
+{
+  "name": "Planètes",
+  "description": "Symboles astronomiques numérotés depuis le Soleil : 0 Soleil, 1 Mercure, 2 Vénus, 3 Terre, 4 Mars, 5 Jupiter, 6 Saturne, 7 Uranus (deux symboles), 8 Neptune, 9 Pluton ; et la Lune.",
+  "type": "alphabet",
+  "category": "symbols",
+  "version": "2.0.0",
+  "tags": [
+    "nombres",
+    "planètes",
+    "astronomie",
+    "symboles"
+  ],
+  "sources": [
+    {
+      "type": "font",
+      "label": "Symboles : Noto Sans Symbols et Noto Sans Symbols 2, SIL Open Font License 1.1",
+      "url": "https://notofonts.github.io/"
+    },
+    {
+      "type": "reference",
+      "label": "Unicode : Miscellaneous Symbols (U+2600-U+26FF)",
+      "url": "https://www.unicode.org/charts/PDF/U2600.pdf"
+    }
+  ],
+  "alphabetConfig": {
+    "type": "images",
+    "imageFormat": "svg",
+    "imageDir": "images",
+    "hasUpperCase": false,
+    "characters": {
+      "letters": [],
+      "numbers": [],
+      "special": {
+        "0": "soleil",
+        "1": "mercure",
+        "2": "venus",
+        "3": "terre",
+        "4": "mars",
+        "5": "jupiter",
+        "6": "saturne",
+        "7": "uranus",
+        "7_": "uranus_2",
+        "8": "neptune",
+        "9": "pluton",
+        "lune": "lune"
+      }
+    }
+  },
+  "families": [
+    "visual",
+    "numeric"
+  ]
+}

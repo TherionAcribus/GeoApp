@@ -1,0 +1,72 @@
+{
+  "name": "Wingdings",
+  "description": "Police Wingdings (Windows) : chaque caractère tapé devient un symbole (A ✌, B 🖏, C 👍, a ♋…). Majuscules et minuscules sont différentes. Symboles dessinés d'après leur équivalent Unicode.",
+  "type": "alphabet",
+  "category": "symbols",
+  "version": "2.0.0",
+  "tags": [
+    "wingdings",
+    "symboles",
+    "police",
+    "windows"
+  ],
+  "sources": [
+    {
+      "type": "font",
+      "label": "Symboles : Noto Sans Symbols et Noto Sans Symbols 2, SIL Open Font License 1.1",
+      "url": "https://notofonts.github.io/"
+    },
+    {
+      "type": "reference",
+      "label": "Wikipédia : Wingdings (équivalents Unicode)",
+      "url": "https://en.wikipedia.org/wiki/Wingdings"
+    }
+  ],
+  "alphabetConfig": {
+    "type": "images",
+    "imageFormat": "svg",
+    "imageDir": "images",
+    "hasUpperCase": true,
+    "characters": {
+      "letters": "all",
+      "numbers": "all",
+      "special": {
+        "!": "exclamation",
+        "\"": "guillemet",
+        "#": "diese",
+        "$": "dollar",
+        "%": "pourcent",
+        "&": "esperluette",
+        "'": "apostrophe",
+        "(": "parenthese_ouvrante",
+        ")": "parenthese_fermante",
+        "*": "asterisque",
+        "+": "plus",
+        ",": "virgule",
+        "-": "tiret",
+        ".": "point",
+        "/": "barre_oblique",
+        ":": "deux_points",
+        ";": "point_virgule",
+        "<": "inferieur",
+        "=": "egal",
+        ">": "superieur",
+        "?": "interrogation",
+        "@": "arobase",
+        "[": "crochet_ouvrant",
+        "\\": "barre_inverse",
+        "]": "crochet_fermant",
+        "^": "circonflexe",
+        "_": "souligne",
+        "`": "accent_grave",
+        "{": "accolade_ouvrante",
+        "|": "barre_verticale",
+        "}": "accolade_fermante",
+        "~": "tilde"
+      }
+    }
+  },
+  "families": [
+    "visual"
+  ]
+}

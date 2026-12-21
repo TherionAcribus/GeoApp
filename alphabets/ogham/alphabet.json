@@ -1,0 +1,69 @@
+{
+  "name": "Ogham",
+  "description": "Ogham irlandais : 20 lettres (b l f s n, h d t c q, m g ng z r, a o u e i) et les forfeda ea, oi, ui, ia, ae, p. Fearn vaut f (ou v), straif z (ou st). > et < : marques de début et de fin.",
+  "type": "alphabet",
+  "category": "alphabets",
+  "version": "2.0.0",
+  "tags": [
+    "ancien",
+    "ogham",
+    "irlandais",
+    "celte"
+  ],
+  "sources": [
+    {
+      "type": "font",
+      "label": "Ogham : Noto Sans Ogham, SIL Open Font License 1.1",
+      "url": "https://notofonts.github.io/"
+    },
+    {
+      "type": "reference",
+      "label": "Unicode : Ogham (U+1680-U+169F)",
+      "url": "https://www.unicode.org/charts/PDF/U1680.pdf"
+    }
+  ],
+  "alphabetConfig": {
+    "type": "images",
+    "imageFormat": "svg",
+    "imageDir": "images",
+    "hasUpperCase": false,
+    "characters": {
+      "letters": [
+        "b",
+        "l",
+        "f",
+        "s",
+        "n",
+        "h",
+        "d",
+        "t",
+        "c",
+        "q",
+        "m",
+        "g",
+        "z",
+        "r",
+        "a",
+        "o",
+        "u",
+        "e",
+        "i",
+        "p"
+      ],
+      "numbers": [],
+      "special": {
+        "ng": "ng",
+        "ea": "ea",
+        "oi": "oi",
+        "ui": "ui",
+        "ia": "ia",
+        "ae": "ae",
+        ">": "debut",
+        "<": "fin"
+      }
+    }
+  },
+  "families": [
+    "runes"
+  ]
+}
