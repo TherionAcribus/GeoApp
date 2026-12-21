@@ -1,0 +1,152 @@
+{
+  "name": "check_digits",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Clés de contrôle : vérifie un numéro, donne la clé attendue s'il est faux, la calcule, ou complète les chiffres inconnus (?). EAN / UPC / GTIN, UPC-E, ISBN-10, ISSN, IBAN, ISIN, VIN, numéro de sécurité sociale, clé RIB, Steuer-ID, PZN, envois postaux UPU S10, zone MRZ des passeports, et les algorithmes Luhn (cartes bancaires, IMEI, SIREN, SIRET), Verhoeff et Damm. Donne aussi la somme et la racine numérique des chiffres.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "Numeral",
+    "Calculator",
+    "CheckDigits"
+  ],
+  "kinds": [
+    "code",
+    "calculator"
+  ],
+  "brute_force": false,
+  "enable_scoring": false,
+  "accept_accents": false,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 20,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Numéro(s), un par ligne",
+      "placeholder": "Ex : 978-0-306-40615-?  |  FR?? 2004 1010 0505 0001 3M02 606  |  4901 5420 3237 51?",
+      "required": true,
+      "description": "Espaces, tirets et points sont ignorés. Un chiffre inconnu s'écrit ?, _ ou *."
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Vérifier / compléter les ?"
+        },
+        {
+          "value": "encode",
+          "label": "Calculer la clé"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "system": {
+      "type": "select",
+      "label": "Système",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Automatique (d'après le format)"
+        },
+        {
+          "value": "ean",
+          "label": "EAN / UPC / GTIN (GS1, poids 3-1)"
+        },
+        {
+          "value": "upce",
+          "label": "UPC-E (8 chiffres, développé en UPC-A)"
+        },
+        {
+          "value": "isbn10",
+          "label": "ISBN-10"
+        },
+        {
+          "value": "issn",
+          "label": "ISSN"
+        },
+        {
+          "value": "iban",
+          "label": "IBAN (modulo 97)"
+        },
+        {
+          "value": "isin",
+          "label": "ISIN (valeurs mobilières)"
+        },
+        {
+          "value": "vin",
+          "label": "Numéro de châssis VIN (Amérique du Nord, clé en 9e position)"
+        },
+        {
+          "value": "nir",
+          "label": "Numéro de sécurité sociale (NIR, France)"
+        },
+        {
+          "value": "rib",
+          "label": "Clé RIB (France)"
+        },
+        {
+          "value": "steuer_id",
+          "label": "Steuer-ID (Allemagne, ISO 7064 MOD 11,10)"
+        },
+        {
+          "value": "pzn",
+          "label": "PZN (Pharmazentralnummer, Allemagne)"
+        },
+        {
+          "value": "upu_s10",
+          "label": "Envoi postal UPU S10 (ex. RA123456785FR)"
+        },
+        {
+          "value": "mrz",
+          "label": "Zone MRZ des passeports / cartes d'identité (ICAO 9303, poids 7-3-1)"
+        },
+        {
+          "value": "luhn",
+          "label": "Luhn (cartes bancaires, IMEI, SIREN, SIRET…)"
+        },
+        {
+          "value": "verhoeff",
+          "label": "Verhoeff"
+        },
+        {
+          "value": "damm",
+          "label": "Damm"
+        }
+      ],
+      "default": "auto",
+      "description": "En automatique, les systèmes dont le format correspond sont essayés ; Luhn, Verhoeff, Damm et la MRZ ne sont proposés que si aucun système précis ne convient (Luhn reste proposé pour 9, 14, 15, 16 et 19 chiffres)."
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Numéro"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "digits",
+    "tags": [
+      "no_key"
+    ],
+    "priority": 20,
+    "family": "check_digit",
+    "requires_key": false
+  }
+}
