@@ -22,6 +22,8 @@ Pillow==11.0.0
 # complété par zbar (pyzbar, qui embarque la DLL zbar sous Windows).
 zxing-cpp==3.2.2
 pyzbar==0.1.9
+# AES, DES, 3DES, Blowfish (modern_cipher) et StegCloak (text_steganography).
+pycryptodomex==3.23.0
 # Fuseaux IANA sous Windows (zoneinfo) : préférence geoApp.gpsVisits.timezone.
 tzdata==2026.4
 duckduckgo-search==6.3.5

@@ -1,0 +1,262 @@
+{
+  "name": "modern_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Chiffres modernes à clé connue : AES, DES, Triple DES, Blowfish et RC4, en ECB, CBC, CFB, OFB ou CTR, chiffré en base64 ou en hexadécimal. Au décodage, ce qui n'est pas précisé (algorithme, mode, IV, façon d'ajuster la clé) est essayé et seuls les textes lisibles sont gardés. Format OpenSSL / CryptoJS (« U2FsdGVkX1… », phrase de passe) reconnu.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [
+    "pycryptodomex"
+  ],
+  "categories": [
+    "ModernCiphers",
+    "Encoding"
+  ],
+  "kinds": [
+    "code"
+  ],
+  "brute_force": false,
+  "enable_scoring": false,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "required": true,
+      "placeholder": "Ex : U2FsdGVkX1… ou 1ULmIcNIUHIN… (base64) ou 05725bd5… (hexadécimal)"
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Déchiffrer"
+        },
+        {
+          "value": "encode",
+          "label": "Chiffrer"
+        }
+      ],
+      "default": "decode"
+    },
+    "key": {
+      "type": "string",
+      "label": "Clé ou phrase de passe",
+      "placeholder": "Ex : geocache, 000102…0f (hex)",
+      "required": true
+    },
+    "algorithm": {
+      "type": "select",
+      "label": "Algorithme",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Tous (déchiffrement) / AES (chiffrement)"
+        },
+        {
+          "value": "aes",
+          "label": "AES"
+        },
+        {
+          "value": "des",
+          "label": "DES"
+        },
+        {
+          "value": "3des",
+          "label": "Triple DES"
+        },
+        {
+          "value": "blowfish",
+          "label": "Blowfish"
+        },
+        {
+          "value": "rc4",
+          "label": "RC4"
+        }
+      ],
+      "default": "auto"
+    },
+    "block_mode": {
+      "type": "select",
+      "label": "Mode de chiffrement",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Tous (déchiffrement) / CBC (chiffrement)"
+        },
+        {
+          "value": "ecb",
+          "label": "ECB"
+        },
+        {
+          "value": "cbc",
+          "label": "CBC"
+        },
+        {
+          "value": "cfb",
+          "label": "CFB (128 bits pour AES, 64 pour DES)"
+        },
+        {
+          "value": "cfb8",
+          "label": "CFB8"
+        },
+        {
+          "value": "ofb",
+          "label": "OFB"
+        },
+        {
+          "value": "ctr",
+          "label": "CTR"
+        }
+      ],
+      "default": "auto"
+    },
+    "iv": {
+      "type": "string",
+      "label": "IV (vecteur d'initialisation)",
+      "placeholder": "Ex : 000102030405060708090a0b0c0d0e0f",
+      "description": "Hexadécimal, base64 ou texte. Vide : au déchiffrement, des zéros ou le premier bloc du chiffré ; au chiffrement, un IV aléatoire placé en tête."
+    },
+    "key_format": {
+      "type": "select",
+      "label": "Lecture de la clé",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Automatique (texte, puis hexadécimal, base64)"
+        },
+        {
+          "value": "text",
+          "label": "Texte"
+        },
+        {
+          "value": "hex",
+          "label": "Hexadécimal"
+        },
+        {
+          "value": "base64",
+          "label": "Base64"
+        }
+      ],
+      "default": "auto"
+    },
+    "key_derivation": {
+      "type": "select",
+      "label": "Ajustement de la clé",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Automatique (déchiffrement) / telle quelle (chiffrement)"
+        },
+        {
+          "value": "raw",
+          "label": "Telle quelle (taille exacte)"
+        },
+        {
+          "value": "zero_pad",
+          "label": "Complétée par des zéros"
+        },
+        {
+          "value": "truncate",
+          "label": "Tronquée"
+        },
+        {
+          "value": "sha256",
+          "label": "SHA-256 de la clé"
+        },
+        {
+          "value": "md5",
+          "label": "MD5 de la clé"
+        },
+        {
+          "value": "openssl_md5",
+          "label": "Phrase de passe OpenSSL / CryptoJS (MD5)"
+        },
+        {
+          "value": "openssl_sha256",
+          "label": "Phrase de passe OpenSSL 1.1 (SHA-256)"
+        },
+        {
+          "value": "openssl_pbkdf2",
+          "label": "Phrase de passe openssl -pbkdf2"
+        }
+      ],
+      "default": "auto",
+      "description": "Les sites et outils ne traitent pas tous une clé de mauvaise taille de la même façon : en automatique, toutes les façons sont essayées."
+    },
+    "input_format": {
+      "type": "select",
+      "label": "Format du chiffré",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Automatique"
+        },
+        {
+          "value": "base64",
+          "label": "Base64"
+        },
+        {
+          "value": "hex",
+          "label": "Hexadécimal"
+        }
+      ],
+      "default": "auto"
+    },
+    "output_format": {
+      "type": "select",
+      "label": "Format du chiffré produit",
+      "options": [
+        {
+          "value": "base64",
+          "label": "Base64"
+        },
+        {
+          "value": "hex",
+          "label": "Hexadécimal"
+        }
+      ],
+      "default": "base64"
+    },
+    "rc4_drop": {
+      "type": "number",
+      "label": "RC4 : octets du flux jetés",
+      "default": 0,
+      "min": 0,
+      "max": 4096,
+      "description": "RC4-drop[n] ; 0 en automatique essaie aussi 768 et 3072."
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "mixed",
+    "tags": [
+      "modern",
+      "requires_key"
+    ],
+    "priority": 10,
+    "family": "modern_cipher",
+    "requires_key": true
+  }
+}
