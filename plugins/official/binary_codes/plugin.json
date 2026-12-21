@@ -1,0 +1,221 @@
+{
+  "name": "binary_codes",
+  "version": "1.0.0",
+  "description": "Codages binaires : codes décimaux (BCD 8421, excédent-3, Aiken, Gray, 5421, 7421, 5311, 84-2-1, Johnson, 2 parmi 5, biquinaires IBM 650 et Remington Rand, code de somme, 1 parmi 10), EBCDIC (pages 273, 500, 037, 1140) et IEEE 754 (flottants en demi, simple et double précision).",
+  "plugin_api_version": "2.0",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "brute_force": false,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 15,
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "categories": [
+    "Binary",
+    "Encoding"
+  ],
+  "kinds": [
+    "code"
+  ],
+  "enable_scoring": true,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : 0100 1000 0101 0001  |  C2 85 89 A2  |  40490FDB",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Décoder"
+        },
+        {
+          "value": "encode",
+          "label": "Encoder"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "family": {
+      "type": "select",
+      "label": "Famille",
+      "options": [
+        {
+          "value": "decimal",
+          "label": "Codes décimaux (un chiffre = 4 à 10 bits)"
+        },
+        {
+          "value": "ebcdic",
+          "label": "EBCDIC (octets -> texte)"
+        },
+        {
+          "value": "ieee754",
+          "label": "IEEE 754 (nombre à virgule flottante)"
+        }
+      ],
+      "default": "decimal"
+    },
+    "code": {
+      "type": "select",
+      "label": "Code décimal",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Automatique (tous les codes de la bonne largeur)"
+        },
+        {
+          "value": "8421",
+          "label": "BCD 8-4-2-1 (binaire naturel) — 4 bits"
+        },
+        {
+          "value": "excess3",
+          "label": "Excédent-3 / code de Stibitz (chiffre + 3) — 4 bits"
+        },
+        {
+          "value": "aiken",
+          "label": "Aiken 2-4-2-1 — 4 bits"
+        },
+        {
+          "value": "gray",
+          "label": "Gray à 4 bits — 4 bits"
+        },
+        {
+          "value": "5421",
+          "label": "5-4-2-1 — 4 bits"
+        },
+        {
+          "value": "7421",
+          "label": "7-4-2-1 — 4 bits"
+        },
+        {
+          "value": "5311",
+          "label": "5-3-1-1 — 4 bits"
+        },
+        {
+          "value": "8421neg",
+          "label": "8-4-(-2)-(-1) — 4 bits"
+        },
+        {
+          "value": "johnson",
+          "label": "Johnson / Libaw-Craig (5 bits) — 5 bits"
+        },
+        {
+          "value": "2of5",
+          "label": "2 parmi 5 (7-4-2-1-0, Deutsche Bundespost, POSTNET) — 5 bits"
+        },
+        {
+          "value": "2of5_itf",
+          "label": "2 parmi 5 (1-2-4-7-parité, ITF) — 5 bits"
+        },
+        {
+          "value": "rand409",
+          "label": "Biquinaire 1-3-5-7-x (Remington Rand 409) — 5 bits"
+        },
+        {
+          "value": "biquinary",
+          "label": "Biquinaire 5-0-4-3-2-1-0 — 7 bits"
+        },
+        {
+          "value": "ibm650",
+          "label": "Biquinaire 0-5-0-1-2-3-4 (IBM 650) — 7 bits"
+        },
+        {
+          "value": "unary",
+          "label": "Code de somme (unaire, 9 bits) — 9 bits"
+        },
+        {
+          "value": "onehot",
+          "label": "1 parmi 10 (one-hot) — 10 bits"
+        }
+      ],
+      "default": "auto"
+    },
+    "codepage": {
+      "type": "select",
+      "label": "Page de code EBCDIC",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Toutes"
+        },
+        {
+          "value": "cp273",
+          "label": "273 (Allemagne, Autriche)"
+        },
+        {
+          "value": "cp500",
+          "label": "500 (international)"
+        },
+        {
+          "value": "cp037",
+          "label": "037 (États-Unis, Canada)"
+        },
+        {
+          "value": "cp1140",
+          "label": "1140 (États-Unis, avec €)"
+        }
+      ],
+      "default": "auto"
+    },
+    "precision": {
+      "type": "select",
+      "label": "Précision IEEE 754",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Automatique (d'après la longueur ; encodage : les trois)"
+        },
+        {
+          "value": "16",
+          "label": "Demi (16 bits)"
+        },
+        {
+          "value": "32",
+          "label": "Simple (32 bits)"
+        },
+        {
+          "value": "64",
+          "label": "Double (64 bits)"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Résultat"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "digits",
+    "tags": [
+      "binary",
+      "no_key"
+    ],
+    "priority": 35,
+    "family": "binary",
+    "preferred_when": [
+      "binary_like"
+    ],
+    "requires_key": false
+  }
+}

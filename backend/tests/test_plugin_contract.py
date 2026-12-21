@@ -117,7 +117,13 @@ def _load_plugin_class(plugin_dir: Path, plugin_name: str):
         return None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
+    # Modules frères (ex. ``calendars.py`` de julian_day) : importables pendant le chargement,
+    # comme avec le chargeur du backend et ``plugins.testing``.
+    sys.path.insert(0, str(plugin_dir))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(plugin_dir))
 
     for attr_name in dir(module):
         if not attr_name.endswith('Plugin'):

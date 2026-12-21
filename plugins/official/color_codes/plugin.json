@@ -1,0 +1,117 @@
+{
+  "name": "color_codes",
+  "version": "1.0.0",
+  "description": "Codes couleur : résistances (chiffres et valeur en ohms), réglettes Cuisenaire, boules de billard, tuyauteries DIN 2403, code Krempel, musique des couleurs, Farbcode (MyGeoTools) et noms CSS. Couleurs écrites en français, anglais ou allemand, ou en hexadécimal (couleur la plus proche).",
+  "plugin_api_version": "2.0",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "brute_force": false,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 15,
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "categories": [
+    "Codes",
+    "SymbolsDecryption"
+  ],
+  "kinds": [
+    "code"
+  ],
+  "enable_scoring": false,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Couleurs",
+      "placeholder": "Ex : jaune, violet, rouge, or  |  bleue rayée, noire  |  #0000B4 #AF0D66",
+      "required": true,
+      "description": "Virgule, point-virgule, / ou retour à la ligne : séparateurs ; « + » ou « et » : couleurs d'un même code (DIN 2403) ; « 3×rouge » : répétition (Krempel) ; « rayée » : boule rayée."
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Décoder"
+        },
+        {
+          "value": "encode",
+          "label": "Encoder"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "system": {
+      "type": "select",
+      "label": "Système",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Automatique (décodage)"
+        },
+        {
+          "value": "resistor",
+          "label": "Résistances (noir 0 … blanc 9)"
+        },
+        {
+          "value": "cuisenaire",
+          "label": "Réglettes Cuisenaire (blanc 1 … orange 10)"
+        },
+        {
+          "value": "billiard",
+          "label": "Boules de billard (pleines 1-8, rayées 9-15)"
+        },
+        {
+          "value": "din2403",
+          "label": "Tuyauteries DIN 2403 (0-9)"
+        },
+        {
+          "value": "krempel",
+          "label": "Code Krempel (couleur × nombre -> lettre)"
+        },
+        {
+          "value": "music",
+          "label": "Musique des couleurs (12 teintes)"
+        },
+        {
+          "value": "farbcode",
+          "label": "Farbcode MyGeoTools (hexadécimal -> lettre)"
+        },
+        {
+          "value": "css",
+          "label": "Couleurs CSS (hexadécimal <-> nom)"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Résultat"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "words",
+    "tags": [
+      "no_key"
+    ],
+    "priority": 20,
+    "family": "color_code",
+    "requires_key": false
+  }
+}

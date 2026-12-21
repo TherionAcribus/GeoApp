@@ -1,0 +1,131 @@
+{
+  "name": "punched_media",
+  "version": "1.0.0",
+  "description": "Cartes et rubans perforés : cartes IBM 029 (colonnes 12-1, 0-2…, notation A1/B7/02 de kryptografie.de, ou grille de 12 rangées) ; rubans 5 trous (Baudot ITA2) et 7/8 trous (ASCII), lus dans les deux sens. Encode aussi.",
+  "plugin_api_version": "2.0",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "brute_force": false,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 15,
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "categories": [
+    "Binary",
+    "Codes"
+  ],
+  "kinds": [
+    "code"
+  ],
+  "enable_scoring": true,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : A2 A5 A9 02  |  12-2 12-5 0-2  |  une ligne de ruban par caractère : o.o·o..o",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Décoder"
+        },
+        {
+          "value": "encode",
+          "label": "Encoder"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "medium": {
+      "type": "select",
+      "label": "Support",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Automatique"
+        },
+        {
+          "value": "card",
+          "label": "Carte perforée (IBM 029)"
+        },
+        {
+          "value": "tape",
+          "label": "Ruban perforé"
+        }
+      ],
+      "default": "auto"
+    },
+    "notation": {
+      "type": "select",
+      "label": "Encodage carte : écriture",
+      "options": [
+        {
+          "value": "rows",
+          "label": "Rangées (12-1, 0-2, 11-7-8)"
+        },
+        {
+          "value": "kryptografie",
+          "label": "Zone + chiffre (A1, B7, 02)"
+        },
+        {
+          "value": "grid",
+          "label": "Grille de 12 rangées"
+        }
+      ],
+      "default": "rows"
+    },
+    "channel_order": {
+      "type": "select",
+      "label": "Ruban : canal 1",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Les deux sens"
+        },
+        {
+          "value": "left",
+          "label": "À gauche"
+        },
+        {
+          "value": "right",
+          "label": "À droite"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "symbols",
+    "tags": [
+      "binary",
+      "no_key"
+    ],
+    "priority": 20,
+    "family": "binary",
+    "requires_key": false
+  }
+}
