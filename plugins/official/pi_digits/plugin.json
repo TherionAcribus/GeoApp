@@ -1,14 +1,19 @@
 {
   "name": "pi_digits",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "plugin_api_version": "2.0",
-  "description": "Trouve les chiffres de Pi en fonction de leur position dans les décimales. Par exemple, 49 = 49ème décimale de Pi.",
+  "description": "Décimales de π, e, φ (nombre d'or), √2 et √3 : le chiffre à chaque position (49 = 49e décimale), plusieurs chiffres à partir d'une position, ou la position d'une suite de chiffres (999999 est à la position 762 de π). Calculées jusqu'à 100 000 décimales.",
   "author": "MysterAI",
   "plugin_type": "python",
   "entry_point": "main.py",
   "dependencies": [],
-  "categories": ["AlphabetsDecryption"],
-  "kinds": ["code", "calculator"],
+  "categories": [
+    "AlphabetsDecryption"
+  ],
+  "kinds": [
+    "code",
+    "calculator"
+  ],
   "brute_force": false,
   "enable_scoring": false,
   "accept_accents": false,
@@ -28,23 +33,84 @@
   "input_types": {
     "text": {
       "type": "string",
-      "label": "Positions (séparées par des espaces, virgules ou retours à la ligne)",
-      "placeholder": "Ex: 49 100 1000",
+      "label": "Positions, ou suites de chiffres à rechercher",
+      "placeholder": "Ex : 49 100 1000  |  N 19,44,25… / E 50,77,…  |  999999 (recherche)",
       "required": true
     },
     "mode": {
       "type": "select",
       "label": "Mode",
-      "options": ["decode"],
+      "options": [
+        {
+          "value": "decode",
+          "label": "Position → chiffre"
+        },
+        {
+          "value": "search",
+          "label": "Suite de chiffres → position"
+        }
+      ],
       "default": "decode",
       "required": true
+    },
+    "constant": {
+      "type": "select",
+      "label": "Constante",
+      "options": [
+        {
+          "value": "pi",
+          "label": "π (3,14159…)"
+        },
+        {
+          "value": "e",
+          "label": "e (2,71828…)"
+        },
+        {
+          "value": "phi",
+          "label": "φ nombre d'or (1,61803…)"
+        },
+        {
+          "value": "sqrt2",
+          "label": "√2 (1,41421…)"
+        },
+        {
+          "value": "sqrt3",
+          "label": "√3 (1,73205…)"
+        },
+        {
+          "value": "all",
+          "label": "Toutes (une proposition par constante)"
+        }
+      ],
+      "default": "pi"
+    },
+    "count": {
+      "type": "number",
+      "label": "Chiffres lus par position",
+      "min": 1,
+      "max": 50,
+      "default": 1,
+      "description": "1 = le chiffre à la position ; 5 = les 5 chiffres qui commencent à la position."
     },
     "format": {
       "type": "select",
       "label": "Format de sortie",
-      "options": ["digits_only", "positions_and_digits", "detailed"],
+      "options": [
+        {
+          "value": "digits_only",
+          "label": "Chiffres seuls (ou coordonnée)"
+        },
+        {
+          "value": "positions_and_digits",
+          "label": "position=chiffre"
+        },
+        {
+          "value": "detailed",
+          "label": "Détaillé"
+        }
+      ],
       "default": "digits_only",
-      "description": "digits_only: uniquement les chiffres | positions_and_digits: position=chiffre | detailed: tableau détaillé"
+      "description": "En recherche : « chiffres seuls » donne la première position de chaque suite, les autres formats toutes les positions (10 au plus)."
     },
     "allowed_chars": {
       "type": "string",
@@ -56,7 +122,7 @@
   "output_types": {
     "text_output": {
       "type": "string",
-      "label": "Chiffres de Pi"
+      "label": "Chiffres ou positions"
     }
   },
   "text_handling": {
@@ -77,9 +143,15 @@
   "metasolver": {
     "eligible": true,
     "input_charset": "digits",
-    "tags": ["numeral", "no_key"],
+    "tags": [
+      "numeral",
+      "no_key"
+    ],
     "priority": 60,
     "family": "numeral",
-    "preferred_when": ["digits_only", "short_input"]
+    "preferred_when": [
+      "digits_only",
+      "short_input"
+    ]
   }
 }

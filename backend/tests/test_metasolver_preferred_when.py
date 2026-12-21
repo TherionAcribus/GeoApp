@@ -49,6 +49,7 @@ VALID_PREFERRED_WHEN_KEYS = frozenset({
     'multitap_like',
     'bacon_like',
     'braille_like',
+    'dna_like',
     'invisible_chars',
     'maya_numerals_like',
     'babylonian_numerals_like',

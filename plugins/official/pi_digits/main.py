@@ -1,42 +1,53 @@
-﻿from __future__ import annotations
+﻿"""Décimales de π, e, φ, √2 et √3 : chiffre à une position donnée, ou
+position d'une suite de chiffres.
+
+- **decode** : ``49 100 1000`` -> le chiffre à chaque position (position 1 =
+  premier chiffre après la virgule). Avec ``count`` > 1, on lit plusieurs
+  chiffres à partir de chaque position. Des lignes ``N …`` / ``E …``
+  reconstruisent une coordonnée DDM.
+- **search** : ``999999`` -> position(s) où la suite apparaît (762 pour π).
+
+Les décimales sont calculées à la demande jusqu'à 100 000 (``constant_digits``).
+"""
+
+from __future__ import annotations
 
 import re
 import time
 from typing import Any, Dict, List, Optional
 
+try:
+    from .constant_digits import CONSTANTS, MAX_DECIMALS, decimals, integer_part  # type: ignore[import-not-found]
+except ImportError:
+    from constant_digits import CONSTANTS, MAX_DECIMALS, decimals, integer_part  # type: ignore[no-redef]
+
+MAX_COUNT = 50  # chiffres lus par position
+MAX_OCCURRENCES = 10  # positions listées par suite recherchée
+
 
 class PiDigitsPlugin:
     def __init__(self) -> None:
         self.name = "pi_digits"
-        self.version = "1.1.0"
-        self.description = "Trouve les chiffres de Pi a partir de positions dans ses decimales."
+        self.version = "1.2.0"
+        self.description = "Chiffres de π, e, φ, √2 et √3 à partir de leur position dans les décimales."
+        self.max_position = MAX_DECIMALS
 
-        # First decimals of Pi after the dot.
-        self.pi_decimals = (
-            "1415926535897932384626433832795028841971693993751058209749445923"
-            "0781640628620899862803482534211706798214808651328230664709384460"
-            "9550582231725359408128481117450284102701938521105559644622948954"
-            "9303819644288109756659334461284756482337867831652712019091456485"
-            "6692346034861045432664821339360726024914127372458700660631558817"
-            "4881520920962829254091715364367892590360011330530548820466521384"
-            "1469519415116094330572703657595919530921861173819326117931051185"
-            "4807446237996274956735188575272489122793818301194912983367336244"
-            "0656643086021394946395224737190702179860943702770539217176293176"
-            "7523846748184676694051320005681271452635608277857713427577896091"
-            "7363717872146844090122495343014654958537105079227968925892354201"
-            "9956112129021960864034418159813629774771309960518707211349999998"
-            "3729780499510597317328160963185950244594553469083026425223082533"
-            "4468503526193118817101000313783875288658753320838142061717766914"
-            "7303598253490428755468731159562863882353787593751957781857780532"
-            "171226806613001927876611195909216420198"
-        )
-        self.max_position = len(self.pi_decimals)
+    # ------------------------------------------------------------------
+    # Lecture des décimales
+    # ------------------------------------------------------------------
+    def get_digits(self, constant: str, position: int, count: int = 1) -> Optional[str]:
+        """``count`` chiffres à partir de ``position`` (1 = premier après la virgule), ou None hors limites."""
+        end = position + count - 1
+        if position < 1 or end > self.max_position:
+            return None
+        return decimals(constant, end)[position - 1:end]
 
     def get_pi_digit(self, position: int) -> Optional[str]:
-        if position < 1 or position > self.max_position:
-            return None
-        return self.pi_decimals[position - 1]
+        return self.get_digits("pi", position)
 
+    # ------------------------------------------------------------------
+    # Analyse du texte
+    # ------------------------------------------------------------------
     def parse_positions(self, text: str, allowed_chars: Optional[str] = None) -> List[int]:
         if allowed_chars is None:
             allowed_chars = " \t\r\n.A^oNSEW"
@@ -120,15 +131,11 @@ class PiDigitsPlugin:
 
         return coordinates
 
-    def execute(self, inputs: Dict[str, Any]) -> Dict[str, Any]:
-        start_time = time.time()
-
-        text = inputs.get('text', '')
-        mode = str(inputs.get('mode', 'decode')).lower()
-        output_format = str(inputs.get('format', 'digits_only')).lower()
-        allowed_chars = inputs.get('allowed_chars', " \t\r\n.A^oNSEW")
-
-        standardized_response: Dict[str, Any] = {
+    # ------------------------------------------------------------------
+    # Exécution
+    # ------------------------------------------------------------------
+    def _response(self, inputs: Dict[str, Any]) -> Dict[str, Any]:
+        return {
             'status': 'success',
             'plugin_info': {
                 'name': self.name,
@@ -144,128 +151,231 @@ class PiDigitsPlugin:
             },
         }
 
+    @staticmethod
+    def _finish(response: Dict[str, Any], start_time: float, error: Optional[str] = None) -> Dict[str, Any]:
+        if error is not None:
+            response['status'] = 'error'
+            response['summary']['message'] = error
+        response['plugin_info']['execution_time'] = int((time.time() - start_time) * 1000)
+        return response
+
+    def execute(self, inputs: Dict[str, Any]) -> Dict[str, Any]:
+        start_time = time.time()
+        response = self._response(inputs)
+
+        text = str(inputs.get('text', '') or '')
+        mode = str(inputs.get('mode', 'decode') or 'decode').lower()
+        output_format = str(inputs.get('format', 'digits_only') or 'digits_only').lower()
+        allowed_chars = inputs.get('allowed_chars', " \t\r\n.A^oNSEW")
+        constant_choice = str(inputs.get('constant', 'pi') or 'pi').lower()
+
         if not text:
-            standardized_response['status'] = 'error'
-            standardized_response['summary']['message'] = 'Aucun texte fourni a traiter.'
-            standardized_response['plugin_info']['execution_time'] = int((time.time() - start_time) * 1000)
-            return standardized_response
-
-        if mode != 'decode':
-            standardized_response['status'] = 'error'
-            standardized_response['summary']['message'] = f"Mode non supporte: {mode}. Seul 'decode' est disponible."
-            standardized_response['plugin_info']['execution_time'] = int((time.time() - start_time) * 1000)
-            return standardized_response
-
+            return self._finish(response, start_time, 'Aucun texte fourni a traiter.')
+        if mode not in {'decode', 'search'}:
+            return self._finish(response, start_time, f"Mode non supporte: {mode}. Modes disponibles : decode, search.")
+        if constant_choice != 'all' and constant_choice not in CONSTANTS:
+            return self._finish(
+                response, start_time,
+                f"Constante inconnue : {constant_choice} (choix : all, {', '.join(CONSTANTS)}).",
+            )
         try:
-            positions = self.parse_positions(text, allowed_chars)
-            axis_positions = self.parse_axis_positions(text, allowed_chars)
+            raw_count = inputs.get('count')
+            count = 1 if raw_count in (None, '') else int(raw_count)
+        except (TypeError, ValueError):
+            return self._finish(response, start_time, 'Le nombre de chiffres par position doit etre un entier.')
+        if not 1 <= count <= MAX_COUNT:
+            return self._finish(response, start_time, f'Nombre de chiffres par position entre 1 et {MAX_COUNT}.')
 
-            if not positions:
-                standardized_response['status'] = 'error'
-                standardized_response['summary']['message'] = 'Aucune position valide trouvee dans le texte.'
-                standardized_response['plugin_info']['execution_time'] = int((time.time() - start_time) * 1000)
-                return standardized_response
+        constants = list(CONSTANTS) if constant_choice == 'all' else [constant_choice]
+        try:
+            if mode == 'search':
+                return self._search(response, text, constants, output_format, start_time)
+            return self._decode(response, text, constants, count, output_format, allowed_chars, start_time)
+        except Exception as exc:
+            return self._finish(response, start_time, f'Erreur pendant le traitement : {exc}')
 
-            results_data: List[Dict[str, Any]] = []
-            valid_count = 0
-            invalid_positions: List[int] = []
+    def _decode(self, response, text, constants, count, output_format, allowed_chars, start_time):
+        positions = self.parse_positions(text, allowed_chars)
+        axis_positions = self.parse_axis_positions(text, allowed_chars)
+        if not positions:
+            return self._finish(response, start_time, 'Aucune position valide trouvee dans le texte.')
 
-            for pos in positions:
-                digit = self.get_pi_digit(pos)
-                if digit is not None:
-                    results_data.append({'position': pos, 'digit': digit})
-                    valid_count += 1
-                else:
-                    invalid_positions.append(pos)
+        valid = [pos for pos in positions if self.get_digits(constants[0], pos, count) is not None]
+        valid_set = set(valid)
+        invalid_positions = [pos for pos in positions if pos not in valid_set]
+        if not valid:
+            last = self.max_position - count + 1
+            return self._finish(
+                response, start_time,
+                f'Aucune position valide. Les positions doivent etre entre 1 et {last}.',
+            )
 
-            if not results_data:
-                standardized_response['status'] = 'error'
-                standardized_response['summary']['message'] = (
-                    f'Aucune position valide. Les positions doivent etre entre 1 et {self.max_position}.'
-                )
-                standardized_response['plugin_info']['execution_time'] = int((time.time() - start_time) * 1000)
-                return standardized_response
+        several = len(constants) > 1
+        for constant in constants:
+            result_item = self._decode_one(
+                constant, positions, axis_positions, count, output_format, invalid_positions,
+            )
+            result_item['id'] = f"result_{len(response['results']) + 1}"
+            result_item['confidence'] = 0.5 if several else 1.0
+            response['results'].append(result_item)
 
-            axis_positions_data: Dict[str, List[Dict[str, Any]]] = {}
-            axis_digits: Dict[str, str] = {}
-            for axis, axis_values in axis_positions.items():
-                axis_items: List[Dict[str, Any]] = []
-                for pos in axis_values:
-                    digit = self.get_pi_digit(pos)
-                    if digit is not None:
-                        axis_items.append({'position': pos, 'digit': digit})
-                if axis_items:
-                    axis_positions_data[axis] = axis_items
-                    axis_digits[axis] = ''.join(item['digit'] for item in axis_items)
+        first = response['results'][0]
+        coordinates = first.get('coordinates')
+        if several:
+            label = ', '.join(CONSTANTS[c][1] for c in constants)
+            message = f"{len(valid)} position(s) lue(s) dans {label}"
+        else:
+            label = CONSTANTS[constants[0]][0]
+            message = f"{len(valid) * count} chiffre(s) de {label} trouve(s)"
+            response['primary_coordinates'] = coordinates
+        if invalid_positions:
+            message += f" ({len(invalid_positions)} position(s) invalide(s) ignoree(s))"
+        if coordinates and not several:
+            message += f" | coordonnees: {coordinates['ddm']}"
+        response['summary'].update({
+            'best_result_id': 'result_1',
+            'total_results': len(response['results']),
+            'message': message,
+        })
+        return self._finish(response, start_time)
 
-            structured_coordinates = self._build_coordinates_from_axis_digits(axis_digits)
-            raw_digits = ''.join(item['digit'] for item in results_data)
+    def _decode_one(self, constant, positions, axis_positions, count, output_format, invalid_positions):
+        name, symbol, _ = CONSTANTS[constant]
+        results_data: List[Dict[str, Any]] = []
+        for pos in positions:
+            digits = self.get_digits(constant, pos, count)
+            if digits is not None:
+                results_data.append({'position': pos, 'digit': digits})
+
+        axis_positions_data: Dict[str, List[Dict[str, Any]]] = {}
+        axis_digits: Dict[str, str] = {}
+        for axis, axis_values in axis_positions.items():
+            axis_items = [
+                {'position': pos, 'digit': digits}
+                for pos in axis_values
+                if (digits := self.get_digits(constant, pos, count)) is not None
+            ]
+            if axis_items:
+                axis_positions_data[axis] = axis_items
+                axis_digits[axis] = ''.join(item['digit'] for item in axis_items)
+
+        structured_coordinates = self._build_coordinates_from_axis_digits(axis_digits)
+        raw_digits = ''.join(item['digit'] for item in results_data)
+
+        if output_format == 'digits_only':
+            text_output = structured_coordinates['ddm'] if structured_coordinates and structured_coordinates.get('ddm') else raw_digits
+        elif output_format == 'positions_and_digits':
+            if axis_positions_data:
+                chunks: List[str] = []
+                for axis in ('N', 'S', 'E', 'W'):
+                    items = axis_positions_data.get(axis)
+                    if items:
+                        chunks.append(f"{axis} " + ' '.join(f"{item['position']}={item['digit']}" for item in items))
+                text_output = ' | '.join(chunks)
+            else:
+                text_output = ' '.join(f"{item['position']}={item['digit']}" for item in results_data)
+        else:
+            lines = [f"Position {item['position']}: {item['digit']}" for item in results_data]
+            if structured_coordinates and structured_coordinates.get('ddm'):
+                lines.extend(['', f"Coordonnees: {structured_coordinates['ddm']}"])
+            text_output = '\n'.join(lines)
+
+        metadata: Dict[str, Any] = {
+            'constant': constant,
+            'constant_name': name,
+            'constant_value': f"{integer_part(constant)},{decimals(constant, 10)}…",
+            'digits_per_position': count,
+            'total_positions': len(positions),
+            'valid_positions': len(results_data),
+            'invalid_positions': invalid_positions if invalid_positions else None,
+            'max_available_position': self.max_position,
+            'positions_data': results_data,
+            'axis_positions': axis_positions or None,
+            'axis_positions_data': axis_positions_data or None,
+            'axis_digits': axis_digits or None,
+            'raw_digits_only': raw_digits,
+            'structured_coordinates': structured_coordinates,
+        }
+        result_item: Dict[str, Any] = {
+            'text_output': text_output,
+            'parameters': {
+                'mode': 'decode',
+                'constant': constant,
+                'format': output_format,
+                'count': count,
+            },
+            'metadata': metadata,
+            'description': f"Décimales de {symbol}",
+        }
+        if structured_coordinates:
+            result_item['coordinates'] = structured_coordinates
+            result_item['decimal_latitude'] = structured_coordinates.get('decimal_latitude')
+            result_item['decimal_longitude'] = structured_coordinates.get('decimal_longitude')
+        return result_item
+
+    def _search(self, response, text, constants, output_format, start_time):
+        sequences = list(dict.fromkeys(re.findall(r'\d+', text)))
+        if not sequences:
+            return self._finish(response, start_time, 'Indiquez une ou plusieurs suites de chiffres a rechercher.')
+
+        for constant in constants:
+            name, symbol, _ = CONSTANTS[constant]
+            digits = decimals(constant, self.max_position)
+            found: List[Dict[str, Any]] = []
+            for sequence in sequences:
+                occurrences: List[int] = []
+                index = digits.find(sequence)
+                while index >= 0 and len(occurrences) <= MAX_OCCURRENCES:
+                    occurrences.append(index + 1)
+                    index = digits.find(sequence, index + 1)
+                found.append({
+                    'sequence': sequence,
+                    'positions': occurrences[:MAX_OCCURRENCES],
+                    'more': len(occurrences) > MAX_OCCURRENCES,
+                })
+            if not any(item['positions'] for item in found):
+                continue
 
             if output_format == 'digits_only':
-                text_output = structured_coordinates['ddm'] if structured_coordinates and structured_coordinates.get('ddm') else raw_digits
-            elif output_format == 'positions_and_digits':
-                if axis_positions_data:
-                    chunks: List[str] = []
-                    for axis in ('N', 'S', 'E', 'W'):
-                        items = axis_positions_data.get(axis)
-                        if items:
-                            chunks.append(f"{axis} " + ' '.join(f"{item['position']}={item['digit']}" for item in items))
-                    text_output = ' | '.join(chunks)
-                else:
-                    text_output = ' '.join(f"{item['position']}={item['digit']}" for item in results_data)
+                text_output = ' '.join(str(item['positions'][0]) if item['positions'] else '?' for item in found)
             else:
-                lines = [f"Position {item['position']}: {item['digit']}" for item in results_data]
-                if structured_coordinates and structured_coordinates.get('ddm'):
-                    lines.extend(['', f"Coordonnees: {structured_coordinates['ddm']}"])
+                lines = []
+                for item in found:
+                    if item['positions']:
+                        listed = ', '.join(str(p) for p in item['positions'])
+                        more = ' (et d\'autres)' if item['more'] else ''
+                        lines.append(f"{item['sequence']} : position {listed}{more}")
+                    else:
+                        lines.append(f"{item['sequence']} : absente des {self.max_position:,} premières décimales".replace(',', ' '))
                 text_output = '\n'.join(lines)
 
-            metadata: Dict[str, Any] = {
-                'total_positions': len(positions),
-                'valid_positions': valid_count,
-                'invalid_positions': invalid_positions if invalid_positions else None,
-                'max_available_position': self.max_position,
-                'positions_data': results_data,
-                'axis_positions': axis_positions or None,
-                'axis_positions_data': axis_positions_data or None,
-                'axis_digits': axis_digits or None,
-                'raw_digits_only': raw_digits,
-                'structured_coordinates': structured_coordinates,
-            }
-
-            summary_msg = f'{valid_count} chiffre(s) de Pi trouve(s)'
-            if invalid_positions:
-                summary_msg += f" ({len(invalid_positions)} position(s) invalide(s) ignoree(s))"
-            if structured_coordinates and structured_coordinates.get('ddm'):
-                summary_msg += f" | coordonnees: {structured_coordinates['ddm']}"
-
-            result_item: Dict[str, Any] = {
-                'id': 'result_1',
+            response['results'].append({
+                'id': f"result_{len(response['results']) + 1}",
                 'text_output': text_output,
-                'confidence': 1.0,
-                'parameters': {
-                    'mode': 'decode',
-                    'format': output_format,
+                'confidence': 1.0 if len(constants) == 1 else 0.5,
+                'parameters': {'mode': 'search', 'constant': constant, 'format': output_format},
+                'metadata': {
+                    'constant': constant,
+                    'constant_name': name,
+                    'searched_decimals': self.max_position,
+                    'occurrences': found,
                 },
-                'metadata': metadata,
-            }
-            if structured_coordinates:
-                result_item['coordinates'] = structured_coordinates
-                result_item['decimal_latitude'] = structured_coordinates.get('decimal_latitude')
-                result_item['decimal_longitude'] = structured_coordinates.get('decimal_longitude')
-
-            standardized_response['results'].append(result_item)
-            standardized_response['primary_coordinates'] = structured_coordinates
-            standardized_response['summary'].update({
-                'best_result_id': 'result_1',
-                'total_results': 1,
-                'message': summary_msg,
+                'description': f"Recherche dans les décimales de {symbol}",
             })
-        except Exception as exc:
-            standardized_response['status'] = 'error'
-            standardized_response['summary']['message'] = f'Erreur pendant le traitement : {exc}'
 
-        standardized_response['plugin_info']['execution_time'] = int((time.time() - start_time) * 1000)
-        return standardized_response
+        if not response['results']:
+            listed = ', '.join(CONSTANTS[c][1] for c in constants)
+            return self._finish(
+                response, start_time,
+                f"Suite(s) absente(s) des {self.max_position:,} premières décimales de {listed}.".replace(',', ' ', 1),
+            )
+        first = response['results'][0]
+        response['summary'].update({
+            'best_result_id': 'result_1',
+            'total_results': len(response['results']),
+            'message': f"{CONSTANTS[first['parameters']['constant']][1]} : {first['text_output'].splitlines()[0]}",
+        })
+        return self._finish(response, start_time)
 
 
 def execute(inputs: Dict[str, Any]) -> Dict[str, Any]:

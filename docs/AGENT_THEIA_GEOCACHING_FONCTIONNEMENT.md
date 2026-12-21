@@ -174,6 +174,7 @@ Et surtout une serie de drapeaux heuristiques :
 - `looks_like_prime_sequence`
 - `looks_like_bacon`
 - `looks_like_braille` (au moins la moitié des caractères sont des cases Braille Unicode)
+- `looks_like_dna` (au moins 9 lettres, toutes A, C, G, T ou U, au moins 3 bases différentes, 90 % des caractères -> `genetic_code`)
 - `has_invisible_chars` (au moins 8 caractères invisibles hors émojis, ou des étiquettes Unicode / sélecteurs de variante : preset `all` et `text_steganography` en tête)
 - `looks_like_maya_numerals` (au moins 2 chiffres mayas Unicode U+1D2E0…U+1D2F3 -> `maya_numerals`)
 - `looks_like_babylonian_numerals` (au moins 2 chiffres cunéiformes -> `babylonian_numerals`)

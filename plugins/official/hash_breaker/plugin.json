@@ -1,8 +1,8 @@
 {
   "name": "hash_breaker",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "plugin_api_version": "2.0",
-  "description": "Retrouve un texte (souvent des coordonnées) à partir de son empreinte MD5, SHA-1, SHA-2, SHA-3, RIPEMD ou BLAKE2. Mode masque (comme le Hash Breaker de GC Wizard : N 48° 5A.BCD… avec A=0-9, ? pour un chiffre, [A+B] calculé) ou mode zone (toutes les coordonnées dans un rayon autour des coordonnées publiées, dans les écritures courantes).",
+  "description": "Retrouve un texte (souvent des coordonnées) à partir de son empreinte MD5, SHA-1, SHA-2, SHA-3, RIPEMD, BLAKE2, MD4, Keccak (Ethereum), Whirlpool, CRC32 ou Adler-32. Mode masque (comme le Hash Breaker de GC Wizard : N 48° 5A.BCD… avec A=0-9, ? pour un chiffre, [A+B] calculé) ou mode zone (toutes les coordonnées dans un rayon autour des coordonnées publiées, dans les écritures courantes).",
   "author": "MysterAI",
   "plugin_type": "python",
   "entry_point": "main.py",
@@ -194,9 +194,46 @@
         {
           "value": "blake2b512",
           "label": "BLAKE2b-512"
+        },
+        {
+          "value": "blake2s256",
+          "label": "BLAKE2s-256"
+        },
+        {
+          "value": "crc32",
+          "label": "CRC32"
+        },
+        {
+          "value": "adler32",
+          "label": "Adler-32"
+        },
+        {
+          "value": "md4",
+          "label": "MD4 (plus lent)"
+        },
+        {
+          "value": "keccak224",
+          "label": "Keccak-224 (d'origine, plus lent)"
+        },
+        {
+          "value": "keccak256",
+          "label": "Keccak-256 (Ethereum, plus lent)"
+        },
+        {
+          "value": "keccak384",
+          "label": "Keccak-384 (d'origine, plus lent)"
+        },
+        {
+          "value": "keccak512",
+          "label": "Keccak-512 (d'origine, plus lent)"
+        },
+        {
+          "value": "whirlpool",
+          "label": "Whirlpool (plus lent)"
         }
       ],
-      "default": "auto"
+      "default": "auto",
+      "description": "En auto, tous les algorithmes de la bonne longueur sont essayés ; ceux marqués « plus lent » (Python pur) seulement si les autres n'ont rien trouvé, avec le temps restant."
     },
     "case": {
       "type": "select",

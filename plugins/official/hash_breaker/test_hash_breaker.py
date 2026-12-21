@@ -45,7 +45,7 @@ def test_variables_parsing() -> None:
 
 def test_algorithm_detection_by_length() -> None:
     names = lambda h: [n for n, _ in MODULE.algorithms_for(bytes.fromhex(h), "auto")]  # noqa: E731
-    assert names(MD5) == ["md5"]
+    assert names(MD5) == ["md5", "md4"]  # MD4 (Python pur) en dernier
     assert "sha1" in names(hashlib.sha1(b"x").hexdigest())
     assert {"sha256", "sha3_256", "blake2b256"} <= set(names(hashlib.sha256(b"x").hexdigest()))
 
@@ -138,3 +138,80 @@ def test_time_limit_reports_an_incomplete_search() -> None:
 
     assert result["status"] == "error"
     assert "interrompue" in result["summary"]
+
+
+# ----------------------------------------------------------------------
+# Algorithmes ajoutés : CRC32, Adler-32, BLAKE2s, et en Python pur MD4,
+# Keccak d'origine, Whirlpool (vecteurs publiés : RFC 1320, Ethereum,
+# NESSIE/ISO, Wikipédia)
+# ----------------------------------------------------------------------
+EXTRA = load_plugin_module(__file__, "extra_hashes.py")
+FOX = b"The quick brown fox jumps over the lazy dog"
+
+
+def test_md4_rfc1320_vectors() -> None:
+    assert EXTRA.md4(b"").hex() == "31d6cfe0d16ae931b73c59d7e0c089c0"
+    assert EXTRA.md4(b"abc").hex() == "a448017aaf21d8525fc10ae87aa6729d"
+    assert EXTRA.md4(b"message digest").hex() == "d9130a8164549fe818874806e1c7014b"
+    assert EXTRA.md4(b"abcdefghijklmnopqrstuvwxyz").hex() == "d79e1c308aa5bbcdeea8ed63df412da9"
+
+
+def test_keccak_matches_sha3_with_fips_padding_and_ethereum_vectors() -> None:
+    for size in (28, 32, 48, 64):
+        for message in (b"", b"abc", FOX, b"x" * 135, b"x" * 136, b"x" * 300):
+            assert EXTRA.keccak(message, size, 0x06) == hashlib.new(f"sha3_{size * 8}", message).digest()
+    assert EXTRA.keccak(b"", 32).hex() == "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
+    assert EXTRA.keccak(b"abc", 32).hex() == "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45"
+
+
+def test_whirlpool_vectors() -> None:
+    assert EXTRA.whirlpool(b"").hex().upper() == (
+        "19FA61D75522A4669B44E39C1D2E1726C530232130D407F89AFEE0964997F7A7"
+        "3E83BE698B288FEBCF88E3E03C4F0757EA8964E59B63D93708B138CC42A66EB3"
+    )
+    assert EXTRA.whirlpool(b"abc").hex().upper() == (
+        "4E2448A4C6F486BB16B6562C73B4020BF3043E3A731BCE721AE1B303D97E6D4C"
+        "7181EEBDB6C57E277D0E34957114CBD6C797FC9D95D8B582D225292076D4EEF5"
+    )
+    assert EXTRA.whirlpool(FOX).hex().upper() == (
+        "B97DE512E91E3828B40D2B0FDCE9CEB3C4A71F9BEA8D88E75C4FA854DF36725F"
+        "D2B52EB6544EDCACD6F8BEDDFEA403CB55AE31F03AD62A5EF54E42EE82C3FB35"
+    )
+
+
+def test_checksums_are_found_by_length() -> None:
+    crc = f"{0x414FA339:08x}"  # CRC32 du renard (Wikipédia)
+    assert MODULE._ALGORITHM_FACTORIES["crc32"]()(FOX).hex() == crc
+    assert MODULE._ALGORITHM_FACTORIES["adler32"]()(b"Wikipedia").hex() == "11e60398"
+    assert {"crc32", "adler32"} == {n for n, _ in MODULE.algorithms_for(bytes.fromhex(crc), "auto")}
+
+
+@pytest.mark.parametrize("algorithm, function", [
+    ("md4", lambda data: EXTRA.md4(data)),
+    ("keccak256", lambda data: EXTRA.keccak(data, 32)),
+    ("whirlpool", lambda data: EXTRA.whirlpool(data)),
+    ("blake2s256", lambda data: hashlib.blake2s(data).digest()),
+    ("crc32", lambda data: __import__("zlib").crc32(data).to_bytes(4, "big")),
+])
+def test_auto_search_finds_new_algorithms(algorithm, function) -> None:
+    target = function(FINAL.encode("utf-8")).hex()
+    result = _run(hash=target, mask="N 48° 51.2AB E 002° 21.456", variables="A=0-9;B=0-9")
+    assert result["status"] == "ok", result["summary"]
+    assert result["results"][0]["text_output"] == FINAL
+    assert result["results"][0]["parameters"]["algorithm"] == algorithm
+
+
+def test_slow_algorithms_run_only_after_fast_ones() -> None:
+    target = EXTRA.md4(FINAL.encode("utf-8")).hex()
+    result = _run(hash=target, mask="N 48° 51.2AB E 002° 21.456", variables="A=0-9;B=0-9")
+    metadata = result["results"][0]["metadata"]
+    assert metadata["slow_pass"]["algorithms"] == ["md4"]
+    # une empreinte MD5 trouvée ne déclenche pas le passage lent
+    found = _run(hash=MD5, mask="N 48° 51.2AB E 002° 21.456", variables="A=0-9;B=0-9")
+    assert "slow_pass" not in found["results"][0]["metadata"]
+
+
+def test_short_digest_warns_about_collisions() -> None:
+    target = __import__("zlib").crc32(FINAL.encode("utf-8")).to_bytes(4, "big").hex()
+    result = _run(hash=target, mask="N 48° 51.2AB E 002° 21.456", variables="A=0-9;B=0-9", algorithm="crc32")
+    assert "32 bits" in result["summary"]

@@ -214,6 +214,7 @@ export interface MetasolverSignature {
     looks_like_prime_sequence: boolean;
     looks_like_bacon: boolean;
     looks_like_braille?: boolean;
+    looks_like_dna?: boolean;
     has_invisible_chars?: boolean;
     looks_like_maya_numerals?: boolean;
     looks_like_babylonian_numerals?: boolean;

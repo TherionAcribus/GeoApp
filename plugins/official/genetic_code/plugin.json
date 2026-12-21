@@ -1,0 +1,129 @@
+{
+  "name": "genetic_code",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Code génétique : triplets d'ADN ou d'ARN (codons) -> acides aminés en code d'une lettre (AUG = M), de trois lettres ou en noms ; abréviations Met-His-Gly -> lettres ; pseudo-code ADN des énigmes (AAA = A … TTT = 9). Brin complémentaire et cadres de lecture essayés en option. Encode aussi.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["Substitution", "Codes"],
+  "kinds": ["code"],
+  "brute_force": false,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 10,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : CCG GAG AUA UCG  |  ATGGCCTAA  |  Met-His-Gly",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Décoder"},
+        {"value": "encode", "label": "Encoder"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "variant": {
+      "type": "select",
+      "label": "Lecture",
+      "options": [
+        {"value": "auto", "label": "Automatique (toutes les lectures possibles)"},
+        {"value": "codons", "label": "Codons -> acides aminés (code génétique)"},
+        {"value": "three_letter", "label": "Abréviations Ala, Arg… -> lettres"},
+        {"value": "pseudo_dna", "label": "Pseudo-code ADN (AAA = A … TTT = 9)"}
+      ],
+      "default": "auto"
+    },
+    "output": {
+      "type": "select",
+      "label": "Sortie des codons",
+      "options": [
+        {"value": "one_letter", "label": "Code d'une lettre (M)"},
+        {"value": "three_letter", "label": "Code de trois lettres (Met)"},
+        {"value": "name", "label": "Nom (méthionine)"}
+      ],
+      "default": "one_letter"
+    },
+    "stop": {
+      "type": "select",
+      "label": "Codon stop",
+      "options": [
+        {"value": "star", "label": "*"},
+        {"value": "space", "label": "Espace (séparateur de mots)"},
+        {"value": "dot", "label": "."}
+      ],
+      "default": "star",
+      "description": "En encodage avec « Espace », chaque espace devient un codon stop."
+    },
+    "extended": {
+      "type": "boolean",
+      "label": "UGA = U (sélénocystéine), UAG = O (pyrrolysine)",
+      "default": false
+    },
+    "strand": {
+      "type": "select",
+      "label": "Brin",
+      "options": [
+        {"value": "coding", "label": "Tel quel"},
+        {"value": "complement", "label": "Complémentaire (A↔T, C↔G)"},
+        {"value": "reverse_complement", "label": "Complémentaire inversé"},
+        {"value": "all", "label": "Les trois"}
+      ],
+      "default": "coding"
+    },
+    "frame": {
+      "type": "select",
+      "label": "Cadre de lecture (texte sans séparation)",
+      "options": [
+        {"value": "auto", "label": "Les trois cadres"},
+        {"value": "0", "label": "À partir de la 1re base"},
+        {"value": "1", "label": "À partir de la 2e base"},
+        {"value": "2", "label": "À partir de la 3e base"}
+      ],
+      "default": "auto"
+    },
+    "alphabet": {
+      "type": "select",
+      "label": "Encodage : bases",
+      "options": [
+        {"value": "dna", "label": "ADN (T)"},
+        {"value": "rna", "label": "ARN (U)"}
+      ],
+      "default": "dna"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": ["substitution", "no_key"],
+    "priority": 45,
+    "family": "dna_code",
+    "preferred_when": ["dna_like"],
+    "requires_key": false
+  }
+}

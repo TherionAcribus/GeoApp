@@ -281,6 +281,14 @@ def analyze_metasolver_signature(text: str) -> Dict[str, Any]:
     looks_like_coordinate_fragment = bool(re.search(r'[NSEW]\s*\d|[0-9]+\s*[°º]|[0-9]+[.,][0-9]+', trimmed, re.IGNORECASE))
     braille_count = sum(1 for char in trimmed if 0x2800 <= ord(char) <= 0x28FF)
     looks_like_braille = braille_count >= 3 and braille_count * 2 >= total_non_space
+    # Suite de bases A, C, G, T/U (ADN, ARN) : codons ou pseudo-code ADN.
+    dna_letters = re.findall(r'[A-Za-z]', trimmed)
+    looks_like_dna = (
+        len(dna_letters) >= 9
+        and all(letter.upper() in 'ACGTU' for letter in dna_letters)
+        and len({letter.upper() for letter in dna_letters}) >= 3
+        and len(dna_letters) * 10 >= total_non_space * 9
+    )
     # Caractères invisibles (espaces sans chasse, étiquettes Unicode…) : message caché probable.
     invisible_info = invisible_summary(raw_text)
     # Chiffres mayas (U+1D2E0…U+1D2F3) et chiffres cunéiformes : jamais fortuits dans un texte.
@@ -346,6 +354,7 @@ def analyze_metasolver_signature(text: str) -> Dict[str, Any]:
         'looks_like_pi_index_positions': looks_like_pi_index_positions,
         'looks_like_bacon': looks_like_bacon,
         'looks_like_braille': looks_like_braille,
+        'looks_like_dna': looks_like_dna,
         'has_invisible_chars': has_invisible_chars,
         'looks_like_maya_numerals': looks_like_maya_numerals,
         'looks_like_babylonian_numerals': looks_like_babylonian_numerals,
@@ -495,6 +504,10 @@ def score_metasolver_candidate(candidate: Dict[str, Any], signature: Dict[str, A
         score += 150
         reasons.append("Le texte est écrit en caractères Braille")
 
+    if signature.get('looks_like_dna') and _candidate_name_matches(candidate, 'genetic_code'):
+        score += 150
+        reasons.append("Le texte est une suite de bases A, C, G, T/U (ADN)")
+
     if signature.get('looks_like_maya_numerals') and _candidate_name_matches(candidate, 'maya_numerals'):
         score += 150
         reasons.append("Le texte contient des chiffres mayas")
@@ -544,6 +557,7 @@ def score_metasolver_candidate(candidate: Dict[str, Any], signature: Dict[str, A
         'multitap_like': (bool(signature.get('looks_like_multitap')), "Le motif détecté correspond à du Multitap"),
         'bacon_like': (bool(signature.get('looks_like_bacon')), "Le motif détecté correspond à du Bacon"),
         'braille_like': (bool(signature.get('looks_like_braille')), "Le texte est écrit en caractères Braille"),
+        'dna_like': (bool(signature.get('looks_like_dna')), "Le texte est une suite de bases A, C, G, T/U (ADN)"),
         'invisible_chars': (bool(signature.get('has_invisible_chars')), "Le texte contient des caractères invisibles"),
         'maya_numerals_like': (bool(signature.get('looks_like_maya_numerals')), "Le texte contient des chiffres mayas"),
         'babylonian_numerals_like': (bool(signature.get('looks_like_babylonian_numerals')), "Le texte contient des chiffres cunéiformes babyloniens"),

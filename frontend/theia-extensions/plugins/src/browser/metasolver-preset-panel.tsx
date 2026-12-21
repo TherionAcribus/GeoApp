@@ -171,6 +171,9 @@ const buildSignatureBadges = (signature: MetasolverSignature): string[] => {
     if (signature.looks_like_braille) {
         badges.push('Braille probable');
     }
+    if (signature.looks_like_dna) {
+        badges.push('ADN probable');
+    }
     if (signature.has_invisible_chars) {
         badges.push('Caractères invisibles');
     }

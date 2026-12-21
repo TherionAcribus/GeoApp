@@ -1,0 +1,94 @@
+{
+  "name": "chronogram",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Chronogramme : additionne les lettres-chiffres romains (I, V, X, L, C, D, M) d'une phrase, sans tenir compte de leur ordre. « LorD haVe MerCIe Vpon Vs » = 1666. Majuscules seulement ou toutes les lettres, U = V, J = I, W = VV en option, total par ligne.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": ["Numeral", "Calculator"],
+  "kinds": ["calculator", "text"],
+  "brute_force": false,
+  "enable_scoring": false,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 10,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": false
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : LorD haVe MerCIe Vpon Vs",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {"value": "decode", "label": "Additionner"}
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "letters": {
+      "type": "select",
+      "label": "Lettres comptées",
+      "options": [
+        {"value": "auto", "label": "Automatique (les deux si le texte mélange majuscules et minuscules)"},
+        {"value": "uppercase", "label": "Seulement les majuscules (chronogramme classique)"},
+        {"value": "all", "label": "Toutes les lettres"}
+      ],
+      "default": "auto"
+    },
+    "format": {
+      "type": "select",
+      "label": "Sortie",
+      "options": [
+        {"value": "total", "label": "Total"},
+        {"value": "lines", "label": "Un total par ligne"},
+        {"value": "detailed", "label": "Détail par ligne"}
+      ],
+      "default": "total"
+    },
+    "u_as_v": {
+      "type": "boolean",
+      "label": "U compte comme V (5)",
+      "default": true
+    },
+    "j_as_i": {
+      "type": "boolean",
+      "label": "J compte comme I (1)",
+      "default": true
+    },
+    "w_as_vv": {
+      "type": "boolean",
+      "label": "W compte comme VV (10)",
+      "default": true
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Total"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "words",
+    "tags": ["numeral", "no_key"],
+    "priority": 20,
+    "family": "numeral",
+    "requires_key": false
+  }
+}

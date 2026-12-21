@@ -321,6 +321,23 @@ class TestMetasolverRecommendationAPI:
         assert data['signature']['looks_like_braille'] is True
         assert data['recommendations'][0]['name'] == 'braille'
 
+    def test_recommend_metasolver_plugins_for_dna(self, client, app, caesar_plugin):
+        response = client.post(
+            '/api/plugins/metasolver/recommend',
+            data=json.dumps({
+                'text': 'CCG GAG AUA UCG CCG AUA GAG CUA AAG CUA',
+                'preset': 'all',
+                'max_plugins': 5
+            }),
+            content_type='application/json'
+        )
+
+        assert response.status_code == 200
+        data = json.loads(response.data)
+
+        assert data['signature']['looks_like_dna'] is True
+        assert data['recommendations'][0]['name'] == 'genetic_code'
+
     def test_recommend_metasolver_plugins_for_ancient_numerals(self, client, app, caesar_plugin):
         cases = (
             ('N \U0001D2E2\U0001D2E8° \U0001D2E2\U0001D2EB.\U0001D2E6\U0001D2E3', 'looks_like_maya_numerals', 'maya_numerals'),

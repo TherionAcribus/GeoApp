@@ -1,0 +1,147 @@
+{
+  "name": "language_games",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Jeux de langage : javanais et louchebem (fr), langage F / farfallino, langue en P / jeringonza, B-Sprache, Löffelsprache, Hühnersprache, Erbsensprache, Gräfnisch (de), Räubersprache / rövarspråket, Pig Latin, Turkey Irish, Ubbi Dubbi, Opish (en). Décodage automatique (tous les jeux essayés et classés) ou encodage.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "Substitution",
+    "Text"
+  ],
+  "kinds": [
+    "code",
+    "text"
+  ],
+  "brute_force": false,
+  "enable_scoring": true,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 15,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : bavonjavour  |  Rebegebel  |  owhay andyay owhay",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Décoder"
+        },
+        {
+          "value": "encode",
+          "label": "Encoder"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "game": {
+      "type": "select",
+      "label": "Jeu de langage",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Automatique (décodage : tous les jeux)"
+        },
+        {
+          "value": "b_sprache",
+          "label": "B-Sprache (de) — Regel -> Rebegebel"
+        },
+        {
+          "value": "p_language",
+          "label": "Langue en P (jeringonza, P-taal) — casa -> capasapa"
+        },
+        {
+          "value": "f_language",
+          "label": "Langage F (farfallino) — bonjour -> bofonjoufour"
+        },
+        {
+          "value": "loeffelsprache",
+          "label": "Löffelsprache (de) — So -> Solewo"
+        },
+        {
+          "value": "huehnersprache",
+          "label": "Hühnersprache (de) — ist -> ihidefist"
+        },
+        {
+          "value": "graefnisch",
+          "label": "Gräfnisch (ch) — Kinder -> Kinifindenefer"
+        },
+        {
+          "value": "javanais",
+          "label": "Javanais (fr) — bonjour -> bavonjavour"
+        },
+        {
+          "value": "turkey_irish",
+          "label": "Turkey Irish (en) — this -> thabis"
+        },
+        {
+          "value": "ubbi_dubbi",
+          "label": "Ubbi Dubbi (en) — hello -> hubellubo"
+        },
+        {
+          "value": "raeubersprache",
+          "label": "Räubersprache / rövarspråket — Kalle -> Kokalollole"
+        },
+        {
+          "value": "opish",
+          "label": "Opish (en) — Why -> Wophopy"
+        },
+        {
+          "value": "erbsensprache",
+          "label": "Erbsensprache (de) — Satz -> Serbse arbse terbse zerbse"
+        },
+        {
+          "value": "pig_latin",
+          "label": "Pig Latin (en) — who -> owhay"
+        },
+        {
+          "value": "louchebem",
+          "label": "Louchebem (fr) — boucher -> loucherbem"
+        }
+      ],
+      "default": "auto",
+      "description": "En encodage, choisissez un jeu. Pig Latin et louchebem sont départagés mot à mot avec le vocabulaire anglais / français."
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "words",
+    "tags": [
+      "substitution",
+      "no_key"
+    ],
+    "priority": 35,
+    "family": "language_game",
+    "preferred_when": [
+      "words_only",
+      "long_input"
+    ],
+    "requires_key": false
+  }
+}

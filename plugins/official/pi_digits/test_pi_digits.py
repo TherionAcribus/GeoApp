@@ -61,8 +61,9 @@ def test_position_49():
     print("Test 3 - Position 49:")
     print(f"  Status: {result['status']}")
     print(f"  Output: {result['results'][0]['text_output']}")
-    # La 49ème décimale de Pi est 2
+    # 41e à 50e décimales de Pi : 6939937510 -> la 49e est 1
     assert result['status'] == 'success'
+    assert result['results'][0]['text_output'] == '1'
     print(f"  La 49ème décimale de Pi est: {result['results'][0]['text_output']}")
     print("  ✓ PASSED\n")
 
@@ -110,12 +111,12 @@ def test_invalid_position():
     plugin = PiDigitsPlugin()
     
     result = plugin.execute({
-        "text": "99999",  # Au-delà de la limite
+        "text": "200000",  # Au-delà de la limite (100 000 décimales)
         "mode": "decode",
         "format": "digits_only"
     })
     
-    print("Test 6 - Position invalide (99999):")
+    print("Test 6 - Position invalide (200000):")
     print(f"  Status: {result['status']}")
     print(f"  Message: {result['summary']['message']}")
     assert result['status'] == 'error'
@@ -127,19 +128,19 @@ def test_mixed_valid_invalid():
     plugin = PiDigitsPlugin()
     
     result = plugin.execute({
-        "text": "1 2 99999 3",
+        "text": "1 2 200000 3",
         "mode": "decode",
         "format": "digits_only"
     })
     
-    print("Test 7 - Positions mixtes (1 2 99999 3):")
+    print("Test 7 - Positions mixtes (1 2 200000 3):")
     print(f"  Status: {result['status']}")
     print(f"  Output: {result['results'][0]['text_output']}")
-    print(f"  Expected: 141 (ignoring 99999)")
+    print(f"  Expected: 141 (ignoring 200000)")
     assert result['status'] == 'success'
     assert result['results'][0]['text_output'] == '141'
     metadata = result['results'][0]['metadata']
-    assert 99999 in metadata['invalid_positions']
+    assert 200000 in metadata['invalid_positions']
     print(f"  Invalid positions: {metadata['invalid_positions']}")
     print("  ✓ PASSED\n")
 
@@ -248,6 +249,81 @@ def test_axis_structured_coordinates():
     assert result['results'][0]['text_output'] == "N 49° 33.654' E 006° 06.740'"
     assert result['primary_coordinates']['ddm'] == "N 49° 33.654' E 006° 06.740'"
     print("  ✓ PASSED\n")
+
+
+# ----------------------------------------------------------------------
+# Autres constantes, lecture de plusieurs chiffres, recherche
+# ----------------------------------------------------------------------
+# Valeurs de référence : 1res décimales connues, et les 10 dernières des
+# 1 000 premières décimales (tableaux de kryptografie.de).
+REFERENCE = {
+    "pi": ("14159265358979323846", "2164201989"),
+    "e": ("71828182845904523536", "9570350354"),
+    "phi": ("61803398874989484820", "3536139362"),
+    "sqrt2": ("41421356237309504880", "9518488472"),
+    "sqrt3": ("73205080756887729352", "3954959381"),
+}
+
+
+def _decode(**inputs):
+    return PiDigitsPlugin().execute({"mode": "decode", **inputs})
+
+
+def test_constants_first_and_thousandth_digits():
+    for constant, (first, last) in REFERENCE.items():
+        start = _decode(text="1", constant=constant, count=20)
+        assert start["results"][0]["text_output"] == first, constant
+        end = _decode(text="991", constant=constant, count=10)
+        assert end["results"][0]["text_output"] == last, constant
+
+
+def test_digits_beyond_the_old_limit():
+    # 100 000e décimale de π = 6 (…5493624646) ; le plugin s'arrêtait à 999.
+    result = _decode(text="99991", count=10)
+    assert result["results"][0]["text_output"] == "5493624646"
+    assert _decode(text="100000")["results"][0]["text_output"] == "6"
+
+
+def test_count_reads_several_digits_per_position():
+    result = _decode(text="1 5", count=3, format="positions_and_digits")
+    assert result["results"][0]["text_output"] == "1=141 5=926"
+
+
+def test_all_constants_gives_one_result_each():
+    result = _decode(text="1 2 3", constant="all")
+    outputs = {r["parameters"]["constant"]: r["text_output"] for r in result["results"]}
+    assert outputs == {"pi": "141", "e": "718", "phi": "618", "sqrt2": "414", "sqrt3": "732"}
+    assert "primary_coordinates" not in result
+
+
+def test_axis_coordinates_with_another_constant():
+    # e = 2,7182818284 59045 : position 1 = 7, 2 = 1, 3 = 8, 4 = 2 … 13 = 0, 15 = 5
+    result = _decode(text="N 1,2,4,3,6,10,11\nE 13,13,6,15,3,4,10,12", constant="e")
+    assert result["results"][0]["text_output"] == "N 71° 28.145' E 001° 58.249'"
+
+
+def test_search_feynman_point():
+    result = PiDigitsPlugin().execute({"text": "999999", "mode": "search"})
+    assert result["status"] == "success"
+    assert result["results"][0]["text_output"] == "762"
+
+
+def test_search_lists_occurrences_and_missing_sequences():
+    result = PiDigitsPlugin().execute({"text": "14159 0123456789", "mode": "search", "format": "detailed"})
+    lines = result["results"][0]["text_output"].splitlines()
+    assert lines[0].startswith("14159 : position 1, ")
+    assert lines[1].startswith("0123456789 : absente")
+
+
+def test_search_absent_everywhere_is_an_error():
+    result = PiDigitsPlugin().execute({"text": "0123456789", "mode": "search", "constant": "all"})
+    assert result["status"] == "error"
+
+
+def test_bad_inputs():
+    assert _decode(text="1", constant="tau")["status"] == "error"
+    assert _decode(text="1", count=0)["status"] == "error"
+    assert _decode(text="99999", count=5)["status"] == "error"  # dépasse la 100 000e
 
 
 def run_all_tests():

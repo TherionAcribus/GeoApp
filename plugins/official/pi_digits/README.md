@@ -1,84 +1,66 @@
-# Plugin Pi Digits
+# Plugin Pi Digits — décimales de π, e, φ, √2 et √3
 
 ## Description
 
-Ce plugin permet de trouver les chiffres de Pi en fonction de leur position dans les décimales.
+Lit les décimales d'une constante :
 
-Par exemple :
-- Position 1 → 1 (première décimale de π = 3.1415...)
-- Position 49 → 2 (49ème décimale)
-- Position 100 → 9 (100ème décimale)
+- **Position → chiffre** (mode `decode`) : `49 100 1000` → le chiffre à
+  chaque position. La position 1 est le premier chiffre après la virgule
+  (π = 3,14159… : position 1 = 1, position 2 = 4).
+- **Suite → position** (mode `search`) : `999999` → `762`, la position où
+  la suite commence (le « point de Feynman » de π).
 
-## Utilisation
+Constantes : π, e, φ (nombre d'or), √2, √3, ou toutes à la fois (une
+proposition par constante). Les décimales sont calculées à la demande
+jusqu'à la **100 000e** (`constant_digits.py`) : environ 1 s pour π la
+première fois, puis instantané (cache du processus).
 
-### Entrées
+## Entrées
 
-- **text** : Positions à rechercher (séparées par des espaces, virgules ou retours à la ligne)
-  - Exemple : `49 100 1000`
-  - Exemple : `1, 2, 3, 4, 5`
-  - Exemple avec coordonnées : `N 48° 51.400` → extrait `48 51 400`
+- **text** : positions (séparées par des espaces, virgules, retours à la
+  ligne) ou, en recherche, suites de chiffres.
+- **mode** : `decode` (défaut) ou `search`.
+- **constant** : `pi` (défaut), `e`, `phi`, `sqrt2`, `sqrt3` ou `all`.
+- **count** : chiffres lus à partir de chaque position (1 à 50, défaut 1).
+  `1` avec `count = 10` et `e` → `7182818284`.
+- **format** :
+  - `digits_only` (défaut) : chiffres concaténés, ou la coordonnée
+    reconstruite ; en recherche, la première position de chaque suite ;
+  - `positions_and_digits` : `position=chiffre` ;
+  - `detailed` : une ligne par position ; en recherche, jusqu'à 10 positions
+    par suite.
+- **allowed_chars** : caractères ignorés à la lecture (défaut
+  ` \t\r\n.°NSEW`), pour coller un texte de coordonnées.
 
-- **format** : Format de sortie
-  - `digits_only` (défaut) : Uniquement les chiffres concaténés
-  - `positions_and_digits` : Format `position=chiffre`
-  - `detailed` : Tableau détaillé avec une ligne par position
+## Exemples (π)
 
-- **allowed_chars** : Caractères à ignorer lors du parsing (défaut : ` \t\r\n.°NSEW`)
-  - Permet de traiter des textes contenant des coordonnées GPS
-  - Les caractères cardinaux (N, S, E, W), les points, les degrés (°) et les espaces sont ignorés par défaut
-  - Exemple : `N 48° 5A.BCD` avec A=49, B=100, C=1000 → `49 100 1000`
+| Entrée | Format | Sortie |
+|---|---|---|
+| `49 100 1000` | digits_only | `199` |
+| `1 2 3 4 5` | positions_and_digits | `1=1 2=4 3=1 4=5 5=9` |
+| `49 100` | detailed | `Position 49: 1` / `Position 100: 9` |
+| `N 48° 51.400` | digits_only | `554` (positions 48, 51, 400) |
+| `999999` (search) | digits_only | `762` |
 
-### Exemples
+### Coordonnée par axes
 
-#### Exemple 1 : Format digits_only
-**Entrée :** `49 100 1000`  
-**Sortie :** `294`
+Une ligne par axe reconstruit une coordonnée DDM :
 
-#### Exemple 2 : Format positions_and_digits
-**Entrée :** `1 2 3 4 5`  
-**Sortie :** `1=1 2=4 3=1 4=5 5=9`
-
-#### Exemple 3 : Format detailed
-**Entrée :** `49 100`  
-**Sortie :**
 ```
-Position 49: 2
-Position 100: 9
+N 19,44,25,64,41,51,87
+E 50,77,20,32,69,66,60,32
 ```
 
-#### Exemple 4 : Avec coordonnées GPS
-**Entrée :** `N 48° 51.400`  
-**Sortie (digits_only) :** `1815400`  
-**Explication :** Les caractères N, °, et . sont ignorés, on extrait les positions 48, 51, 400
+→ `N 49° 33.654' E 006° 06.740'`
 
-#### Exemple 5 : Formule de géocache
-**Entrée :** `N 48° 5A.BCD E 002° 21.EFG` avec A=49, B=100, C=1000, etc.  
-**Avec positions :** `49 100 1000`  
-**Sortie :** `294` (49ème=2, 100ème=9, 1000ème=4)
+## Vérification
 
-## Limites
-
-Le plugin contient les **1000 premières décimales** de Pi. Les positions au-delà de 1000 seront ignorées avec un avertissement dans les métadonnées.
-
-## Cas d'usage en géocaching
-
-Ce plugin est utile pour résoudre des énigmes où les coordonnées sont encodées avec des positions dans Pi :
-
-- `N 48° 5A.BCD` où A=49ème décimale, B=100ème, etc.
-- Codes utilisant Pi comme table de substitution
-
-## Métadonnées retournées
-
-Le plugin retourne des métadonnées détaillées :
-- `total_positions` : Nombre total de positions demandées
-- `valid_positions` : Nombre de positions valides trouvées
-- `invalid_positions` : Liste des positions invalides (hors limites)
-- `max_available_position` : Position maximale disponible (1000)
-- `positions_data` : Tableau détaillé avec position et chiffre pour chaque résultat
+Les décimales calculées sont comparées dans les tests aux 1 000 premières
+décimales publiées (kryptografie.de pour e, φ, √2 ; l'ancien tableau du
+plugin pour π), au point de Feynman (762) et à la 100 000e décimale de π
+(6).
 
 ## Metasolver
 
-Ce plugin est éligible au metasolver avec :
-- **input_charset** : `digits`
-- **tags** : `numeral`, `no_key`
-- **priority** : 60
+Éligible avec `input_charset` = `digits`, tags `numeral`, `no_key`,
+priorité 60 (π seulement, comme avant).

@@ -20,8 +20,11 @@ Deux modes :
   les écritures courantes (``N 48° 51.234 E 002° 21.456``, sans ``°``,
   compacte, chiffres seuls…).
 
-Algorithmes : déduits de la longueur de l'empreinte (32 caractères : MD5 ;
-40 : SHA-1, RIPEMD-160, BLAKE2b-160 ; 64 : SHA-256, SHA3-256…), ou imposés.
+Algorithmes : déduits de la longueur de l'empreinte (8 caractères : CRC32,
+Adler-32 ; 32 : MD5, MD4 ; 40 : SHA-1, RIPEMD-160, BLAKE2b-160 ; 64 :
+SHA-256, SHA3-256, Keccak-256…), ou imposés. MD4, Keccak et Whirlpool sont
+en Python pur (``extra_hashes.py``) : en mode auto, ils ne passent qu'après
+les fonctions natives, si celles-ci n'ont rien trouvé.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ import math
 import operator
 import re
 import time
+import zlib
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 try:
@@ -41,6 +45,11 @@ except ImportError:
     import sys as _sys, pathlib as _pathlib
     _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[3] / "backend"))
     from gc_backend.plugins.base import CipherPluginBase
+
+try:
+    from .extra_hashes import keccak_function, md4, whirlpool  # type: ignore[import-not-found]
+except ImportError:
+    from extra_hashes import keccak_function, md4, whirlpool  # type: ignore[no-redef]
 
 
 DEFAULT_BUDGET_SECONDS = 40.0
@@ -89,14 +98,28 @@ _ALGORITHM_FACTORIES: Dict[str, Callable[[], Optional[Callable[[bytes], bytes]]]
     "blake2b256": lambda: _blake2b(32),
     "blake2b384": lambda: _blake2b(48),
     "blake2b512": lambda: _blake2b(64),
+    "blake2s256": lambda: lambda data: hashlib.blake2s(data).digest(),
+    "crc32": lambda: lambda data: zlib.crc32(data).to_bytes(4, "big"),
+    "adler32": lambda: lambda data: zlib.adler32(data).to_bytes(4, "big"),
+    # Python pur (extra_hashes.py) : essayés après les autres en mode auto
+    "md4": lambda: md4,
+    "keccak224": lambda: keccak_function(28),
+    "keccak256": lambda: keccak_function(32),
+    "keccak384": lambda: keccak_function(48),
+    "keccak512": lambda: keccak_function(64),
+    "whirlpool": lambda: whirlpool,
 }
 DIGEST_SIZES = {
-    "md5": 16, "sha1": 20, "ripemd160": 20, "blake2b160": 20,
-    "sha224": 28, "sha512_224": 28, "sha3_224": 28, "blake2b224": 28,
-    "sha256": 32, "sha512_256": 32, "sha3_256": 32, "blake2b256": 32,
-    "sha384": 48, "sha3_384": 48, "blake2b384": 48,
-    "sha512": 64, "sha3_512": 64, "blake2b512": 64,
+    "crc32": 4, "adler32": 4,
+    "md5": 16, "md4": 16,
+    "sha1": 20, "ripemd160": 20, "blake2b160": 20,
+    "sha224": 28, "sha512_224": 28, "sha3_224": 28, "blake2b224": 28, "keccak224": 28,
+    "sha256": 32, "sha512_256": 32, "sha3_256": 32, "blake2b256": 32, "blake2s256": 32, "keccak256": 32,
+    "sha384": 48, "sha3_384": 48, "blake2b384": 48, "keccak384": 48,
+    "sha512": 64, "sha3_512": 64, "blake2b512": 64, "keccak512": 64, "whirlpool": 64,
 }
+SLOW_ALGORITHMS = frozenset({"md4", "keccak224", "keccak256", "keccak384", "keccak512", "whirlpool"})
+SHORT_DIGEST_BYTES = 4  # CRC32, Adler-32 : des collisions sont possibles sur une grande recherche
 
 
 def algorithms_for(target: bytes, choice: str) -> List[Tuple[str, Callable[[bytes], bytes]]]:
@@ -382,7 +405,7 @@ class HashBreakerPlugin(CipherPluginBase):
     def __init__(self) -> None:
         super().__init__()
         self.name = "hash_breaker"
-        self.version = "1.0.0"
+        self.version = "1.1.0"
 
     def execute(self, inputs: Dict[str, Any]) -> Dict[str, Any]:
         start = time.time()
@@ -441,6 +464,39 @@ class HashBreakerPlugin(CipherPluginBase):
                 return matches, tested, False
         return matches, tested, True
 
+    def _run_passes(self, make_candidates, target, algorithms, encodings, budget, info, transform=None):
+        """Fonctions natives d'abord ; les fonctions en Python pur (lentes) ensuite,
+        avec le temps restant, seulement si les premières n'ont rien trouvé."""
+        fast = [item for item in algorithms if item[0] not in SLOW_ALGORITHMS]
+        slow = [item for item in algorithms if item[0] in SLOW_ALGORITHMS]
+        deadline = time.perf_counter() + budget
+        matches, tested, complete = [], 0, True
+        if fast:
+            matches, tested, complete = self._run(make_candidates(), target, fast, encodings, budget, transform)
+        if slow and not matches and complete:
+            remaining = deadline - time.perf_counter()
+            names = ", ".join(name for name, _ in slow)
+            if remaining <= 0.5:
+                complete = False
+                info["warnings"].append(f"{names} (Python pur, plus lent) : plus de temps pour les essayer.")
+            else:
+                matches, slow_tested, complete = self._run(make_candidates(), target, slow, encodings, remaining, transform)
+                info["slow_pass"] = {"algorithms": [name for name, _ in slow], "tested": slow_tested, "complete": complete}
+                if not fast:
+                    tested = slow_tested
+                elif not complete and not matches:
+                    info["warnings"].append(
+                        f"{names} (Python pur, plus lent) : interrompu après "
+                        f"{slow_tested:,} essais sur {tested:,}.".replace(",", " ")
+                    )
+        info["tested"], info["complete"] = tested, complete
+        if len(target) <= SHORT_DIGEST_BYTES and matches:
+            info["warnings"].append(
+                "Empreinte de 32 bits (CRC32, Adler-32) : sur une grande recherche, un texte peut correspondre par "
+                "hasard ; vérifiez la vraisemblance."
+            )
+        return matches
+
     def _mask_search(self, inputs, target, algorithms, encodings, budget, start) -> Dict[str, Any]:
         mask_text = str(inputs.get("mask") or "")
         if not mask_text.strip():
@@ -472,14 +528,12 @@ class HashBreakerPlugin(CipherPluginBase):
         transform = None
         if len(cases) > 1 or cases[0]("a") != "a":
             transform = lambda text: list(dict.fromkeys(case(text) for case in cases))  # noqa: E731
-        matches, tested, complete = self._run(mask.candidates(), target, algorithms, encodings, budget, transform)
         info = {
             "combinations": combinations,
-            "tested": tested,
-            "complete": complete,
             "algorithms": [name for name, _ in algorithms],
             "warnings": warnings,
         }
+        matches = self._run_passes(mask.candidates, target, algorithms, encodings, budget, info, transform)
         return self._response(matches, info, start, zone=False)
 
     def _zone_search(self, inputs, target, algorithms, encodings, budget, start) -> Dict[str, Any]:
@@ -495,18 +549,16 @@ class HashBreakerPlugin(CipherPluginBase):
         total = points * len(styles) * len(encodings) * len(algorithms)
         if total > MAX_CANDIDATES:
             raise ValueError("Zone trop grande : réduisez le rayon ou choisissez une seule écriture.")
-        matches, tested, complete = self._run(zone_candidates(rows, styles), target, algorithms, encodings, budget)
         info = {
             "points": points,
             "candidates": points * len(styles),
-            "tested": tested,
-            "complete": complete,
             "radius_m": radius,
             "center": _ddm(*center),
             "formats": [ZONE_STYLES[s][0] for s in styles],
             "algorithms": [name for name, _ in algorithms],
             "warnings": [],
         }
+        matches = self._run_passes(lambda: zone_candidates(rows, styles), target, algorithms, encodings, budget, info)
         return self._response(matches, info, start, zone=True)
 
     def _response(self, matches, info, start, zone: bool) -> Dict[str, Any]:
@@ -546,6 +598,8 @@ class HashBreakerPlugin(CipherPluginBase):
         summary = f"Trouvé ({results[0]['parameters']['algorithm']}) : {results[0]['text_output']}"
         if len(results) > 1:
             summary += f" — {len(results)} correspondances"
+        if any(warning.startswith("Empreinte de 32 bits") for warning in info["warnings"]):
+            summary += " (empreinte de 32 bits : des coïncidences sont possibles)"
         return self._ok_response(results, summary, start)
 
 
