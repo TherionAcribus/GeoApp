@@ -1,0 +1,133 @@
+{
+  "name": "letter_holes",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Trous dans les lettres : compte les surfaces fermées des caractères (A D O P Q R = 1, B = 2 ; a b d e g o p q = 1 ; 0 4 6 9 = 1, 8 = 2), par mot, au total et lettre par lettre. Réglages pour ce qui dépend de la police : 4 ouvert, g à deux boucles, casse, symboles.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "Numeral",
+    "Calculator"
+  ],
+  "kinds": [
+    "code",
+    "calculator"
+  ],
+  "brute_force": false,
+  "enable_scoring": false,
+  "accept_accents": true,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 10,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": false
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "required": true,
+      "placeholder": "Ex : QUARANTE HUIT DEGRES"
+    },
+    "output": {
+      "type": "select",
+      "label": "Résultat principal",
+      "options": [
+        {
+          "value": "words",
+          "label": "Trous de chaque mot"
+        },
+        {
+          "value": "total",
+          "label": "Total"
+        },
+        {
+          "value": "letters",
+          "label": "Trous de chaque lettre"
+        }
+      ],
+      "default": "words"
+    },
+    "case": {
+      "type": "select",
+      "label": "Casse",
+      "options": [
+        {
+          "value": "as_written",
+          "label": "Comme écrit"
+        },
+        {
+          "value": "upper",
+          "label": "Tout en majuscules"
+        },
+        {
+          "value": "lower",
+          "label": "Tout en minuscules"
+        }
+      ],
+      "default": "as_written",
+      "description": "Le nombre de trous change avec la casse (B = 2, b = 1 ; E = 0, e = 1)."
+    },
+    "four": {
+      "type": "select",
+      "label": "Chiffre 4",
+      "options": [
+        {
+          "value": "closed",
+          "label": "Fermé (1 trou, comme en imprimerie)"
+        },
+        {
+          "value": "open",
+          "label": "Ouvert (0, comme à la main)"
+        }
+      ],
+      "default": "closed"
+    },
+    "g_shape": {
+      "type": "select",
+      "label": "Lettre g",
+      "options": [
+        {
+          "value": "single",
+          "label": "À une boucle (1 trou)"
+        },
+        {
+          "value": "double",
+          "label": "À deux boucles (2 trous)"
+        }
+      ],
+      "default": "single"
+    },
+    "count_symbols": {
+      "type": "boolean",
+      "label": "Compter les symboles (# @ = 1, % & = 2)",
+      "default": false
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Nombres"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "letters",
+    "tags": [
+      "numeral",
+      "no_key"
+    ],
+    "priority": 10,
+    "family": "letter_property",
+    "requires_key": false
+  }
+}
