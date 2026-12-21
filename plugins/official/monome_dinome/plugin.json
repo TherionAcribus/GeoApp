@@ -1,0 +1,133 @@
+{
+  "name": "monome_dinome",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Monome-Dinome (ACA) : grille 3 × 8 à mot-clé ; les lettres de la 1re ligne s'écrivent avec un chiffre, les autres avec deux. Encodage, décodage, et cassage sans clé (chiffres de ligne déduits, puis substitution).",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "ClassicCiphers",
+    "Substitution"
+  ],
+  "kinds": [
+    "code",
+    "solver"
+  ],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": true,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 60,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : 60067 60627 53932 51683 46553 44460 87951 68038 60579 5359.",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Décoder (clé vide : cassage)"
+        },
+        {
+          "value": "encode",
+          "label": "Encoder"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "keyword": {
+      "type": "string",
+      "label": "Mot-clé de la grille",
+      "placeholder": "Ex : NOTARIES"
+    },
+    "digits": {
+      "type": "string",
+      "label": "Chiffres (lignes puis colonnes)",
+      "placeholder": "Ex : 6318927054 ou RMASTERTON",
+      "description": "Les deux premiers repèrent les lignes 2 et 3. Vide : cassage."
+    },
+    "merged_pair": {
+      "type": "string",
+      "label": "Seconde paire de lettres confondues",
+      "placeholder": "YZ",
+      "description": "En plus de I/J (Y/Z d'habitude).",
+      "default": "YZ"
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Français + anglais"
+        },
+        {
+          "value": "all",
+          "label": "Toutes"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "digits",
+    "tags": [
+      "classic",
+      "substitution",
+      "requires_key"
+    ],
+    "priority": 20,
+    "family": "monome_dinome",
+    "requires_key": true
+  }
+}

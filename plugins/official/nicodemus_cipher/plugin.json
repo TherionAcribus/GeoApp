@@ -1,0 +1,147 @@
+{
+  "name": "nicodemus_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Nicodemus (ACA) : transposition par colonnes sous un mot-clé, Vigenère de chaque colonne par sa lettre de clé, relevé par blocs de 5 lignes. Encodage, décodage, et cassage sans clé (dictionnaire, puis décalages par les fréquences et ordre des colonnes cherché).",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "ClassicCiphers",
+    "Polyalphabetic",
+    "Transposition"
+  ],
+  "kinds": [
+    "code",
+    "solver"
+  ],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": true,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 60,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : HAYRE VGNKI XKUWM TWMUG TAH.",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Décoder (clé vide : cassage)"
+        },
+        {
+          "value": "encode",
+          "label": "Encoder"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "keyword": {
+      "type": "string",
+      "label": "Mot-clé",
+      "placeholder": "Ex : CAT",
+      "description": "Vide : cherché (cassage)."
+    },
+    "depth": {
+      "type": "number",
+      "label": "Profondeur des blocs",
+      "default": 5,
+      "min": 1,
+      "max": 50,
+      "description": "5 lignes à l'ACA."
+    },
+    "max_width": {
+      "type": "number",
+      "label": "Longueur maximale du mot-clé (cassage)",
+      "default": 10,
+      "min": 2,
+      "max": 15
+    },
+    "candidate_keys": {
+      "type": "string",
+      "label": "Mots à essayer (cassage)",
+      "placeholder": "Ex : GEOCACHE, MYSTERE",
+      "description": "Mots du thème de la cache, essayés en premier comme mot-clé."
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Français + anglais"
+        },
+        {
+          "value": "all",
+          "label": "Toutes"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": [
+      "classic",
+      "polyalphabetic",
+      "no_key"
+    ],
+    "priority": 15,
+    "family": "nicodemus",
+    "requires_key": false,
+    "preferred_when": [
+      "letters_only",
+      "long_input"
+    ]
+  }
+}

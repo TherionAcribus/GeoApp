@@ -1,0 +1,140 @@
+{
+  "name": "digrafid_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Digrafid (ACA) : fractionnement de digrammes à travers deux alphabets à mot-clé de 27 signes (lettres et #), groupés par période. Encodage et décodage avec les deux mots-clés ; la période peut être cherchée.",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "ClassicCiphers",
+    "Fractionation"
+  ],
+  "kinds": [
+    "code",
+    "solver"
+  ],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : HJMXWS WJADWG FCSPYI.",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Décoder (clé vide : cassage)"
+        },
+        {
+          "value": "encode",
+          "label": "Encoder"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "horizontal_key": {
+      "type": "string",
+      "label": "Mot-clé de l'alphabet horizontal",
+      "placeholder": "Ex : KEYWORD"
+    },
+    "vertical_key": {
+      "type": "string",
+      "label": "Mot-clé de l'alphabet vertical",
+      "placeholder": "Ex : VERTICAL"
+    },
+    "period": {
+      "type": "number",
+      "label": "Période",
+      "default": 0,
+      "min": 0,
+      "max": 100,
+      "description": "Nombre de digrammes par groupe. 0 : cherchée (décodage)."
+    },
+    "max_period": {
+      "type": "number",
+      "label": "Période maximale (recherche)",
+      "default": 20,
+      "min": 1,
+      "max": 100
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Français + anglais"
+        },
+        {
+          "value": "all",
+          "label": "Toutes"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "letters",
+    "tags": [
+      "classic",
+      "fractionation",
+      "requires_key"
+    ],
+    "priority": 20,
+    "family": "digrafid",
+    "requires_key": true
+  }
+}

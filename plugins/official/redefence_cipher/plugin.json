@@ -1,0 +1,140 @@
+{
+  "name": "redefence_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Redefence (ACA) : rail fence dont les rangées sont relevées dans l'ordre d'une clé (213, 24315…), départ à n'importe quel point du zigzag (décalage). Encodage, décodage, et cassage sans clé (toutes les clés et tous les décalages jusqu'à 7 rangées).",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "ClassicCiphers",
+    "Transposition"
+  ],
+  "kinds": [
+    "code",
+    "solver"
+  ],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 40,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : IIWRI LCPEC LFDHV AEIR",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Décoder (clé vide : cassage)"
+        },
+        {
+          "value": "encode",
+          "label": "Encoder"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "key": {
+      "type": "string",
+      "label": "Clé (ordre des rangées)",
+      "placeholder": "Ex : 213 ou 24315",
+      "description": "Un chiffre par rangée : la rangée 1 est relevée en premier. Vide : cherchée."
+    },
+    "offset": {
+      "type": "number",
+      "label": "Décalage (départ dans le zigzag)",
+      "default": 0,
+      "min": 0,
+      "max": 30,
+      "description": "0 : départ en haut ; « 213 0 » équivaut à « 312 2 »."
+    },
+    "max_rows": {
+      "type": "number",
+      "label": "Nombre maximal de rangées (cassage)",
+      "default": 7,
+      "min": 2,
+      "max": 12
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Français + anglais"
+        },
+        {
+          "value": "all",
+          "label": "Toutes"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": [
+      "classic",
+      "transposition",
+      "no_key"
+    ],
+    "priority": 25,
+    "family": "transposition",
+    "requires_key": false,
+    "preferred_when": [
+      "letters_only",
+      "long_input"
+    ]
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "name": "homophonic_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Homophonique de l'ACA : chaque lettre (I/J confondus) a 4 nombres de 01 à 00, sur 4 lignes réglées par une clé de 4 lettres (GOLF). Encodage, décodage, et cassage sans clé (décalage de chaque ligne).",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "ClassicCiphers",
+    "Substitution"
+  ],
+  "kinds": [
+    "code",
+    "solver"
+  ],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 30,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : 16 26 11 99 69 46 33 03 88 79 54 83 12 06 38 94 67 24 04 00 27 89.",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Décoder (clé vide : cassage)"
+        },
+        {
+          "value": "encode",
+          "label": "Encoder"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "keyword": {
+      "type": "string",
+      "label": "Clé (4 lettres)",
+      "placeholder": "Ex : GOLF",
+      "description": "Lettres sous lesquelles commencent 01, 26, 51 et 76. Vide : cherchée."
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Français + anglais"
+        },
+        {
+          "value": "all",
+          "label": "Toutes"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "digits",
+    "tags": [
+      "classic",
+      "substitution",
+      "no_key"
+    ],
+    "priority": 20,
+    "family": "homophonic",
+    "requires_key": false,
+    "preferred_when": [
+      "digits_only"
+    ]
+  }
+}

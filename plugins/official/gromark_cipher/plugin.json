@@ -1,0 +1,133 @@
+{
+  "name": "gromark_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Gromark (ACA) : Gronsfeld à alphabet chiffré mélangé par transposition sous un mot-clé, avec une clé courante tirée d'une amorce de 5 chiffres. Encodage, décodage, et cassage de l'alphabet si l'amorce est connue (elle est en tête du chiffré).",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "ClassicCiphers",
+    "Polyalphabetic"
+  ],
+  "kinds": [
+    "code",
+    "solver"
+  ],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": true,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 60,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : 23452 NFYCK BTIJC NWZYC ACJNA YNLQP WWSTW PJQFL 6.",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Décoder (clé vide : cassage)"
+        },
+        {
+          "value": "encode",
+          "label": "Encoder"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "keyword": {
+      "type": "string",
+      "label": "Mot-clé",
+      "placeholder": "Ex : ENIGMA",
+      "description": "Vide : alphabet chiffré cherché (cassage)."
+    },
+    "primer": {
+      "type": "string",
+      "label": "Amorce",
+      "placeholder": "Ex : 23452",
+      "description": "Vide : lue en tête du chiffré."
+    },
+    "candidate_keys": {
+      "type": "string",
+      "label": "Mots à essayer (cassage)",
+      "placeholder": "Ex : GEOCACHE, MYSTERE",
+      "description": "Mots du thème de la cache, essayés en premier comme mot-clé."
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Français + anglais"
+        },
+        {
+          "value": "all",
+          "label": "Toutes"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "mixed",
+    "tags": [
+      "classic",
+      "polyalphabetic",
+      "requires_key"
+    ],
+    "priority": 20,
+    "family": "gromark",
+    "requires_key": true
+  }
+}

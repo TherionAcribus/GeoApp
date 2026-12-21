@@ -1,0 +1,299 @@
+{
+  "name": "route_transposition",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Transposition par route (ACA) : le texte est écrit dans un bloc en suivant une route (lignes, colonnes, serpentins, diagonales, spirales) et relevé par une autre, depuis l'un des quatre coins. Encodage, décodage, et cassage sans clé (toutes les tailles de bloc et toutes les paires de routes).",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "ClassicCiphers",
+    "Transposition"
+  ],
+  "kinds": [
+    "code",
+    "solver"
+  ],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": false,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 40,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : THARY RESTU AMREE ENO",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Décoder (clé vide : cassage)"
+        },
+        {
+          "value": "encode",
+          "label": "Encoder"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "rows": {
+      "type": "number",
+      "label": "Lignes du bloc",
+      "default": 0,
+      "min": 0,
+      "max": 40,
+      "description": "0 : déduit du nombre de colonnes, ou cherché."
+    },
+    "cols": {
+      "type": "number",
+      "label": "Colonnes du bloc",
+      "default": 0,
+      "min": 0,
+      "max": 40,
+      "description": "0 : déduit du nombre de lignes, ou cherché."
+    },
+    "write_route": {
+      "type": "select",
+      "label": "Route d'écriture",
+      "options": [
+        {
+          "value": "",
+          "label": "Inconnue (cherchée)"
+        },
+        {
+          "value": "rows",
+          "label": "lignes"
+        },
+        {
+          "value": "snake_rows",
+          "label": "lignes en serpentin"
+        },
+        {
+          "value": "cols",
+          "label": "colonnes"
+        },
+        {
+          "value": "snake_cols",
+          "label": "colonnes en serpentin"
+        },
+        {
+          "value": "diagonal",
+          "label": "diagonales descendantes"
+        },
+        {
+          "value": "diagonal_up",
+          "label": "diagonales remontantes"
+        },
+        {
+          "value": "snake_diagonal",
+          "label": "diagonales alternées (la 2e descend)"
+        },
+        {
+          "value": "snake_diagonal_up",
+          "label": "diagonales alternées (la 2e remonte)"
+        },
+        {
+          "value": "spiral_cw",
+          "label": "spirale horaire vers le centre"
+        },
+        {
+          "value": "spiral_ccw",
+          "label": "spirale antihoraire vers le centre"
+        },
+        {
+          "value": "spiral_cw_out",
+          "label": "spirale horaire vers l'extérieur (finit au coin)"
+        },
+        {
+          "value": "spiral_ccw_out",
+          "label": "spirale antihoraire vers l'extérieur (finit au coin)"
+        }
+      ],
+      "default": ""
+    },
+    "write_corner": {
+      "type": "select",
+      "label": "Coin de départ de l'écriture",
+      "options": [
+        {
+          "value": "tl",
+          "label": "En haut à gauche"
+        },
+        {
+          "value": "tr",
+          "label": "En haut à droite"
+        },
+        {
+          "value": "bl",
+          "label": "En bas à gauche"
+        },
+        {
+          "value": "br",
+          "label": "En bas à droite"
+        }
+      ],
+      "default": "tl"
+    },
+    "read_route": {
+      "type": "select",
+      "label": "Route de lecture",
+      "options": [
+        {
+          "value": "",
+          "label": "Inconnue (cherchée)"
+        },
+        {
+          "value": "rows",
+          "label": "lignes"
+        },
+        {
+          "value": "snake_rows",
+          "label": "lignes en serpentin"
+        },
+        {
+          "value": "cols",
+          "label": "colonnes"
+        },
+        {
+          "value": "snake_cols",
+          "label": "colonnes en serpentin"
+        },
+        {
+          "value": "diagonal",
+          "label": "diagonales descendantes"
+        },
+        {
+          "value": "diagonal_up",
+          "label": "diagonales remontantes"
+        },
+        {
+          "value": "snake_diagonal",
+          "label": "diagonales alternées (la 2e descend)"
+        },
+        {
+          "value": "snake_diagonal_up",
+          "label": "diagonales alternées (la 2e remonte)"
+        },
+        {
+          "value": "spiral_cw",
+          "label": "spirale horaire vers le centre"
+        },
+        {
+          "value": "spiral_ccw",
+          "label": "spirale antihoraire vers le centre"
+        },
+        {
+          "value": "spiral_cw_out",
+          "label": "spirale horaire vers l'extérieur (finit au coin)"
+        },
+        {
+          "value": "spiral_ccw_out",
+          "label": "spirale antihoraire vers l'extérieur (finit au coin)"
+        }
+      ],
+      "default": ""
+    },
+    "read_corner": {
+      "type": "select",
+      "label": "Coin de départ de la lecture",
+      "options": [
+        {
+          "value": "tl",
+          "label": "En haut à gauche"
+        },
+        {
+          "value": "tr",
+          "label": "En haut à droite"
+        },
+        {
+          "value": "bl",
+          "label": "En bas à gauche"
+        },
+        {
+          "value": "br",
+          "label": "En bas à droite"
+        }
+      ],
+      "default": "tl"
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Français + anglais"
+        },
+        {
+          "value": "all",
+          "label": "Toutes"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": [
+      "classic",
+      "transposition",
+      "no_key"
+    ],
+    "priority": 25,
+    "family": "transposition",
+    "requires_key": false,
+    "preferred_when": [
+      "letters_only",
+      "long_input"
+    ]
+  }
+}

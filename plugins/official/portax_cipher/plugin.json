@@ -1,0 +1,138 @@
+{
+  "name": "portax_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Portax (ACA) : chiffrement par paires verticales (lignes prises deux par deux sous le mot-clé) avec la réglette de Porta ; le chiffre est son propre inverse. Encodage, décodage, et cassage sans clé (dictionnaire, puis réglage de chaque colonne).",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "ClassicCiphers",
+    "Polyalphabetic"
+  ],
+  "kinds": [
+    "code",
+    "solver"
+  ],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": true,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 60,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : NIJAM PBGQC WKHQJ EUIKY MPAT.",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Décoder (clé vide : cassage)"
+        },
+        {
+          "value": "encode",
+          "label": "Encoder"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "keyword": {
+      "type": "string",
+      "label": "Mot-clé",
+      "placeholder": "Ex : EASY",
+      "description": "A et B donnent le même réglage, de même C et D… Vide : cherché."
+    },
+    "max_period": {
+      "type": "number",
+      "label": "Longueur maximale du mot-clé (cassage)",
+      "default": 10,
+      "min": 1,
+      "max": 20
+    },
+    "candidate_keys": {
+      "type": "string",
+      "label": "Mots à essayer (cassage)",
+      "placeholder": "Ex : GEOCACHE, MYSTERE",
+      "description": "Mots du thème de la cache, essayés en premier comme mot-clé."
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Français + anglais"
+        },
+        {
+          "value": "all",
+          "label": "Toutes"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": true,
+    "input_charset": "letters",
+    "tags": [
+      "classic",
+      "polyalphabetic",
+      "no_key"
+    ],
+    "priority": 15,
+    "family": "portax",
+    "requires_key": false,
+    "preferred_when": [
+      "letters_only",
+      "long_input"
+    ]
+  }
+}

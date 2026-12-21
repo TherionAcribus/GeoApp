@@ -1,0 +1,146 @@
+{
+  "name": "ragbaby_cipher",
+  "version": "1.0.0",
+  "plugin_api_version": "2.0",
+  "description": "Ragbaby (ACA) : alphabet à mot-clé (24 lettres, I/J et W/X confondus, ou 26 / 36), chaque lettre avancée de son rang dans le mot, compté depuis le numéro du mot ; les espaces sont gardés. Encodage, décodage, et cassage sans clé (dictionnaire, puis montée sur l'alphabet).",
+  "author": "MysterAI",
+  "plugin_type": "python",
+  "entry_point": "main.py",
+  "dependencies": [],
+  "categories": [
+    "ClassicCiphers",
+    "Substitution"
+  ],
+  "kinds": [
+    "code",
+    "solver"
+  ],
+  "brute_force": true,
+  "enable_scoring": true,
+  "accept_accents": false,
+  "heavy_cpu": true,
+  "needs_network": false,
+  "needs_filesystem": false,
+  "timeout_seconds": 60,
+  "capabilities": {
+    "analyze": false,
+    "decode": true,
+    "encode": true
+  },
+  "defaults": {
+    "include_in_analysis": false,
+    "include_in_decode": true
+  },
+  "input_types": {
+    "text": {
+      "type": "textarea",
+      "label": "Texte",
+      "placeholder": "Ex : YBBL HNGQDUFGL DEF HFYR.",
+      "required": true
+    },
+    "mode": {
+      "type": "select",
+      "label": "Mode",
+      "options": [
+        {
+          "value": "decode",
+          "label": "Décoder (clé vide : cassage)"
+        },
+        {
+          "value": "encode",
+          "label": "Encoder"
+        }
+      ],
+      "default": "decode",
+      "required": true
+    },
+    "keyword": {
+      "type": "string",
+      "label": "Mot-clé",
+      "placeholder": "Ex : GROSBEAK",
+      "description": "Vide : cherché (cassage)."
+    },
+    "alphabet": {
+      "type": "select",
+      "label": "Alphabet",
+      "options": [
+        {
+          "value": "24",
+          "label": "24 lettres (I/J et W/X confondus, ACA)"
+        },
+        {
+          "value": "26",
+          "label": "26 lettres"
+        },
+        {
+          "value": "36",
+          "label": "36 signes (lettres et chiffres)"
+        }
+      ],
+      "default": "24"
+    },
+    "candidate_keys": {
+      "type": "string",
+      "label": "Mots à essayer (cassage)",
+      "placeholder": "Ex : GEOCACHE, MYSTERE",
+      "description": "Mots du thème de la cache, essayés en premier comme mot-clé."
+    },
+    "language": {
+      "type": "select",
+      "label": "Langue (cassage)",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Français + anglais"
+        },
+        {
+          "value": "all",
+          "label": "Toutes"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        },
+        {
+          "value": "en",
+          "label": "Anglais"
+        },
+        {
+          "value": "de",
+          "label": "Allemand"
+        },
+        {
+          "value": "nl",
+          "label": "Néerlandais"
+        },
+        {
+          "value": "es",
+          "label": "Espagnol"
+        },
+        {
+          "value": "it",
+          "label": "Italien"
+        }
+      ],
+      "default": "auto"
+    }
+  },
+  "output_types": {
+    "text_output": {
+      "type": "string",
+      "label": "Texte"
+    }
+  },
+  "metasolver": {
+    "eligible": false,
+    "input_charset": "letters",
+    "tags": [
+      "classic",
+      "substitution",
+      "requires_key"
+    ],
+    "priority": 20,
+    "family": "ragbaby",
+    "requires_key": true
+  }
+}
