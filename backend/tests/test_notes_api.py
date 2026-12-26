@@ -392,3 +392,59 @@ def test_sync_to_geocaching_surfaces_failure_reason(client, seeded_geocache, mon
     )
     assert resp.status_code == 502
     assert 'redirection' in resp.get_json()['error']
+
+
+def test_sync_to_geocaching_rejects_overlong_content(client, seeded_geocache, monkeypatch):
+    """La note perso GC.com est limitée à 2500 caractères : un contenu plus
+    long est refusé (400), sans appel réseau ni écriture en base."""
+    calls = []
+
+    class _FakeClient:
+        def update_personal_note(self, gc_code, note):
+            calls.append(note)
+            return {'ok': True}
+
+    monkeypatch.setattr('gc_backend.blueprints.notes.GeocachingPersonalNotesClient', lambda: _FakeClient())
+
+    resp = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes/sync-to-geocaching',
+        json={'content': 'x' * 2501},
+    )
+    assert resp.status_code == 400
+    assert '2500' in resp.get_json()['error']
+    assert not calls, 'aucun appel réseau ne doit partir'
+
+    # 2500 exactement passe.
+    resp = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes/sync-to-geocaching',
+        json={'content': 'x' * 2500},
+    )
+    assert resp.status_code == 200
+    assert len(calls) == 1
+
+
+def test_sync_note_to_geocaching_rejects_overlong_append(client, seeded_geocache, monkeypatch):
+    """Le endpoint par note applicative applique la même limite — cas typique :
+    la concaténation « Ajouter » qui dépasse."""
+    calls = []
+
+    class _FakeClient:
+        def update_personal_note(self, gc_code, note):
+            calls.append(note)
+            return {'ok': True}
+
+    monkeypatch.setattr('gc_backend.blueprints.notes.GeocachingPersonalNotesClient', lambda: _FakeClient())
+
+    create = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes',
+        json={'content': 'courte', 'note_type': 'user'},
+    )
+    note_id = create.get_json()['note']['id']
+
+    # Le frontend envoie le contenu final (concaténé) : la limite s'y applique.
+    resp = client.post(
+        f'/api/notes/{note_id}/sync-to-geocaching?geocacheId={seeded_geocache}',
+        json={'content': 'y' * 2501},
+    )
+    assert resp.status_code == 400
+    assert not calls

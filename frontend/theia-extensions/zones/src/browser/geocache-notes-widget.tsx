@@ -8,6 +8,7 @@ import { getErrorMessage } from './backend-api-client';
 import { GeocacheNoteSyncConflictDecision, GeocacheNotesController } from './geocache-notes-controller';
 import { GeocacheNotesView } from './geocache-notes-view';
 import {
+    GC_PERSONAL_NOTE_MAX_CHARS,
     GeocacheNoteDto,
     GeocacheNotesApiResponse,
     GeocacheNoteType,
@@ -685,6 +686,24 @@ export class GeocacheNotesWidget extends ReactWidget {
         container.appendChild(this.buildConflictPreviewBlock('Votre note à envoyer', newText));
         container.appendChild(this.buildConflictPreviewBlock('Résultat si « Ajouter »', appendPreview));
         container.appendChild(this.buildConflictPreviewBlock('Résultat si « Remplacer »', newText));
+
+        // La limite GC.com est refusée par le backend : autant le dire ici,
+        // avant que l'utilisateur ne choisisse une option vouée à l'échec.
+        const warnings: string[] = [];
+        if (appendPreview.length > GC_PERSONAL_NOTE_MAX_CHARS) {
+            warnings.push(`« Ajouter » produirait ${appendPreview.length} caractères.`);
+        }
+        if (newText.length > GC_PERSONAL_NOTE_MAX_CHARS) {
+            warnings.push(`« Remplacer » en produirait ${newText.length}.`);
+        }
+        if (warnings.length > 0) {
+            const warningEl = document.createElement('p');
+            warningEl.textContent = `${warnings.join(' ')} La limite de Geocaching.com est de `
+                + `${GC_PERSONAL_NOTE_MAX_CHARS} caractères : l'envoi sera refusé.`;
+            warningEl.style.margin = '0';
+            warningEl.style.color = 'var(--theia-errorForeground)';
+            container.appendChild(warningEl);
+        }
 
         return container;
     }

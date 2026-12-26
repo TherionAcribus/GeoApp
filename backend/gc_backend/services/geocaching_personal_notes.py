@@ -12,6 +12,11 @@ from .geocaching_logs import GeocachingLogsClient
 logger = logging.getLogger(__name__)
 
 
+# Limite de la note personnelle Geocaching.com, documentée par les clients
+# tiers (Cachly, c:geo) : au-delà, GC.com tronque ou rejette.
+GC_PERSONAL_NOTE_MAX_CHARS = 2500
+
+
 class PersonalNoteFetchError(RuntimeError):
     """La page GC.com n'a pas pu être récupérée (réseau, HTTP, cache introuvable).
 

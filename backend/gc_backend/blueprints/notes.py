@@ -9,7 +9,11 @@ from sqlalchemy.orm import selectinload
 from ..database import db
 from ..geocaches.models import Geocache, Note, GeocacheNote
 from ..geocaches.archive_service import ArchiveService
-from ..services.geocaching_personal_notes import GeocachingPersonalNotesClient, PersonalNoteFetchError
+from ..services.geocaching_personal_notes import (
+    GC_PERSONAL_NOTE_MAX_CHARS,
+    GeocachingPersonalNotesClient,
+    PersonalNoteFetchError,
+)
 from ..utils.dates import isoformat_utc
 
 bp = Blueprint("notes", __name__)
@@ -298,6 +302,14 @@ def sync_note_to_geocaching(note_id: int):
         else:
             payload_content = note.content or ""
 
+        if len(payload_content) > GC_PERSONAL_NOTE_MAX_CHARS:
+            return jsonify({
+                "error": (
+                    f"La note dépasse la limite de {GC_PERSONAL_NOTE_MAX_CHARS} caractères de Geocaching.com "
+                    f"({len(payload_content)} caractères) — raccourcissez-la avant l'envoi."
+                )
+            }), 400
+
         client = GeocachingPersonalNotesClient()
         result = client.update_personal_note(geocache.gc_code, payload_content)
         if not result.get('ok'):
@@ -345,6 +357,14 @@ def sync_personal_note_to_geocaching(geocache_id: int):
             payload_content = data.get("content") or ""
         else:
             payload_content = geocache.gc_personal_note or ""
+
+        if len(payload_content) > GC_PERSONAL_NOTE_MAX_CHARS:
+            return jsonify({
+                "error": (
+                    f"La note dépasse la limite de {GC_PERSONAL_NOTE_MAX_CHARS} caractères de Geocaching.com "
+                    f"({len(payload_content)} caractères) — raccourcissez-la avant l'envoi."
+                )
+            }), 400
 
         client = GeocachingPersonalNotesClient()
         result = client.update_personal_note(geocache.gc_code, payload_content)

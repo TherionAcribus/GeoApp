@@ -1,3 +1,7 @@
+/** Limite de la note personnelle Geocaching.com (documentée par les clients
+ * tiers) : au-delà, GC.com tronque ou rejette. Le backend refuse l'envoi. */
+export const GC_PERSONAL_NOTE_MAX_CHARS = 2500;
+
 export type HypothesisType = 'hypothesis' | 'hypothesis_validated' | 'hypothesis_rejected';
 export type GeocacheNoteType = 'user' | 'system' | 'clue' | 'calculation' | 'result' | HypothesisType;
 

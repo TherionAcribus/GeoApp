@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { GeocacheNoteDto, GeocacheNoteType, HypothesisType } from './geocache-notes-types';
+import { GC_PERSONAL_NOTE_MAX_CHARS, GeocacheNoteDto, GeocacheNoteType, HypothesisType } from './geocache-notes-types';
 import {
     CATEGORIES,
     Category,
@@ -597,7 +597,7 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                         footer={
                             <div className='geo-carnet__edit-footer'>
                                 <span className='geo-carnet__meta'>
-                                    {props.editingGcNoteContent.length} / 2500 caractères
+                                    {props.editingGcNoteContent.length} / {GC_PERSONAL_NOTE_MAX_CHARS} caractères
                                 </span>
                                 <div className='geo-carnet__edit-buttons'>
                                     <button
@@ -608,7 +608,7 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                                     </button>
                                     <button
                                         onClick={props.onSaveGcNote}
-                                        disabled={props.isSavingGcNote || props.editingGcNoteContent.length > 2500}
+                                        disabled={props.isSavingGcNote || props.editingGcNoteContent.length > GC_PERSONAL_NOTE_MAX_CHARS}
                                         className='geo-carnet__action geo-carnet__action--primary'
                                     >
                                         <span className={`codicon ${props.isSavingGcNote ? 'codicon-loading codicon-modifier-spin' : 'codicon-cloud-upload'}`} aria-hidden='true' />

@@ -2388,7 +2388,8 @@ export class DocActionToolsManager implements FrontendApplicationContribution {
                 name: 'aide_push_note_to_geocaching',
                 description: 'Envoie du contenu vers la note personnelle Geocaching.com d\'une géocache (accès réseau). ' +
                     'note_id = pousser une note applicative (ids via aide_list_notes) ; content = texte arbitraire ' +
-                    '(ex: coordonnées résolues). Par défaut la note perso GC.com est REMPLACÉE ; append=true l\'ajoute à la suite.',
+                    '(ex: coordonnées résolues). Par défaut la note perso GC.com est REMPLACÉE ; append=true l\'ajoute à la suite. ' +
+                    'La note perso GC.com est limitée à 2500 caractères : au-delà l\'envoi est refusé.',
                 providerName: DocActionToolsManager.PROVIDER_NAME,
                 parameters: buildParams({
                     geocache_id: { type: 'number', description: 'ID de la géocache (ou utiliser gc_code).', required: false },
