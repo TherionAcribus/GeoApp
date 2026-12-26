@@ -174,7 +174,7 @@ def test_sync_personal_note_to_geocaching_pushes_content(client, seeded_geocache
         def update_personal_note(self, gc_code, note):
             pushed['gc_code'] = gc_code
             pushed['note'] = note
-            return True
+            return {'ok': True}
 
     monkeypatch.setattr('gc_backend.blueprints.notes.GeocachingPersonalNotesClient', lambda: _FakeClient())
 
@@ -194,7 +194,7 @@ def test_sync_personal_note_to_geocaching_allows_empty_content(client, seeded_ge
     class _FakeClient:
         def update_personal_note(self, gc_code, note):
             pushed['note'] = note
-            return True
+            return {'ok': True}
 
     monkeypatch.setattr('gc_backend.blueprints.notes.GeocachingPersonalNotesClient', lambda: _FakeClient())
 
@@ -375,3 +375,20 @@ def test_sync_from_geocaching_timestamp_carries_utc_suffix(client, seeded_geocac
     # Le GET des notes expose les mêmes champs, relus depuis SQLite.
     data = client.get(f'/api/geocaches/{seeded_geocache}/notes').get_json()
     assert data['gc_personal_note_synced_at'].endswith('+00:00')
+
+
+def test_sync_to_geocaching_surfaces_failure_reason(client, seeded_geocache, monkeypatch):
+    """Un push refusé par GC.com (session expirée) renvoie 502 avec la raison,
+    et n'écrit rien en base."""
+    class _RefusingClient:
+        def update_personal_note(self, gc_code, note):
+            return {'ok': False, 'error': 'redirection vers la page de connexion'}
+
+    monkeypatch.setattr('gc_backend.blueprints.notes.GeocachingPersonalNotesClient', lambda: _RefusingClient())
+
+    resp = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes/sync-to-geocaching',
+        json={'content': 'note'},
+    )
+    assert resp.status_code == 502
+    assert 'redirection' in resp.get_json()['error']

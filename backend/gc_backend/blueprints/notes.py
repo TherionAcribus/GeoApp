@@ -299,9 +299,10 @@ def sync_note_to_geocaching(note_id: int):
             payload_content = note.content or ""
 
         client = GeocachingPersonalNotesClient()
-        ok = client.update_personal_note(geocache.gc_code, payload_content)
-        if not ok:
-            return jsonify({"error": "Failed to update personal note on Geocaching.com"}), 502
+        result = client.update_personal_note(geocache.gc_code, payload_content)
+        if not result.get('ok'):
+            detail = result.get('error') or 'erreur inconnue'
+            return jsonify({"error": f"Echec de l'envoi vers Geocaching.com : {detail}"}), 502
 
         geocache.gc_personal_note = payload_content
         geocache.gc_personal_note_last_pushed_at = datetime.now(timezone.utc)
@@ -346,9 +347,10 @@ def sync_personal_note_to_geocaching(geocache_id: int):
             payload_content = geocache.gc_personal_note or ""
 
         client = GeocachingPersonalNotesClient()
-        ok = client.update_personal_note(geocache.gc_code, payload_content)
-        if not ok:
-            return jsonify({"error": "Failed to update personal note on Geocaching.com"}), 502
+        result = client.update_personal_note(geocache.gc_code, payload_content)
+        if not result.get('ok'):
+            detail = result.get('error') or 'erreur inconnue'
+            return jsonify({"error": f"Echec de l'envoi vers Geocaching.com : {detail}"}), 502
 
         geocache.gc_personal_note = payload_content
         geocache.gc_personal_note_last_pushed_at = datetime.now(timezone.utc)

@@ -104,3 +104,79 @@ def test_personal_note_raises_on_404():
     client = GeocachingPersonalNotesClient(session=_NotFoundSession())
     with pytest.raises(PersonalNoteFetchError):
         client.get_personal_note('GCXXX')
+
+
+def _make_post_session(status_code: int, body: str, content_type: str = 'application/json'):
+    """Session factice pour tester update_personal_note : enregistre les
+    kwargs du POST et répond ce qu'on lui a demandé. Le userToken est fourni
+    en court-circuitant GeocachingLogsClient."""
+
+    class _Resp:
+        def __init__(self):
+            self.status_code = status_code
+            self.text = body
+            self.headers = {'Content-Type': content_type, 'Location': 'https://www.geocaching.com/account/signin'}
+
+        def json(self):
+            import json as _json
+            return _json.loads(self.text)
+
+    class _Session:
+        def __init__(self):
+            self.post_kwargs = None
+            self.headers = {}
+
+        def post(self, url, json=None, headers=None, timeout=None, **kwargs):
+            self.post_kwargs = {'url': url, 'json': json, 'kwargs': kwargs}
+            return _Resp()
+
+    return _Session()
+
+
+def _push_client(session, monkeypatch):
+    import gc_backend.services.geocaching_personal_notes as mod
+
+    client = GeocachingPersonalNotesClient(session=session)
+    monkeypatch.setattr(client, '_get_user_token', lambda gc_code: 'TOKEN')
+    return client
+
+
+def test_update_note_returns_result_dict(monkeypatch):
+    session = _make_post_session(200, '{"d": null}')
+    client = _push_client(session, monkeypatch)
+    result = client.update_personal_note('GCXXX', 'ma note')
+    assert isinstance(result, dict)
+    assert result['ok'] is True
+
+
+def test_update_note_redirect_is_failure(monkeypatch):
+    """Une redirection (session expirée → page de login) ne doit pas compter
+    comme un succès, et les redirections ne doivent pas être suivies."""
+    session = _make_post_session(302, '')
+    client = _push_client(session, monkeypatch)
+    result = client.update_personal_note('GCXXX', 'ma note')
+    assert result['ok'] is False
+    assert session.post_kwargs['kwargs'].get('allow_redirects') is False
+
+
+def test_update_note_html_response_is_failure(monkeypatch):
+    """HTTP 200 avec une page HTML (login ou erreur ASP.NET) : la note n'a
+    pas été enregistrée malgré le statut."""
+    session = _make_post_session(200, '<html><body><h1>Sign in</h1></body></html>', content_type='text/html')
+    client = _push_client(session, monkeypatch)
+    result = client.update_personal_note('GCXXX', 'ma note')
+    assert result['ok'] is False
+
+
+def test_update_note_network_error_is_failure(monkeypatch):
+    import requests as _req
+
+    class _OfflineSession:
+        headers = {}
+
+        def post(self, *a, **k):
+            raise _req.ConnectionError('offline')
+
+    client = _push_client(_OfflineSession(), monkeypatch)
+    result = client.update_personal_note('GCXXX', 'ma note')
+    assert result['ok'] is False

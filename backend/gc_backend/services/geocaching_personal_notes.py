@@ -36,15 +36,25 @@ class GeocachingPersonalNotesClient:
         client = GeocachingLogsClient(session=self.session)
         return client._get_user_token(gc_code)  # type: ignore[attr-defined]
 
-    def update_personal_note(self, gc_code: str, note: str) -> bool:
+    def update_personal_note(self, gc_code: str, note: str) -> dict:
+        """Envoie la note vers GC.com. Retourne ``{'ok': bool, 'error': str|None}``.
+
+        Un HTTP 200 ne suffit pas à déclarer le succès : une session expirée
+        fait rediriger vers la page de connexion, ce qui — redirections
+        suivies — se présente comme un 200 HTML trompeur alors que la note
+        n'a jamais été enregistrée. D'où : redirections non suivies et 3xx
+        rejetés, et toute réponse HTML considérée comme un échec (un page
+        method ASP.NET répond du JSON en cas de succès). Même convention de
+        retour que `GeocachingPushCoordinatesClient`.
+        """
         gc_code = gc_code.strip().upper()
         if not gc_code:
-            return False
+            return {'ok': False, 'error': 'Code GC manquant'}
 
         token = self._get_user_token(gc_code)
         if not token:
             logger.error("Could not get userToken for %s", gc_code)
-            return False
+            return {'ok': False, 'error': f"Impossible d'obtenir le userToken pour {gc_code} — vérifiez la connexion à Geocaching.com"}
 
         url = "https://www.geocaching.com/seek/cache_details.aspx/SetUserCacheNote"
         payload = {
@@ -62,11 +72,23 @@ class GeocachingPersonalNotesClient:
 
         try:
             logger.info("Updating personal note on Geocaching.com for %s", gc_code)
-            resp = self.session.post(url, json=payload, headers=headers, timeout=30)
+            resp = self.session.post(url, json=payload, headers=headers, timeout=30, allow_redirects=False)
             logger.debug("SetUserCacheNote status=%s", resp.status_code)
+
+            if 300 <= resp.status_code < 400:
+                location = resp.headers.get('Location', '')
+                logger.error("SetUserCacheNote redirected for %s -> %s", gc_code, location)
+                return {'ok': False, 'error': 'Requête rejetée par Geocaching.com (redirection — la connexion à Geocaching.com a probablement expiré)'}
+
             if resp.status_code != 200:
                 logger.error("SetUserCacheNote failed for %s: status=%s", gc_code, resp.status_code)
-                return False
+                return {'ok': False, 'error': f'Geocaching.com a répondu HTTP {resp.status_code}'}
+
+            content_type = (resp.headers.get('Content-Type') or '').lower()
+            body = (resp.text or '').lstrip()
+            if 'html' in content_type or body.startswith('<'):
+                logger.error("SetUserCacheNote returned HTML for %s: %r", gc_code, body[:200])
+                return {'ok': False, 'error': "Geocaching.com a répondu une page HTML au lieu d'un accusé JSON — la connexion a probablement expiré"}
 
             try:
                 data = resp.json()
@@ -74,10 +96,10 @@ class GeocachingPersonalNotesClient:
             except Exception:  # pragma: no cover
                 data = None
 
-            return True
-        except requests.RequestException as e:  # pragma: no cover
+            return {'ok': True}
+        except requests.RequestException as e:
             logger.error("Failed to update personal note for %s: %s", gc_code, e)
-            return False
+            return {'ok': False, 'error': str(e)}
 
     def get_personal_note(self, gc_code: str) -> str | None:
         gc_code = gc_code.strip().upper()
