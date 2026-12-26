@@ -192,9 +192,18 @@ const NoteItem = React.memo(function NoteItem(props: NoteItemProps): React.JSX.E
     const updatedRelative = formatRelativeDateTime(note.updated_at);
     const isModified = note.updated_at && note.updated_at !== note.created_at;
 
+    // Retour visuel de la copie : l'icône passe en coche un instant.
+    const [copied, setCopied] = React.useState(false);
+    const copyTimerRef = React.useRef<number | undefined>(undefined);
+    React.useEffect(() => () => window.clearTimeout(copyTimerRef.current), []);
+
     const handleCopy = (): void => {
         if (note.content) {
-            void navigator.clipboard.writeText(note.content);
+            void navigator.clipboard.writeText(note.content).then(() => {
+                setCopied(true);
+                window.clearTimeout(copyTimerRef.current);
+                copyTimerRef.current = window.setTimeout(() => setCopied(false), 1500);
+            });
         }
     };
 
@@ -222,10 +231,10 @@ const NoteItem = React.memo(function NoteItem(props: NoteItemProps): React.JSX.E
                     <button
                         onClick={handleCopy}
                         className='geo-carnet__action'
-                        title='Copier le contenu de la note'
-                        aria-label='Copier le contenu de la note'
+                        title={copied ? 'Copié !' : 'Copier le contenu de la note'}
+                        aria-label={copied ? 'Contenu copié' : 'Copier le contenu de la note'}
                     >
-                        <span className='codicon codicon-copy' aria-hidden='true' />
+                        <span className={`codicon ${copied ? 'codicon-check geo-carnet__copied' : 'codicon-copy'}`} aria-hidden='true' />
                     </button>
                     {isUserNote ? (
                         <button

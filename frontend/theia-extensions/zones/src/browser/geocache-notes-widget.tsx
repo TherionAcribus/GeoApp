@@ -26,6 +26,19 @@ interface SearchableContent {
     text: string;
     element?: HTMLElement;
 }
+
+/** Brouillon persisté en localStorage, par géocache : survit au rechargement
+ * de l'application. Ignoré au-delà de quelques jours. */
+interface CarnetDraft {
+    savedAt: number;
+    newNoteContent?: string;
+    newNoteType?: GeocacheNoteType;
+    editingNoteId?: number;
+    editingContent?: string;
+    editingType?: GeocacheNoteType;
+    isEditingGcNote?: boolean;
+    editingGcNoteContent?: string;
+}
 interface SearchMatch {
     index: number;
     contentId: string;
@@ -152,6 +165,79 @@ export class GeocacheNotesWidget extends ReactWidget {
         this.addClass('theia-geocache-notes-widget');
     }
 
+    protected static readonly DRAFT_TTL_MS = 7 * 24 * 3600 * 1000;
+
+    /**
+     * Persiste le brouillon dans localStorage. Appelé depuis update() — point
+     * de passage obligé de toutes les mutations d'état du widget — ce qui
+     * garantit qu'aucun chemin de saisie ne peut être oublié. Le coût est
+     * négligeable : quelques centaines d'octets par frappe.
+     */
+    override update(): void {
+        this.persistDraft();
+        super.update();
+    }
+
+    protected persistDraft(): void {
+        if (typeof localStorage === 'undefined' || !this.geocacheId) {
+            return;
+        }
+        const key = `geoapp.carnet.draft.${this.geocacheId}`;
+        try {
+            const hasDraft = this.newNoteContent.trim().length > 0
+                || this.editingNoteId !== undefined
+                || this.isEditingGcNote;
+            if (!hasDraft) {
+                localStorage.removeItem(key);
+                return;
+            }
+            const draft: CarnetDraft = {
+                savedAt: Date.now(),
+                newNoteContent: this.newNoteContent,
+                newNoteType: this.newNoteType,
+                editingNoteId: this.editingNoteId,
+                editingContent: this.editingContent,
+                editingType: this.editingType,
+                isEditingGcNote: this.isEditingGcNote,
+                editingGcNoteContent: this.editingGcNoteContent,
+            };
+            localStorage.setItem(key, JSON.stringify(draft));
+        } catch {
+            // Quota ou sérialisation : le brouillon est un confort, jamais une erreur.
+        }
+    }
+
+    protected restoreDraft(): void {
+        if (typeof localStorage === 'undefined' || !this.geocacheId) {
+            return;
+        }
+        const key = `geoapp.carnet.draft.${this.geocacheId}`;
+        try {
+            const raw = localStorage.getItem(key);
+            if (!raw) {
+                return;
+            }
+            const draft = JSON.parse(raw) as CarnetDraft;
+            if (!draft.savedAt || Date.now() - draft.savedAt > GeocacheNotesWidget.DRAFT_TTL_MS) {
+                localStorage.removeItem(key);
+                return;
+            }
+            this.newNoteContent = draft.newNoteContent || '';
+            this.newNoteType = draft.newNoteType || 'user';
+            if (draft.editingNoteId !== undefined) {
+                this.editingNoteId = draft.editingNoteId;
+                this.editingContent = draft.editingContent || '';
+                this.editingType = draft.editingType || 'user';
+            }
+            if (draft.isEditingGcNote) {
+                this.isEditingGcNote = true;
+                this.editingGcNoteContent = draft.editingGcNoteContent || '';
+            }
+        } catch {
+            // JSON corrompu ou illisible : on repart d'un brouillon vide.
+        }
+    }
+
     /** Ajoute un extrait au brouillon de nouvelle note (sans écraser le texte existant, sans sauvegarder). */
     private appendExcerpt(text?: string): void {
         if (!text?.trim()) {
@@ -173,18 +259,16 @@ export class GeocacheNotesWidget extends ReactWidget {
             return;
         }
 
-        // Avant d'écraser l'état, on protège un brouillon en cours de saisie ou d'édition :
-        // resetWidgetState() vide newNoteContent / editing* sans confirmation.
-        if (this.hasUnsavedDraft() && !(await this.confirmDiscardDraft())) {
-            return;
-        }
-
-        // loadNotes() owns the cancellation token: it bumps loadRequestToken on each call,
-        // which invalidates any in-flight load from the previously selected geocache.
+        // Pas de confirmation d'abandon de brouillon : il est persisté en
+        // continu dans localStorage et restauré au retour sur cette géocache,
+        // changer de cache ne fait plus rien perdre.
         this.geocacheId = params.geocacheId;
         this.geocacheCode = params.gcCode;
         this.geocacheName = params.name;
         this.resetWidgetState();
+        // Restaurer avant tout update() : un rendu intermédiaire avec l'état
+        // vide persisterait cet état vide par-dessus le brouillon sauvegardé.
+        this.restoreDraft();
         this.title.label = params.gcCode ? `Carnet · ${params.gcCode}` : 'Carnet de résolution';
         this.appendExcerpt(params.excerpt);
 
@@ -204,32 +288,6 @@ export class GeocacheNotesWidget extends ReactWidget {
         if (this.notesController.getGcPersonalNoteAutoSyncMode() === 'onNotesOpen') {
             void this.syncFromGeocaching(true);
         }
-    }
-
-    protected hasUnsavedDraft(): boolean {
-        // Nouvelle note en cours de saisie (non vide après trim).
-        if (this.newNoteContent.trim().length > 0) {
-            return true;
-        }
-        // Édition d'une note existante en cours.
-        if (this.editingNoteId !== undefined && this.editingContent.trim().length > 0) {
-            return true;
-        }
-        // Édition directe de la note GC.com en cours (contenu modifié vs original).
-        if (this.isEditingGcNote && this.editingGcNoteContent !== (this.gcPersonalNote || '')) {
-            return true;
-        }
-        return false;
-    }
-
-    protected async confirmDiscardDraft(): Promise<boolean> {
-        const dialog = new ConfirmDialog({
-            title: 'Abandonner le brouillon ?',
-            msg: 'Une note est en cours de saisie. Changer de géocache abandonnera les modifications non enregistrées. Continuer ?',
-            ok: 'Abandonner et changer',
-            cancel: Dialog.CANCEL
-        });
-        return dialog.open();
     }
 
     protected resetWidgetState(): void {

@@ -205,6 +205,16 @@ Les boutons « Valider » / « Ecarter » d'une hypothese en cours — et « Rou
 
 La vue propose : un selecteur de **categorie** (toutes/notes libres/indices/hypotheses/calculs/resultats/systeme, avec compteurs — « Systeme » n'apparait que s'il existe de telles notes), un sous-filtre d'**etat** quand la categorie Hypotheses est active (en cours/validees/ecartees), et une **recherche** plein texte insensible a la casse et aux accents (`noteMatchesQuery`) sur le contenu et le label. Une note en cours d'edition reste montee quel que soit le filtre : filtrer ne doit jamais faire perdre une saisie.
 
+## Persistance du brouillon
+
+Le brouillon du carnet (nouvelle note en cours de saisie, edition d'une note existante, edition de la note GC.com) est **persiste en continu dans localStorage**, cle `geoapp.carnet.draft.<geocacheId>`. Point d'accrochage unique : `update()` du widget est override (`persistDraft()` puis `super.update()`) — toute mutation d'etat passe par la, aucun chemin de saisie ne peut etre oublie.
+
+- **Restauration** : dans `setGeocache`, juste apres `resetWidgetState()` et avant tout `update()` — sinon un rendu intermediaire a l'etat vide persisterait cet etat vide par-dessus le brouillon sauvegarde.
+- **Expiration** : un brouillon de plus de 7 jours est ignore et supprime a la lecture.
+- **Nettoyage automatique** : quand il n'y a plus rien a sauvegarder (note creee, edition enregistree ou annulee), la cle est retiree — le succes d'une sauvegarde vide naturellement le brouillon correspondant.
+- **Changement de cache** : plus de confirmation « Abandonner le brouillon ? » — le brouillon persiste par cache et est restaure au retour, changer de cache ne fait plus rien perdre.
+- Le brouillon est un confort, jamais une erreur : quota depasse ou JSON corrompu sont ignores silencieusement.
+
 ## Filet de securite : historique des versions
 
 GC.com ne conserve **aucun historique** de la note personnelle, et la suppression/modification d'une note du carnet etait definitive. Le backend archive donc automatiquement toute version avant destruction :

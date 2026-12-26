@@ -157,6 +157,7 @@
 .geo-carnet__status--hypothesis_rejected { color: var(--theia-charts-red, var(--theia-descriptionForeground)); }
 
 .geo-carnet__content { font-size: 13px; overflow-wrap: anywhere; }
+.geo-carnet__copied { color: var(--theia-charts-green); }
 .geo-carnet__hyp-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 
 /* Section GC.com : distincte, en bas du carnet */
