@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import logging
 import re
+from html import unescape
 from typing import Optional
 
 import requests
@@ -135,12 +137,13 @@ class GeocachingPersonalNotesClient:
                 text = re.sub(r"</p\s*>", "\n\n", text, flags=re.IGNORECASE)
                 text = re.sub(r"</(?:div|li|tr)>", "\n", text, flags=re.IGNORECASE)
                 text = re.sub(r"<[^>]+>", "", text)
-                text = text.replace("&nbsp;", " ")
-                text = text.replace("&amp;", "&")
-                text = text.replace("&lt;", "<")
-                text = text.replace("&gt;", ">")
-                text = text.replace("&quot;", '"')
-                text = text.replace("&#39;", "'")
+                # html.unescape couvre toutes les entités (&eacute;, &#233;,
+                # &ccedil;, ...) en une seule passe — sans re-décoder ce qui ne
+                # doit pas l'être (« &amp;lt; » devient « &lt; », pas « < »).
+                text = unescape(text)
+                # &nbsp; devient U+00A0 : normalisé en espace simple pour que
+                # le collapse ci-dessous le traite comme les autres espaces.
+                text = text.replace("\xa0", " ")
                 # Normalisation type HTML : on collapse les espaces/tabs inline
                 # (sans toucher aux \n qu'on vient de réintroduire depuis <br>/balises bloc).
                 text = re.sub(r"[ \t]+", " ", text)
@@ -200,10 +203,13 @@ class GeocachingPersonalNotesClient:
                 json_match = re.search(pattern, html, re.IGNORECASE)
                 if json_match:
                     raw = json_match.group(1)
-                    # Décoder les séquences d'échappement JSON simples (\n, \" ...)
+                    # json.loads décode correctement les échappements JSON
+                    # (newline, é, ...) sans toucher aux caractères UTF-8 en
+                    # clair — contrairement à unicode_escape qui les interprétait
+                    # en latin-1 et transformait « é » en « Ã© ».
                     try:
-                        text = bytes(raw, "utf-8").decode("unicode_escape")
-                    except Exception:
+                        text = json.loads(f'"{raw}"')
+                    except ValueError:
                         text = raw
                     cleaned = _clean_note_text(text)
                     logger.debug(

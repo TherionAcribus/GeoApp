@@ -180,3 +180,57 @@ def test_update_note_network_error_is_failure(monkeypatch):
     client = _push_client(_OfflineSession(), monkeypatch)
     result = client.update_personal_note('GCXXX', 'ma note')
     assert result['ok'] is False
+
+
+def test_personal_note_decodes_extended_entities():
+    """Au-delà des six entités de base : &eacute; &#233; &ccedil; &egrave;
+    doivent être décodées — les notes françaises en sont pleines."""
+    html = (
+        '<html><body>'
+        '<div id="srOnlyCacheNote">For&ecirc;t de Broc&eacute;liande &#233;t&eacute; &#199a</div>'
+        '</body></html>'
+    )
+    assert _extract_note(html) == 'Forêt de Brocéliande été Ça'
+
+
+def test_personal_note_entity_decoding_is_single_pass():
+    """`&amp;lt;` doit donner le texte `&lt;` (l'utilisateur avait écrit
+    littéralement « &lt; »), pas `<`."""
+    html = (
+        '<html><body>'
+        '<div id="srOnlyCacheNote">&amp;lt;indice&amp;gt;</div>'
+        '</body></html>'
+    )
+    assert _extract_note(html) == '&lt;indice&gt;'
+
+
+def test_personal_note_nbsp_collapses_like_space():
+    html = (
+        '<html><body>'
+        '<div id="srOnlyCacheNote">Mot&nbsp;&nbsp;&nbsp;suivant</div>'
+        '</body></html>'
+    )
+    assert _extract_note(html) == 'Mot suivant'
+
+
+def test_personal_note_json_fallback_preserves_accents():
+    """Le repli JSON ne doit pas passer par unicode_escape, qui interprète
+    les octets UTF-8 comme du latin-1 et transforme « é » en « Ã© »."""
+    html = (
+        '<html><body><script>'
+        r'window.data = {"cacheNote": "Coordonn\u00e9es \u00e0 v\u00e9rifier : pr\u00e8s du h\u00eatre"};'
+        '</script></body></html>'
+    )
+    assert _extract_note(html) == 'Coordonnées à vérifier : près du hêtre'
+
+
+def test_personal_note_json_fallback_preserves_utf8_accents():
+    """Cas plus courant : les accents sont déjà en clair (UTF-8) dans la
+    chaîne JSON, sans échappement — ils doivent survivre aussi."""
+    html = (
+        '<html><body><script>'
+        'window.data = {"cacheNote": "Forêt : hêtre centenaire, allée principale"};'
+        '</script></body></html>'
+    )
+    result = _extract_note(html)
+    assert result == 'Forêt : hêtre centenaire, allée principale'
