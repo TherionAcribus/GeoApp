@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 from ..database import db
 from ..geocaches.models import Geocache, Note, GeocacheNote
 from ..geocaches.archive_service import ArchiveService
-from ..services.geocaching_personal_notes import GeocachingPersonalNotesClient
+from ..services.geocaching_personal_notes import GeocachingPersonalNotesClient, PersonalNoteFetchError
 
 bp = Blueprint("notes", __name__)
 logger = logging.getLogger(__name__)
@@ -238,7 +238,14 @@ def sync_notes_from_geocaching(geocache_id: int):
             )
 
         client = GeocachingPersonalNotesClient()
-        note_text = client.get_personal_note(geocache.gc_code)
+        try:
+            note_text = client.get_personal_note(geocache.gc_code)
+        except PersonalNoteFetchError as e:
+            # Une lecture impossible ne doit jamais effacer le cache local : la
+            # note stockée est la seule copie fiable tant que GC.com n'a pas
+            # répondu. On signale l'échec au lieu de réussir en silence.
+            logger.warning("Personal note fetch failed for %s: %s", geocache.gc_code, e)
+            return jsonify({"error": f"Impossible de récupérer la note sur Geocaching.com : {e}"}), 502
 
         geocache.gc_personal_note = note_text
         geocache.gc_personal_note_synced_at = datetime.now(timezone.utc)

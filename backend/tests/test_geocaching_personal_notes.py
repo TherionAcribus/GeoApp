@@ -72,3 +72,35 @@ def test_personal_note_collapses_excess_blank_lines():
 def test_personal_note_returns_none_when_absent():
     html = '<html><body><div>rien ici</div></body></html>'
     assert _extract_note(html) is None
+
+
+def test_personal_note_raises_on_network_error():
+    import pytest
+    import requests
+
+    from gc_backend.services.geocaching_personal_notes import PersonalNoteFetchError
+
+    class _OfflineSession:
+        def get(self, url, headers=None, timeout=None):
+            raise requests.ConnectionError('offline')
+
+    client = GeocachingPersonalNotesClient(session=_OfflineSession())
+    with pytest.raises(PersonalNoteFetchError):
+        client.get_personal_note('GCXXX')
+
+
+def test_personal_note_raises_on_404():
+    import pytest
+
+    from gc_backend.services.geocaching_personal_notes import PersonalNoteFetchError
+
+    class _NotFoundResponse(_FakeResponse):
+        status_code = 404
+
+    class _NotFoundSession:
+        def get(self, url, headers=None, timeout=None):
+            return _NotFoundResponse('<html></html>')
+
+    client = GeocachingPersonalNotesClient(session=_NotFoundSession())
+    with pytest.raises(PersonalNoteFetchError):
+        client.get_personal_note('GCXXX')

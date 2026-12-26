@@ -287,3 +287,30 @@ def test_update_note_invalid_type_does_not_mutate_content(client, seeded_geocach
     fetched = client.get(f'/api/geocaches/{seeded_geocache}/notes').get_json()['notes']
     assert fetched[0]['content'] == 'Original'
     assert fetched[0]['note_type'] == 'hypothesis'
+
+
+def test_sync_from_geocaching_failure_preserves_cached_note(client, app, seeded_geocache, monkeypatch):
+    """Une erreur reseau lors de l'import ne doit ni effacer la note en cache,
+    ni reussir en silence : 502 et BDD inchangee."""
+    from gc_backend.database import db
+    from gc_backend.geocaches.models import Geocache
+    from gc_backend.services.geocaching_personal_notes import PersonalNoteFetchError
+
+    class _FailingClient:
+        def get_personal_note(self, gc_code):
+            raise PersonalNoteFetchError('connexion impossible')
+
+    monkeypatch.setattr('gc_backend.blueprints.notes.GeocachingPersonalNotesClient', lambda: _FailingClient())
+
+    with app.app_context():
+        geocache = db.session.get(Geocache, seeded_geocache)
+        geocache.gc_personal_note = 'Note prealablement synchronisee'
+        db.session.commit()
+
+    resp = client.post(f'/api/geocaches/{seeded_geocache}/notes/sync-from-geocaching?force=true')
+    assert resp.status_code == 502
+
+    with app.app_context():
+        geocache = db.session.get(Geocache, seeded_geocache)
+        assert geocache.gc_personal_note == 'Note prealablement synchronisee'
+        assert geocache.gc_personal_note_synced_at is None

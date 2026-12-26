@@ -12,6 +12,15 @@ from .geocaching_logs import GeocachingLogsClient
 logger = logging.getLogger(__name__)
 
 
+class PersonalNoteFetchError(RuntimeError):
+    """La page GC.com n'a pas pu être récupérée (réseau, HTTP, cache introuvable).
+
+    Distinct du cas « aucune note sur la page » (retour `None`) : une erreur de
+    lecture ne doit jamais être interprétée comme une note absente, sinon le
+    cache local serait effacé à tort.
+    """
+
+
 class GeocachingPersonalNotesClient:
     def __init__(self, session: Optional[requests.Session] = None) -> None:
         # Utiliser la session du service d'authentification centralisé
@@ -84,8 +93,10 @@ class GeocachingPersonalNotesClient:
             logger.info("Fetching personal note from Geocaching.com page for %s", gc_code)
             resp = self.session.get(url, headers=headers, timeout=30)
             if resp.status_code == 404:
+                # Une page introuvable n'est pas une note vide : on ne peut pas
+                # savoir ce que GC.com contient, donc on refuse de trancher.
                 logger.warning("Geocache %s not found (404) when fetching personal note", gc_code)
-                return None
+                raise PersonalNoteFetchError(f"Geocache {gc_code} introuvable sur Geocaching.com (404)")
             resp.raise_for_status()
 
             html = resp.text or ""
@@ -192,6 +203,8 @@ class GeocachingPersonalNotesClient:
                 logger.warning("Personal note not found and 'cacheNote' substring absent for %s", gc_code)
 
             return None
-        except requests.RequestException as e:  # pragma: no cover
+        except PersonalNoteFetchError:
+            raise
+        except requests.RequestException as e:
             logger.error("Failed to fetch personal note for %s: %s", gc_code, e)
-            return None
+            raise PersonalNoteFetchError(f"Impossible de lire la page de {gc_code} sur Geocaching.com") from e

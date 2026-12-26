@@ -94,14 +94,14 @@ Toutes les routes renvoient du JSON. Les erreurs serveur sont `500 { error }`.
 - **Creation** (`POST .../notes`) : `content` requis (sinon `400`). `note_type` defaut `user`, `source` defaut `user`. Apres commit, `ArchiveService.sync_from_geocache(geocache)` met a jour le snapshot d'archive. Reponse `201 { note, geocache_id }`.
 - **Edition** (`PUT /api/notes/<id>`) : refusee si `note.source != 'user'` (`400 Only user notes can be edited`). Resynchronise l'archive de **toutes** les geocaches liees a la note.
 - **Suppression** : retire d'abord les lignes `GeocacheNote` (liaisons) puis la `Note`. Reponse `{ deleted: true }`.
-- **Import GC.com** : requiert `gc_code` (sinon `400`). Ecrit `gc_personal_note` + `gc_personal_note_synced_at`.
+- **Import GC.com** : requiert `gc_code` (sinon `400`). Ecrit `gc_personal_note` + `gc_personal_note_synced_at`. **Echec de lecture GC.com -> `502` sans toucher a la base** (voir plus bas) : une page inaccessible n'est pas une note vide.
 - **Push GC.com** : `source == user` requis. `geocacheId` lu dans la query string ; a defaut, la premiere liaison de la note est utilisee. Le corps peut fournir un `content` final (cas `append`/`replace` resolu cote front) ; sinon le contenu de la note est envoye tel quel. Echec GC.com -> `502`. Succes -> ecrit `gc_personal_note` + `gc_personal_note_last_pushed_at`.
 
 ### Codes d'erreur courants
 
 - `400` : `content` manquant / vide, note non editable (source != user), absence de `gc_code`.
 - `404` : geocache ou note inconnue.
-- `502` : echec de l'ecriture sur Geocaching.com.
+- `502` : echec de lecture ou d'ecriture sur Geocaching.com.
 
 ## Integration Geocaching.com
 
@@ -111,7 +111,7 @@ Toutes les routes renvoient du JSON. Les erreurs serveur sont `500 { error }`.
   1. nouveau design : `div#srOnlyCacheNote` / `button#viewCacheNote` ;
   2. ancien design : `<textarea ... cacheNote ...>` ;
   3. patterns JSON integres (`"cacheNote"`, `"UserCacheNote"`, `"PersonalCacheNote"`).
-  Le texte est nettoye (suppression des balises, decodage des entites, normalisation des espaces). `404` GC.com -> `None`.
+  Le texte est nettoye (suppression des balises, decodage des entites, normalisation des espaces). `None` signifie uniquement « page lue, pas de note dessus » ; tout echec de lecture (erreur reseau, HTTP non-200, `404`) leve `PersonalNoteFetchError` — jamais `None` — pour qu'un import rate ne soit pas confondu avec une note absente et n'efface pas le cache local.
 - **Ecriture (`update_personal_note`)** : recupere un `userToken` (via `GeocachingLogsClient`), puis POST `https://www.geocaching.com/seek/cache_details.aspx/SetUserCacheNote` avec `{ dto: { et: <note>, ut: <token> } }`. Renvoie un booleen de succes.
 
 Point d'attention : la lecture depend du **scraping** de la page ; un changement de structure GC.com peut casser l'extraction (d'ou les multiples fallbacks et le logging de diagnostic quand `cacheNote` est present mais non parse).
