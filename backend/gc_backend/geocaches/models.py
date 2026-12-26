@@ -1071,6 +1071,59 @@ class GeocacheNote(db.Model):
     added_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class NoteRevision(db.Model):
+    """
+    Snapshot d'une note du carnet avant modification de contenu ou suppression.
+
+    Filet de sécurité : ni note_id ni geocache_id ne sont des clés étrangères —
+    la révision doit survivre à la suppression de la note, voire de la géocache.
+    """
+    __tablename__ = 'note_revision'
+
+    id = db.Column(db.Integer, primary_key=True)
+    note_id = db.Column(db.Integer, index=True)  # valeur brute : la note peut ne plus exister
+    geocache_id = db.Column(db.Integer, index=True)  # cache liée au moment du snapshot (recréation)
+    kind = db.Column(db.String(20), nullable=False)  # 'edit' ou 'delete'
+    content = db.Column(db.Text, nullable=False)
+    note_type = db.Column(db.String(50), nullable=False)
+    source = db.Column(db.String(50), nullable=False)
+    source_plugin = db.Column(db.String(100))
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), index=True)
+
+    def to_dict(self, note_exists: bool = False) -> dict:
+        return {
+            'id': self.id,
+            'kind': 'note_edit' if self.kind == 'edit' else 'note_delete',
+            'note_id': self.note_id,
+            'note_exists': note_exists,
+            'content': self.content,
+            'note_type': self.note_type,
+            'source': self.source,
+            'created_at': isoformat_utc(self.created_at),
+        }
+
+
+class GeocachePersonalNoteRevision(db.Model):
+    """
+    Version de la note personnelle Geocaching.com archivée avant d'être écrasée
+    par un envoi. GC.com ne conserve aucun historique : c'est le seul filet.
+    """
+    __tablename__ = 'geocache_personal_note_revision'
+
+    id = db.Column(db.Integer, primary_key=True)
+    geocache_id = db.Column(db.Integer, db.ForeignKey('geocache.id'), index=True)
+    content = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), index=True)
+
+    def to_dict(self) -> dict:
+        return {
+            'id': self.id,
+            'kind': 'gc_note',
+            'content': self.content,
+            'created_at': isoformat_utc(self.created_at),
+        }
+
+
 class SolvedGeocacheArchive(db.Model):
     """
     Table d'archive des données de résolution des géocaches.

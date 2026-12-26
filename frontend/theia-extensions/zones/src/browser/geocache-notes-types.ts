@@ -49,3 +49,26 @@ export interface CreateGeocacheNoteInput {
 export type UpdateGeocacheNoteInput =
     | { content: string; note_type?: GeocacheNoteType }
     | { content?: never; note_type: GeocacheNoteType };
+
+/** Element d'historique restauration : version archivee de la note GC.com
+ * ou snapshot d'une note du carnet avant modification/suppression. */
+export interface GeocacheNoteHistoryItem {
+    id: number;
+    kind: 'gc_note' | 'note_edit' | 'note_delete';
+    content: string;
+    created_at: string | null;
+    note_id?: number;
+    note_exists?: boolean;
+    note_type?: string;
+    source?: string;
+}
+
+export interface GeocacheNotesHistoryResponse {
+    geocache_id: number;
+    items: GeocacheNoteHistoryItem[];
+}
+
+export interface RestoreNoteRevisionResponse {
+    note: GeocacheNoteDto;
+    restored: 'updated' | 'recreated';
+}

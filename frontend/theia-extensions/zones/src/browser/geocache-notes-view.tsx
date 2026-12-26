@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { GC_PERSONAL_NOTE_MAX_CHARS, GeocacheNoteDto, GeocacheNoteType, HypothesisType } from './geocache-notes-types';
+import { GC_PERSONAL_NOTE_MAX_CHARS, GeocacheNoteDto, GeocacheNoteHistoryItem, GeocacheNoteType, HypothesisType } from './geocache-notes-types';
 import {
     CATEGORIES,
     Category,
@@ -53,6 +53,12 @@ export interface GeocacheNotesViewProps {
     onEditingGcNoteContentChange: (value: string) => void;
     onSaveGcNote: () => void;
     onHypothesisStatus: (note: GeocacheNoteDto, next: HypothesisType) => void;
+    historyItems: GeocacheNoteHistoryItem[];
+    historyExpanded: boolean;
+    isLoadingHistory: boolean;
+    restoringHistoryId?: number;
+    onToggleHistory: () => void;
+    onRestoreHistoryItem: (item: GeocacheNoteHistoryItem) => void;
 }
 
 // Formatting via Intl (toLocaleString) is relatively costly and timestamps are stable
@@ -407,6 +413,94 @@ const HYPOTHESIS_STATUS_FILTERS: ReadonlyArray<{ id: HypothesisStatusFilter; lab
     { id: 'rejected', label: 'Écartées', match: t => t === 'hypothesis_rejected' },
 ];
 
+function historyItemKind(item: GeocacheNoteHistoryItem): { icon: string; label: string } {
+    if (item.kind === 'gc_note') {
+        return { icon: 'codicon-cloud', label: 'Note Geocaching.com' };
+    }
+    const typeLabel = noteKind({ note_type: item.note_type, source: item.source }).label;
+    return item.kind === 'note_delete'
+        ? { icon: 'codicon-trash', label: `Note supprimée — ${typeLabel}` }
+        : { icon: 'codicon-history', label: `Ancienne version — ${typeLabel}` };
+}
+
+function historyExcerpt(content: string): string {
+    const flat = (content || '').replace(/\s+/g, ' ').trim();
+    return flat.length > 140 ? `${flat.slice(0, 140)}…` : flat;
+}
+
+interface HistorySectionProps {
+    items: GeocacheNoteHistoryItem[];
+    expanded: boolean;
+    isLoading: boolean;
+    restoringId?: number;
+    onToggle: () => void;
+    onRestore: (item: GeocacheNoteHistoryItem) => void;
+}
+
+function HistorySection(props: HistorySectionProps): React.JSX.Element {
+    return (
+        <section className='geo-carnet__history' aria-label='Historique des versions'>
+            <button
+                type='button'
+                className='geo-carnet__history-toggle'
+                onClick={props.onToggle}
+                aria-expanded={props.expanded}
+            >
+                <span className={`codicon ${props.expanded ? 'codicon-chevron-down' : 'codicon-chevron-right'}`} aria-hidden='true' />
+                <span className='codicon codicon-history' aria-hidden='true' />
+                <span>Historique des versions</span>
+                {props.items.length > 0 ? <span className='geo-carnet__history-count'>{props.items.length}</span> : undefined}
+            </button>
+            {props.expanded ? (
+                <div className='geo-carnet__history-body'>
+                    {props.isLoading && props.items.length === 0 ? (
+                        <span className='geo-carnet__meta'>
+                            <span className='codicon codicon-loading codicon-modifier-spin' aria-hidden='true' /> Chargement…
+                        </span>
+                    ) : props.items.length === 0 ? (
+                        <span className='geo-carnet__meta'>
+                            Aucune version archivée. Les versions écrasées ou supprimées seront conservées ici.
+                        </span>
+                    ) : (
+                        props.items.map(item => {
+                            const kind = historyItemKind(item);
+                            const isRestoring = props.restoringId === item.id;
+                            return (
+                                <div key={`${item.kind}-${item.id}`} className='geo-carnet__history-item'>
+                                    <div className='geo-carnet__history-item-head'>
+                                        <span className={`codicon ${kind.icon}`} aria-hidden='true' />
+                                        <span className='geo-carnet__history-item-label'>{kind.label}</span>
+                                        <span className='geo-carnet__meta'>{formatRelativeDateTime(item.created_at)}</span>
+                                    </div>
+                                    <div className='geo-carnet__history-excerpt' title={item.content}>
+                                        {historyExcerpt(item.content)}
+                                    </div>
+                                    <div>
+                                        <button
+                                            type='button'
+                                            className='geo-carnet__action geo-carnet__action--labelled'
+                                            disabled={props.restoringId !== undefined}
+                                            title={item.kind === 'gc_note'
+                                                ? 'Renvoyer cette version vers Geocaching.com (la version actuelle sera archivée)'
+                                                : item.kind === 'note_delete' || !item.note_exists
+                                                    ? 'Recréer cette note dans le carnet'
+                                                    : 'Remettre ce contenu dans la note (le contenu actuel sera archivé)'}
+                                            onClick={() => props.onRestore(item)}
+                                        >
+                                            <span className={`codicon ${isRestoring ? 'codicon-loading codicon-modifier-spin' : 'codicon-discard'}`} aria-hidden='true' />
+                                            {isRestoring ? 'Restauration…' : 'Restaurer'}
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })
+                    )}
+                </div>
+            ) : undefined}
+        </section>
+    );
+}
+
 export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Element {
     const [categoryFilter, setCategoryFilter] = React.useState<Category | 'all'>('all');
     const [hypStatusFilter, setHypStatusFilter] = React.useState<HypothesisStatusFilter>('all');
@@ -633,6 +727,15 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                     </>
                 )}
             </section>
+
+            <HistorySection
+                items={props.historyItems}
+                expanded={props.historyExpanded}
+                isLoading={props.isLoadingHistory}
+                restoringId={props.restoringHistoryId}
+                onToggle={props.onToggleHistory}
+                onRestore={props.onRestoreHistoryItem}
+            />
         </div>
     );
 }

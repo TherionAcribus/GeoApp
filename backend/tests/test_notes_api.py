@@ -496,3 +496,220 @@ def test_sync_note_to_geocaching_syncs_archive(client, seeded_geocache, archive_
     resp = client.post(f'/api/notes/{note_id}/sync-to-geocaching?geocacheId={seeded_geocache}')
     assert resp.status_code == 200
     assert seeded_geocache in archive_calls
+
+# ─── Filet de sécurité : révisions et restauration ───────────────────────────
+
+
+def _fake_push_client(monkeypatch, store):
+    class _FakeClient:
+        def update_personal_note(self, gc_code, note):
+            store['gc_code'] = gc_code
+            store['note'] = note
+            return {'ok': True}
+
+    monkeypatch.setattr('gc_backend.blueprints.notes.GeocachingPersonalNotesClient', lambda: _FakeClient())
+
+
+def _create_note(client, geocache_id, content='Contenu initial'):
+    resp = client.post(f'/api/geocaches/{geocache_id}/notes', json={'content': content})
+    assert resp.status_code == 201
+    return resp.get_json()['note']['id']
+
+
+def test_edit_archives_previous_content(client, app, seeded_geocache):
+    note_id = _create_note(client, seeded_geocache, 'version originale')
+    resp = client.put(f'/api/notes/{note_id}', json={'content': 'version modifiee'})
+    assert resp.status_code == 200
+
+    history = client.get(f'/api/geocaches/{seeded_geocache}/notes/history').get_json()['items']
+    edits = [item for item in history if item['kind'] == 'note_edit']
+    assert len(edits) == 1
+    assert edits[0]['content'] == 'version originale'
+    assert edits[0]['note_exists'] is True
+
+
+def test_type_only_update_does_not_archive(client, seeded_geocache):
+    """Les transitions de type (hypotheses) sont reversibles depuis l'UI : pas de snapshot."""
+    note_id = _create_note(client, seeded_geocache)
+    resp = client.put(f'/api/notes/{note_id}', json={'note_type': 'hypothesis_validated'})
+    assert resp.status_code == 200
+
+    history = client.get(f'/api/geocaches/{seeded_geocache}/notes/history').get_json()['items']
+    assert [item for item in history if item['kind'] == 'note_edit'] == []
+
+
+def test_same_content_update_does_not_archive(client, seeded_geocache):
+    note_id = _create_note(client, seeded_geocache, 'identique')
+    resp = client.put(f'/api/notes/{note_id}', json={'content': 'identique'})
+    assert resp.status_code == 200
+
+    history = client.get(f'/api/geocaches/{seeded_geocache}/notes/history').get_json()['items']
+    assert history == []
+
+
+def test_delete_archives_note(client, seeded_geocache):
+    note_id = _create_note(client, seeded_geocache, 'note a supprimer')
+    resp = client.delete(f'/api/notes/{note_id}')
+    assert resp.status_code == 200
+
+    history = client.get(f'/api/geocaches/{seeded_geocache}/notes/history').get_json()['items']
+    deletes = [item for item in history if item['kind'] == 'note_delete']
+    assert len(deletes) == 1
+    assert deletes[0]['content'] == 'note a supprimer'
+    assert deletes[0]['note_exists'] is False
+
+
+def test_push_archives_overwritten_gc_note(client, app, seeded_geocache, monkeypatch):
+    """Un envoi qui ecrase une note GC.com non vide archive la version precedente."""
+    with app.app_context():
+        gc = db.session.get(Geocache, seeded_geocache)
+        gc.gc_personal_note = 'ancienne note GC'
+        db.session.commit()
+
+    pushed = {}
+    _fake_push_client(monkeypatch, pushed)
+    resp = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes/sync-to-geocaching',
+        json={'content': 'nouvelle version'},
+    )
+    assert resp.status_code == 200
+
+    history = client.get(f'/api/geocaches/{seeded_geocache}/notes/history').get_json()['items']
+    gc_items = [item for item in history if item['kind'] == 'gc_note']
+    assert len(gc_items) == 1
+    assert gc_items[0]['content'] == 'ancienne note GC'
+
+
+def test_push_does_not_archive_empty_or_identical(client, app, seeded_geocache, monkeypatch):
+    pushed = {}
+    _fake_push_client(monkeypatch, pushed)
+
+    # Note vide au depart : rien a archiver.
+    resp = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes/sync-to-geocaching',
+        json={'content': 'premiere version'},
+    )
+    assert resp.status_code == 200
+
+    # Renvoi du meme contenu : rien de perdu, rien archive.
+    resp = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes/sync-to-geocaching',
+        json={'content': 'premiere version'},
+    )
+    assert resp.status_code == 200
+
+    history = client.get(f'/api/geocaches/{seeded_geocache}/notes/history').get_json()['items']
+    assert [item for item in history if item['kind'] == 'gc_note'] == []
+
+
+def test_push_erase_archives_content(client, app, seeded_geocache, monkeypatch):
+    """Vider la note GC.com est destructeur : le contenu efface est archive."""
+    with app.app_context():
+        gc = db.session.get(Geocache, seeded_geocache)
+        gc.gc_personal_note = 'contenu qui va etre efface'
+        db.session.commit()
+
+    pushed = {}
+    _fake_push_client(monkeypatch, pushed)
+    resp = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes/sync-to-geocaching',
+        json={'content': ''},
+    )
+    assert resp.status_code == 200
+
+    history = client.get(f'/api/geocaches/{seeded_geocache}/notes/history').get_json()['items']
+    gc_items = [item for item in history if item['kind'] == 'gc_note']
+    assert len(gc_items) == 1
+    assert gc_items[0]['content'] == 'contenu qui va etre efface'
+
+
+def test_failed_push_archives_nothing(client, app, seeded_geocache, monkeypatch):
+    with app.app_context():
+        gc = db.session.get(Geocache, seeded_geocache)
+        gc.gc_personal_note = 'version en ligne'
+        db.session.commit()
+
+    class _FailClient:
+        def update_personal_note(self, gc_code, note):
+            return {'ok': False, 'error': 'session expiree'}
+
+    monkeypatch.setattr('gc_backend.blueprints.notes.GeocachingPersonalNotesClient', lambda: _FailClient())
+    resp = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes/sync-to-geocaching',
+        json={'content': 'tentative'},
+    )
+    assert resp.status_code == 502
+
+    history = client.get(f'/api/geocaches/{seeded_geocache}/notes/history').get_json()['items']
+    assert history == []
+
+
+def test_restore_note_revision_updates_living_note(client, seeded_geocache):
+    """Restaurer une ancienne version remplace le contenu — et le contenu actuel
+    est archive a son tour : la restauration est elle-meme reversible."""
+    note_id = _create_note(client, seeded_geocache, 'version originale')
+    client.put(f'/api/notes/{note_id}', json={'content': 'version actuelle'})
+
+    history = client.get(f'/api/geocaches/{seeded_geocache}/notes/history').get_json()['items']
+    revision_id = next(item['id'] for item in history if item['kind'] == 'note_edit')
+
+    resp = client.post(f'/api/notes/revisions/{revision_id}/restore')
+    assert resp.status_code == 200
+    payload = resp.get_json()
+    assert payload['restored'] == 'updated'
+    assert payload['note']['content'] == 'version originale'
+
+    # La version "version actuelle" ecrasee par la restauration est archivee.
+    history = client.get(f'/api/geocaches/{seeded_geocache}/notes/history').get_json()['items']
+    contents = [item['content'] for item in history if item['kind'] == 'note_edit']
+    assert 'version actuelle' in contents
+
+
+def test_restore_note_revision_recreates_deleted_note(client, seeded_geocache):
+    note_id = _create_note(client, seeded_geocache, 'note supprimee par accident')
+    client.delete(f'/api/notes/{note_id}')
+
+    history = client.get(f'/api/geocaches/{seeded_geocache}/notes/history').get_json()['items']
+    revision_id = next(item['id'] for item in history if item['kind'] == 'note_delete')
+
+    resp = client.post(f'/api/notes/revisions/{revision_id}/restore')
+    assert resp.status_code == 200
+    payload = resp.get_json()
+    assert payload['restored'] == 'recreated'
+    assert payload['note']['content'] == 'note supprimee par accident'
+
+    # La note recreee est bien liee a la geocache.
+    notes = client.get(f'/api/geocaches/{seeded_geocache}/notes').get_json()['notes']
+    assert any(n['content'] == 'note supprimee par accident' for n in notes)
+
+
+def test_restore_gc_revision_pushes_back(client, app, seeded_geocache, monkeypatch):
+    """Restaurer une version GC.com la renvoie vers GC.com, et la version en
+    ligne est archivee a son tour — la restauration est reversible."""
+    pushed = {}
+    _fake_push_client(monkeypatch, pushed)
+
+    with app.app_context():
+        gc = db.session.get(Geocache, seeded_geocache)
+        gc.gc_personal_note = 'ancienne version'
+        db.session.commit()
+
+    # Ecrasement : 'ancienne version' est archivee.
+    resp = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes/sync-to-geocaching',
+        json={'content': 'version actuelle'},
+    )
+    assert resp.status_code == 200
+
+    history = client.get(f'/api/geocaches/{seeded_geocache}/notes/history').get_json()['items']
+    revision_id = next(item['id'] for item in history if item['kind'] == 'gc_note')
+
+    resp = client.post(f'/api/geocaches/{seeded_geocache}/gc-note-history/{revision_id}/restore')
+    assert resp.status_code == 200
+    assert pushed['note'] == 'ancienne version'
+    assert resp.get_json()['gc_personal_note'] == 'ancienne version'
+
+    # 'version actuelle' a ete archivee a son tour pendant la restauration.
+    history = client.get(f'/api/geocaches/{seeded_geocache}/notes/history').get_json()['items']
+    gc_contents = [item['content'] for item in history if item['kind'] == 'gc_note']
+    assert 'version actuelle' in gc_contents

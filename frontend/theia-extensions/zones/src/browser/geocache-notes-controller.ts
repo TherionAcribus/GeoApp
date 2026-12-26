@@ -7,6 +7,8 @@ import {
     GeocacheNoteType,
     HypothesisType,
     GeocacheNotesApiResponse,
+    GeocacheNotesHistoryResponse,
+    RestoreNoteRevisionResponse,
     SyncFromGeocachingResponse,
     SyncNoteToGeocachingResponse
 } from './geocache-notes-types';
@@ -66,6 +68,18 @@ export class GeocacheNotesController {
 
     async syncFromGeocaching(geocacheId: number, force: boolean = false): Promise<SyncFromGeocachingResponse> {
         return this.notesService.syncFromGeocaching(geocacheId, force);
+    }
+
+    async getNotesHistory(geocacheId: number): Promise<GeocacheNotesHistoryResponse> {
+        return this.notesService.getNotesHistory(geocacheId);
+    }
+
+    async restoreNoteRevision(revisionId: number, geocacheId?: number): Promise<RestoreNoteRevisionResponse> {
+        return this.notesService.restoreNoteRevision(revisionId, geocacheId);
+    }
+
+    async restoreGcNoteRevision(geocacheId: number, revisionId: number): Promise<SyncNoteToGeocachingResponse> {
+        return this.notesService.restoreGcNoteRevision(geocacheId, revisionId);
     }
 
     async syncPersonalNoteToGeocaching(geocacheId: number, content: string): Promise<SyncNoteToGeocachingResponse> {

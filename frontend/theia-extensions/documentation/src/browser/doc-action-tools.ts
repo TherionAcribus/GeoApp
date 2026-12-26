@@ -2460,6 +2460,85 @@ export class DocActionToolsManager implements FrontendApplicationContribution {
                     } catch (e: any) { return err(e?.message ?? String(e)); }
                 },
             },
+            {
+                id: 'aide_list_note_history',
+                name: 'aide_list_note_history',
+                description: 'Liste les versions restaurables des notes d\'une géocache : anciennes versions de la note personnelle ' +
+                    'Geocaching.com (archivées avant chaque écrasement) et snapshots des notes du carnet avant modification ou suppression. ' +
+                    'GC.com ne conserve aucun historique : ces versions sont le seul filet. Utiliser aide_restore_note_version pour restaurer.',
+                providerName: DocActionToolsManager.PROVIDER_NAME,
+                parameters: buildParams({
+                    geocache_id: { type: 'number', description: 'ID de la géocache (ou utiliser gc_code).', required: false },
+                    gc_code: { type: 'string', description: 'Code GC (ex: "GC8ABCD"), alternatif à geocache_id.', required: false },
+                }),
+                handler: async (argString: string) => {
+                    const args = parseArgs(argString);
+                    try {
+                        const geocacheId = await this.resolveGeocacheId(args);
+                        const response = await this.notesService.getNotesHistory(geocacheId);
+                        const items = (Array.isArray(response.items) ? response.items : []).map(item => ({
+                            id: item.id,
+                            kind: item.kind,
+                            note_id: item.note_id,
+                            note_exists: item.note_exists,
+                            note_type: item.note_type,
+                            created_at: item.created_at,
+                            content_excerpt: typeof item.content === 'string' ? item.content.slice(0, 500) : item.content,
+                        }));
+                        return ok({ geocache_id: response.geocache_id, items });
+                    } catch (e: any) { return err(e?.message ?? String(e)); }
+                },
+            },
+            {
+                id: 'aide_restore_note_version',
+                name: 'aide_restore_note_version',
+                description: 'Restaure une version archivée (ids et kind via aide_list_note_history). ' +
+                    'kind gc_note = renvoie la version vers Geocaching.com (écrase la note en ligne) ; ' +
+                    'kind note_edit/note_delete = remet le contenu dans la note du carnet, ou recrée la note si supprimée. ' +
+                    'Dans les deux cas la version actuelle est archivée à son tour : la restauration est réversible.',
+                providerName: DocActionToolsManager.PROVIDER_NAME,
+                parameters: buildParams({
+                    geocache_id: { type: 'number', description: 'ID de la géocache (ou utiliser gc_code).', required: false },
+                    gc_code: { type: 'string', description: 'Code GC (ex: "GC8ABCD"), alternatif à geocache_id.', required: false },
+                    revision_id: { type: 'number', description: 'ID de la version (via aide_list_note_history).', required: true },
+                    kind: { type: 'string', description: 'Kind de la version : gc_note, note_edit ou note_delete.', required: true, enum: ['gc_note', 'note_edit', 'note_delete'] },
+                }),
+                confirmAlwaysAllow: 'Restaurer cette version de note ? ' +
+                    'Pour une version GC.com, elle sera renvoyée vers Geocaching.com et remplacera la note en ligne.',
+                handler: async (argString: string) => {
+                    const args = parseArgs(argString);
+                    try {
+                        const geocacheId = await this.resolveGeocacheId(args);
+                        const revisionId = Number(args.revision_id);
+                        if (!Number.isFinite(revisionId)) {
+                            return err('revision_id invalide.');
+                        }
+                        if (args.kind === 'gc_note') {
+                            const result = await this.notesService.restoreGcNoteRevision(geocacheId, revisionId);
+                            this.widgetEventsService.notifyGeocacheChanged({
+                                geocacheId,
+                                reason: 'note-updated',
+                                source: 'chat',
+                            });
+                            return ok({
+                                restored: 'gc_note',
+                                gc_personal_note: result.gc_personal_note,
+                                gc_personal_note_last_pushed_at: result.gc_personal_note_last_pushed_at,
+                            });
+                        }
+                        const result = await this.notesService.restoreNoteRevision(revisionId, geocacheId);
+                        this.widgetEventsService.notifyGeocacheChanged({
+                            geocacheId,
+                            reason: 'note-updated',
+                            source: 'chat',
+                        });
+                        return ok({
+                            restored: result.restored,
+                            note: result.note,
+                        });
+                    } catch (e: any) { return err(e?.message ?? String(e)); }
+                },
+            },
         ];
     }
 

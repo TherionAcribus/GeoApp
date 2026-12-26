@@ -92,6 +92,9 @@ Toutes les routes renvoient du JSON. Les erreurs serveur sont `500 { error }`.
 | POST | `/api/geocaches/<geocache_id>/notes/sync-from-geocaching` | Importe la note perso GC.com (scraping) et met a jour le cache local. |
 | POST | `/api/notes/<note_id>/sync-to-geocaching?geocacheId=<id>` | Pousse une note `user` vers la note perso GC.com. |
 | POST | `/api/geocaches/<geocache_id>/notes/sync-to-geocaching` | Pousse un contenu arbitraire vers la note perso GC.com, sans passer par une note applicative (edition directe, y compris vide pour effacer). |
+| GET | `/api/geocaches/<geocache_id>/notes/history` | Liste les versions restaurables (note GC.com + notes du carnet), triees de la plus recente a la plus ancienne. |
+| POST | `/api/notes/revisions/<revision_id>/restore` | Restaure un snapshot de note du carnet : met a jour la note si elle existe, la recree si elle a ete supprimee. |
+| POST | `/api/geocaches/<geocache_id>/gc-note-history/<revision_id>/restore` | Renvoie une version archivee de la note GC.com vers Geocaching.com. |
 
 ### Details notables
 
@@ -201,6 +204,30 @@ Les boutons « Valider » / « Ecarter » d'une hypothese en cours — et « Rou
 ### Filtres et recherche
 
 La vue propose : un selecteur de **categorie** (toutes/notes libres/indices/hypotheses/calculs/resultats/systeme, avec compteurs — « Systeme » n'apparait que s'il existe de telles notes), un sous-filtre d'**etat** quand la categorie Hypotheses est active (en cours/validees/ecartees), et une **recherche** plein texte insensible a la casse et aux accents (`noteMatchesQuery`) sur le contenu et le label. Une note en cours d'edition reste montee quel que soit le filtre : filtrer ne doit jamais faire perdre une saisie.
+
+## Filet de securite : historique des versions
+
+GC.com ne conserve **aucun historique** de la note personnelle, et la suppression/modification d'une note du carnet etait definitive. Le backend archive donc automatiquement toute version avant destruction :
+
+### Ce qui est archive
+
+| Table | Declencheur | Contenu |
+|---|---|---|
+| `note_revision` | `PUT` avec changement de contenu (`kind='edit'`), `DELETE` (`kind='delete'`) | Snapshot de la note : contenu, type, source, `note_id` brut et `geocache_id` au moment du snapshot (pas de FK — la revision survit a la suppression de la note). |
+| `geocache_personal_note_revision` | Tout push GC.com reussi dont le contenu differe de l'existant non vide — y compris **vider la note** | Contenu de la version ecrasee. Rien n'est archive si la note etait vide, inchangee, ou si le push echoue. |
+
+Plafond de 20 revisions par note/geocache (les plus anciennes sont purgees a l'insertion). Les transitions de type seul (hypotheses) ne sont pas snapshottees : reversibles depuis l'UI.
+
+### Restauration
+
+- **Note vivante** (`note_edit`) : le contenu du snapshot remplace le contenu actuel — lequel est **archive a son tour** par le meme mecanisme : la restauration est elle-meme reversible. Le type actuel de la note est conserve (une hypothese validee ne redevient pas « en cours »).
+- **Note supprimee** : recreee avec contenu, type et source du snapshot, liee a la geocache du snapshot.
+- **Version GC.com** : renvoyee vers GC.com par le meme chemin qu'un push classique (`_push_content_to_geocaching`) — la version en ligne est donc archivee a son tour, et la limite des 2500 caracteres s'applique.
+
+### Surfaces
+
+- **UI** : section « Historique des versions » repliable en bas du carnet, chargee paresseusement au premier depliage et rafraichie apres chaque mutation (`loadNotes` relance `loadHistory` si deplie). La restauration d'une version GC.com demande confirmation (ecriture reseau vers GC.com) ; les restaurations de carnet sont directes.
+- **Chat IA** : `aide_list_note_history` (avec extraits de 500 caracteres) et `aide_restore_note_version` (dispatche selon `kind`).
 
 ## Markdown
 

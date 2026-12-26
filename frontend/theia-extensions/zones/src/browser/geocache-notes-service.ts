@@ -4,6 +4,8 @@ import {
     CreateGeocacheNoteInput,
     GeocacheNoteDto,
     GeocacheNotesApiResponse,
+    GeocacheNotesHistoryResponse,
+    RestoreNoteRevisionResponse,
     SyncFromGeocachingResponse,
     SyncNoteToGeocachingResponse,
     UpdateGeocacheNoteInput
@@ -96,5 +98,33 @@ export class GeocacheNotesService {
             this.apiClient.createJsonInit('POST', { content }),
             'Erreur lors de l\'envoi de la note vers Geocaching.com'
         );
+    }
+
+    async getNotesHistory(geocacheId: number): Promise<GeocacheNotesHistoryResponse> {
+        return this.apiClient.requestJson<GeocacheNotesHistoryResponse>(
+            `/api/geocaches/${geocacheId}/notes/history`,
+            {},
+            'Erreur lors du chargement de l\'historique des notes'
+        );
+    }
+
+    async restoreNoteRevision(revisionId: number, geocacheId?: number): Promise<RestoreNoteRevisionResponse> {
+        const response = await this.apiClient.requestJson<RestoreNoteRevisionResponse>(
+            `/api/notes/revisions/${revisionId}/restore`,
+            this.apiClient.createJsonInit('POST', {}),
+            'Erreur lors de la restauration de la note'
+        );
+        this.emitNotesUpdated(geocacheId);
+        return response;
+    }
+
+    async restoreGcNoteRevision(geocacheId: number, revisionId: number): Promise<SyncNoteToGeocachingResponse> {
+        const response = await this.apiClient.requestJson<SyncNoteToGeocachingResponse>(
+            `/api/geocaches/${geocacheId}/gc-note-history/${revisionId}/restore`,
+            this.apiClient.createJsonInit('POST', {}),
+            'Erreur lors de la restauration de la note Geocaching.com'
+        );
+        this.emitNotesUpdated(geocacheId);
+        return response;
     }
 }

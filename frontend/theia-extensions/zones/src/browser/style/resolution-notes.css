@@ -191,3 +191,58 @@
 @media (prefers-reduced-motion: no-preference) {
     .geo-carnet__action { transition: background-color 0.1s ease; }
 }
+
+/* Historique des versions : filet de securite, en bas du carnet */
+.geo-carnet__history {
+    border-top: 1px solid var(--theia-panel-border);
+    padding-top: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.geo-carnet__history-toggle {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    background: none;
+    border: none;
+    padding: 4px 0;
+    cursor: pointer;
+    color: var(--theia-foreground);
+    font-size: 12px;
+    font-weight: 600;
+}
+.geo-carnet__history-toggle:hover { color: var(--theia-textLink-foreground); }
+.geo-carnet__history-count {
+    background: var(--theia-badge-background);
+    color: var(--theia-badge-foreground);
+    border-radius: 8px;
+    padding: 0 6px;
+    font-size: 11px;
+    line-height: 16px;
+}
+.geo-carnet__history-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.geo-carnet__history-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 8px;
+    background: var(--theia-sideBar-background);
+    border-radius: 4px;
+}
+.geo-carnet__history-item-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+}
+.geo-carnet__history-item-label { font-weight: 600; }
+.geo-carnet__history-excerpt {
+    font-size: 12px;
+    color: var(--theia-descriptionForeground);
+    overflow-wrap: anywhere;
+}

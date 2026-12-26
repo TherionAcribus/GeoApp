@@ -7,7 +7,7 @@ from flask import Blueprint, jsonify, request
 from sqlalchemy.orm import selectinload
 
 from ..database import db
-from ..geocaches.models import Geocache, Note, GeocacheNote
+from ..geocaches.models import Geocache, Note, GeocacheNote, NoteRevision, GeocachePersonalNoteRevision
 from ..geocaches.archive_service import ArchiveService
 from ..services.geocaching_personal_notes import (
     GC_PERSONAL_NOTE_MAX_CHARS,
@@ -35,6 +35,91 @@ _ALLOWED_NOTE_TYPES = {
     "hypothesis_validated",
     "hypothesis_rejected",
 }
+
+# Filet de sécurité : nombre de révisions conservées par note / par géocache.
+# Les contenus sont petits (2500 caractères max pour GC.com), le plafond évite
+# juste l'accumulation sans fin sur les notes très remaniées.
+_MAX_NOTE_REVISIONS = 20
+_MAX_GC_NOTE_REVISIONS = 20
+
+
+def _snapshot_note_revision(note: Note, kind: str, geocache_id) -> None:
+    """Archive le contenu actuel d'une note avant modification ou suppression."""
+    db.session.add(NoteRevision(
+        note_id=note.id,
+        geocache_id=geocache_id,
+        kind=kind,
+        content=note.content,
+        note_type=note.note_type,
+        source=note.source,
+        source_plugin=note.source_plugin,
+    ))
+    db.session.flush()
+    stale = (
+        NoteRevision.query
+        .filter_by(note_id=note.id)
+        .order_by(NoteRevision.created_at.desc(), NoteRevision.id.desc())
+        .offset(_MAX_NOTE_REVISIONS)
+        .all()
+    )
+    for rev in stale:
+        db.session.delete(rev)
+
+
+def _archive_gc_personal_note(geocache: Geocache, new_content: str) -> None:
+    """Archive la note GC.com actuelle si l'envoi va l'écraser ou l'effacer.
+
+    GC.com ne conserve aucun historique : sans cette copie, un envoi destructeur
+    est irreversible. Rien n'est archivé si la note était vide ou inchangée.
+    """
+    previous = geocache.gc_personal_note or ""
+    if not previous.strip() or previous == new_content:
+        return
+    db.session.add(GeocachePersonalNoteRevision(geocache_id=geocache.id, content=previous))
+    db.session.flush()
+    stale = (
+        GeocachePersonalNoteRevision.query
+        .filter_by(geocache_id=geocache.id)
+        .order_by(GeocachePersonalNoteRevision.created_at.desc(), GeocachePersonalNoteRevision.id.desc())
+        .offset(_MAX_GC_NOTE_REVISIONS)
+        .all()
+    )
+    for rev in stale:
+        db.session.delete(rev)
+
+
+def _push_content_to_geocaching(geocache: Geocache, payload_content: str):
+    """Envoie un contenu vers la note perso GC.com : validation, push réseau,
+    archivage de la version écrasée, mise à jour du cache local et de l'archive.
+
+    Retourne (réponse d'erreur JSON, statut) ou (None, None) en cas de succès.
+    """
+    if len(payload_content) > GC_PERSONAL_NOTE_MAX_CHARS:
+        return jsonify({
+            "error": (
+                f"La note dépasse la limite de {GC_PERSONAL_NOTE_MAX_CHARS} caractères de Geocaching.com "
+                f"({len(payload_content)} caractères) — raccourcissez-la avant l'envoi."
+            )
+        }), 400
+
+    client = GeocachingPersonalNotesClient()
+    result = client.update_personal_note(geocache.gc_code, payload_content)
+    if not result.get('ok'):
+        detail = result.get('error') or 'erreur inconnue'
+        return jsonify({"error": f"Echec de l'envoi vers Geocaching.com : {detail}"}), 502
+
+    # Archiver AVANT d'écraser le cache local : c'est la dernière occasion de
+    # connaître la version précédente.
+    _archive_gc_personal_note(geocache, payload_content)
+
+    geocache.gc_personal_note = payload_content
+    geocache.gc_personal_note_last_pushed_at = datetime.now(timezone.utc)
+    db.session.commit()
+
+    # Même raisonnement que pour l'import : l'archive doit refléter la
+    # note qui vient d'être poussée vers GC.com.
+    ArchiveService.sync_from_geocache(geocache)
+    return None, None
 
 
 @bp.get("/api/geocaches/<int:geocache_id>/notes")
@@ -139,6 +224,12 @@ def update_note(note_id: int):
             content = (data.get("content") or "").strip()
             if not content:
                 return jsonify({"error": "content cannot be empty"}), 400
+            if content != note.content:
+                # Filet de sécurité : l'ancien contenu est archivé avant
+                # écrasement. Les transitions de type seul (hypothèses) ne sont
+                # pas snapshotées — elles sont réversibles depuis l'UI.
+                first_link = GeocacheNote.query.filter_by(note_id=note_id).first()
+                _snapshot_note_revision(note, 'edit', first_link.geocache_id if first_link else None)
             note.content = content
 
         if "note_type" in data and note_type:
@@ -180,6 +271,9 @@ def delete_note(note_id: int):
             link.geocache_id
             for link in GeocacheNote.query.filter_by(note_id=note_id).all()
         ]
+
+        # Filet de sécurité : la note supprimée reste restaurable.
+        _snapshot_note_revision(note, 'delete', linked_geocache_ids[0] if linked_geocache_ids else None)
 
         GeocacheNote.query.filter_by(note_id=note_id).delete()
         db.session.delete(note)
@@ -306,27 +400,9 @@ def sync_note_to_geocaching(note_id: int):
         else:
             payload_content = note.content or ""
 
-        if len(payload_content) > GC_PERSONAL_NOTE_MAX_CHARS:
-            return jsonify({
-                "error": (
-                    f"La note dépasse la limite de {GC_PERSONAL_NOTE_MAX_CHARS} caractères de Geocaching.com "
-                    f"({len(payload_content)} caractères) — raccourcissez-la avant l'envoi."
-                )
-            }), 400
-
-        client = GeocachingPersonalNotesClient()
-        result = client.update_personal_note(geocache.gc_code, payload_content)
-        if not result.get('ok'):
-            detail = result.get('error') or 'erreur inconnue'
-            return jsonify({"error": f"Echec de l'envoi vers Geocaching.com : {detail}"}), 502
-
-        geocache.gc_personal_note = payload_content
-        geocache.gc_personal_note_last_pushed_at = datetime.now(timezone.utc)
-        db.session.commit()
-
-        # Même raisonnement que pour l'import : l'archive doit refléter la
-        # note qui vient d'être poussée vers GC.com.
-        ArchiveService.sync_from_geocache(geocache)
+        error_response, status = _push_content_to_geocaching(geocache, payload_content)
+        if error_response is not None:
+            return error_response, status
 
         return jsonify(
             {
@@ -366,27 +442,9 @@ def sync_personal_note_to_geocaching(geocache_id: int):
         else:
             payload_content = geocache.gc_personal_note or ""
 
-        if len(payload_content) > GC_PERSONAL_NOTE_MAX_CHARS:
-            return jsonify({
-                "error": (
-                    f"La note dépasse la limite de {GC_PERSONAL_NOTE_MAX_CHARS} caractères de Geocaching.com "
-                    f"({len(payload_content)} caractères) — raccourcissez-la avant l'envoi."
-                )
-            }), 400
-
-        client = GeocachingPersonalNotesClient()
-        result = client.update_personal_note(geocache.gc_code, payload_content)
-        if not result.get('ok'):
-            detail = result.get('error') or 'erreur inconnue'
-            return jsonify({"error": f"Echec de l'envoi vers Geocaching.com : {detail}"}), 502
-
-        geocache.gc_personal_note = payload_content
-        geocache.gc_personal_note_last_pushed_at = datetime.now(timezone.utc)
-        db.session.commit()
-
-        # Même raisonnement que pour l'import : l'archive doit refléter la
-        # note qui vient d'être poussée vers GC.com.
-        ArchiveService.sync_from_geocache(geocache)
+        error_response, status = _push_content_to_geocaching(geocache, payload_content)
+        if error_response is not None:
+            return error_response, status
 
         return jsonify(
             {
@@ -398,5 +456,140 @@ def sync_personal_note_to_geocaching(geocache_id: int):
         )
     except Exception as e:  # pragma: no cover
         logger.error("Error syncing personal note for geocache %s to Geocaching.com: %s", geocache_id, e)
+        db.session.rollback()
+        raise
+@bp.get("/api/geocaches/<int:geocache_id>/notes/history")
+def get_notes_history(geocache_id: int):
+    """Liste les versions restaurables : anciennes versions de la note GC.com
+    et snapshots des notes du carnet (modifiees ou supprimees)."""
+    try:
+        geocache = db.session.get(Geocache, geocache_id)
+        if not geocache:
+            return jsonify({"error": "Geocache not found"}), 404
+
+        gc_revisions = (
+            GeocachePersonalNoteRevision.query
+            .filter_by(geocache_id=geocache_id)
+            .order_by(GeocachePersonalNoteRevision.created_at.desc())
+            .all()
+        )
+        note_revisions = (
+            NoteRevision.query
+            .filter_by(geocache_id=geocache_id)
+            .order_by(NoteRevision.created_at.desc())
+            .all()
+        )
+
+        # Une seule requete pour savoir quelles notes existent encore : la
+        # restauration met a jour une note vivante, ou en recree une.
+        note_ids = {rev.note_id for rev in note_revisions}
+        existing_ids = {
+            row.id for row in Note.query.filter(Note.id.in_(note_ids)).all()
+        } if note_ids else set()
+
+        items = [rev.to_dict() for rev in gc_revisions]
+        items.extend(rev.to_dict(note_exists=rev.note_id in existing_ids) for rev in note_revisions)
+        items.sort(key=lambda item: item.get('created_at') or '', reverse=True)
+
+        return jsonify({"geocache_id": geocache.id, "items": items})
+    except Exception as e:  # pragma: no cover
+        logger.error("Error fetching notes history for geocache %s: %s", geocache_id, e)
+        raise
+
+
+@bp.post("/api/notes/revisions/<int:revision_id>/restore")
+def restore_note_revision(revision_id: int):
+    """Restaure un snapshot de note du carnet.
+
+    Si la note existe encore, son contenu est remplace par celui du snapshot
+    (le contenu actuel est a son tour archive par le meme mecanisme — la
+    restauration est elle-meme reversible). Si la note a ete supprimee, elle
+    est recreee avec son contenu, type et source d'origine, liee a la geocache
+    du snapshot.
+    """
+    try:
+        revision = db.session.get(NoteRevision, revision_id)
+        if not revision:
+            return jsonify({"error": "Revision not found"}), 404
+
+        note = db.session.get(Note, revision.note_id) if revision.note_id else None
+        if note is not None:
+            if note.source != "user":
+                return jsonify({"error": "Only user notes can be edited"}), 400
+            if note.content != revision.content:
+                first_link = GeocacheNote.query.filter_by(note_id=note.id).first()
+                _snapshot_note_revision(note, 'edit', first_link.geocache_id if first_link else None)
+            note.content = revision.content
+            db.session.commit()
+            linked_ids = [link.geocache_id for link in GeocacheNote.query.filter_by(note_id=note.id).all()]
+            restored = "updated"
+        else:
+            if not revision.geocache_id:
+                return jsonify({"error": "No geocache associated with this revision"}), 400
+            geocache = db.session.get(Geocache, revision.geocache_id)
+            if not geocache:
+                return jsonify({"error": "Geocache not found"}), 404
+            note = Note(
+                content=revision.content,
+                note_type=revision.note_type,
+                source=revision.source,
+                source_plugin=revision.source_plugin,
+            )
+            db.session.add(note)
+            db.session.flush()
+            db.session.add(GeocacheNote(geocache_id=geocache.id, note_id=note.id))
+            db.session.commit()
+            linked_ids = [geocache.id]
+            restored = "recreated"
+
+        if linked_ids:
+            linked_geocaches = (
+                Geocache.query
+                .options(selectinload(Geocache.notes), selectinload(Geocache.waypoints))
+                .filter(Geocache.id.in_(linked_ids))
+                .all()
+            )
+            for gc in linked_geocaches:
+                ArchiveService.sync_from_geocache(gc)
+
+        return jsonify({"note": note.to_dict(), "restored": restored})
+    except Exception as e:  # pragma: no cover
+        logger.error("Error restoring note revision %s: %s", revision_id, e)
+        db.session.rollback()
+        raise
+
+
+@bp.post("/api/geocaches/<int:geocache_id>/gc-note-history/<int:revision_id>/restore")
+def restore_gc_note_revision(geocache_id: int, revision_id: int):
+    """Renvoie une version archivee vers GC.com.
+
+    Passe par le meme chemin qu'un envoi classique : la version actuellement
+    en ligne est archivee a son tour, donc la restauration est reversible.
+    """
+    try:
+        geocache = db.session.get(Geocache, geocache_id)
+        if not geocache:
+            return jsonify({"error": "Geocache not found"}), 404
+        if not geocache.gc_code:
+            return jsonify({"error": "Geocache has no GC code"}), 400
+
+        revision = db.session.get(GeocachePersonalNoteRevision, revision_id)
+        if not revision or revision.geocache_id != geocache_id:
+            return jsonify({"error": "Revision not found"}), 404
+
+        error_response, status = _push_content_to_geocaching(geocache, revision.content)
+        if error_response is not None:
+            return error_response, status
+
+        return jsonify(
+            {
+                "geocache_id": geocache.id,
+                "gc_code": geocache.gc_code,
+                "gc_personal_note": geocache.gc_personal_note,
+                "gc_personal_note_last_pushed_at": isoformat_utc(geocache.gc_personal_note_last_pushed_at),
+            }
+        )
+    except Exception as e:  # pragma: no cover
+        logger.error("Error restoring GC note revision %s for geocache %s: %s", revision_id, geocache_id, e)
         db.session.rollback()
         raise

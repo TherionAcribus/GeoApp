@@ -10,6 +10,7 @@ import { GeocacheNotesView } from './geocache-notes-view';
 import {
     GC_PERSONAL_NOTE_MAX_CHARS,
     GeocacheNoteDto,
+    GeocacheNoteHistoryItem,
     GeocacheNotesApiResponse,
     GeocacheNoteType,
     HypothesisType,
@@ -67,6 +68,13 @@ export class GeocacheNotesWidget extends ReactWidget {
     protected editingGcNoteContent = '';
     protected isSavingGcNote = false;
 
+    // Historique restauration : versions archivees de la note GC.com et
+    // snapshots des notes du carnet. Charge paresseusement au premier depliage.
+    protected historyItems: GeocacheNoteHistoryItem[] = [];
+    protected historyExpanded = false;
+    protected isLoadingHistory = false;
+    protected restoringHistoryId?: number;
+
     protected loadRequestToken = 0;
 
     // Stable callback references so memoized children (NoteItem) can bail out of re-renders.
@@ -119,6 +127,16 @@ export class GeocacheNotesWidget extends ReactWidget {
     };
     protected readonly handleHypothesisStatus = (note: GeocacheNoteDto, next: HypothesisType): void => {
         void this.setHypothesisStatus(note, next);
+    };
+    protected readonly handleToggleHistory = (): void => {
+        this.historyExpanded = !this.historyExpanded;
+        this.update();
+        if (this.historyExpanded) {
+            void this.loadHistory();
+        }
+    };
+    protected readonly handleRestoreHistoryItem = (item: GeocacheNoteHistoryItem): void => {
+        void this.restoreHistoryItem(item);
     };
 
     constructor(
@@ -234,6 +252,10 @@ export class GeocacheNotesWidget extends ReactWidget {
         this.isEditingGcNote = false;
         this.editingGcNoteContent = '';
         this.isSavingGcNote = false;
+        this.historyItems = [];
+        this.historyExpanded = false;
+        this.isLoadingHistory = false;
+        this.restoringHistoryId = undefined;
     }
 
     protected applyNotesData(data: GeocacheNotesApiResponse): void {
@@ -301,6 +323,12 @@ export class GeocacheNotesWidget extends ReactWidget {
                 return;
             }
             this.applyNotesData(data);
+            // loadNotes() est relancé après chaque mutation (création, édition,
+            // suppression, envoi) : l'historique déplié se rafraîchit en même
+            // temps, sans requête supplémentaire tant qu'il est replié.
+            if (this.historyExpanded) {
+                void this.loadHistory();
+            }
         } catch (error) {
             if (requestToken !== this.loadRequestToken || geocacheId !== this.geocacheId) {
                 return;
@@ -310,6 +338,88 @@ export class GeocacheNotesWidget extends ReactWidget {
         } finally {
             if (requestToken === this.loadRequestToken) {
                 this.isLoading = false;
+                this.update();
+            }
+        }
+    }
+
+    protected async loadHistory(): Promise<void> {
+        const geocacheId = this.geocacheId;
+        if (!geocacheId) {
+            return;
+        }
+        this.isLoadingHistory = true;
+        this.update();
+        try {
+            const data = await this.notesController.getNotesHistory(geocacheId);
+            if (geocacheId !== this.geocacheId) {
+                return;
+            }
+            this.historyItems = Array.isArray(data.items) ? data.items : [];
+        } catch (error) {
+            if (geocacheId !== this.geocacheId) {
+                return;
+            }
+            console.error('[GeocacheNotesWidget] Failed to load notes history:', error);
+            this.messages.error(getErrorMessage(error, 'Impossible de charger l\'historique'));
+        } finally {
+            if (geocacheId === this.geocacheId) {
+                this.isLoadingHistory = false;
+                this.update();
+            }
+        }
+    }
+
+    protected async restoreHistoryItem(item: GeocacheNoteHistoryItem): Promise<void> {
+        const geocacheId = this.geocacheId;
+        if (!geocacheId || this.restoringHistoryId !== undefined) {
+            return;
+        }
+
+        // Restaurer une version GC.com la renvoie vers GC.com : c'est un appel
+        // réseau qui écrase la note en ligne, on confirme. La version actuelle
+        // est archivée à son tour par le backend, donc l'opération est réversible.
+        if (item.kind === 'gc_note') {
+            const dialog = new ConfirmDialog({
+                title: 'Restaurer cette version ?',
+                msg: 'Cette version sera renvoyée vers Geocaching.com et remplacera la note actuelle. ' +
+                    'La note actuelle sera archivée à son tour : la restauration est réversible.',
+                ok: 'Restaurer',
+                cancel: Dialog.CANCEL
+            });
+            if (!(await dialog.open())) {
+                return;
+            }
+        }
+
+        this.restoringHistoryId = item.id;
+        this.update();
+        try {
+            if (item.kind === 'gc_note') {
+                const result = await this.notesController.restoreGcNoteRevision(geocacheId, item.id);
+                if (geocacheId !== this.geocacheId) {
+                    return;
+                }
+                this.applyGcPersonalNoteState(result);
+                this.messages.info('Version restaurée sur Geocaching.com');
+            } else {
+                const result = await this.notesController.restoreNoteRevision(item.id, geocacheId);
+                if (geocacheId !== this.geocacheId) {
+                    return;
+                }
+                this.messages.info(result.restored === 'recreated' ? 'Note recréée' : 'Version restaurée');
+            }
+            // Recharge notes + historique (les deux viennent de changer).
+            await this.loadNotes();
+        } catch (error) {
+            if (geocacheId !== this.geocacheId) {
+                return;
+            }
+            console.error('[GeocacheNotesWidget] Failed to restore:', error);
+            this.messages.error(getErrorMessage(error, 'Impossible de restaurer cette version'));
+        } finally {
+            if (geocacheId === this.geocacheId) {
+                this.restoringHistoryId = undefined;
                 this.update();
             }
         }
@@ -825,6 +935,12 @@ export class GeocacheNotesWidget extends ReactWidget {
                 onEditingGcNoteContentChange={this.handleEditingGcNoteContentChange}
                 onSaveGcNote={this.handleSaveGcNote}
                 onHypothesisStatus={this.handleHypothesisStatus}
+                historyItems={this.historyItems}
+                historyExpanded={this.historyExpanded}
+                isLoadingHistory={this.isLoadingHistory}
+                restoringHistoryId={this.restoringHistoryId}
+                onToggleHistory={this.handleToggleHistory}
+                onRestoreHistoryItem={this.handleRestoreHistoryItem}
             />
         );
     }
