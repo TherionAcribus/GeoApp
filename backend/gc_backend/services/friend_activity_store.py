@@ -563,8 +563,8 @@ def query_events(
     Les events sont agrégés par cache (un event = une cache de type Event),
     avec la liste des amis qui y participent et la date de l'event (log_date).
 
-    - ``upcoming`` : inclure les events à venir (log_type_id = 9, "participera à") ;
-    - ``past`` : inclure les events passés (log_type_id = 10, "a participé à") ;
+    - ``upcoming`` : inclure les events à venir ;
+    - ``past`` : inclure les events passés ;
     - ``author`` : filtrer par ami ;
     - ``include_self`` : inclure mes propres logs ;
     - ``limit`` : nombre maximum d'events retournés.
@@ -580,18 +580,16 @@ def query_events(
     """
     from datetime import datetime as _dt, timezone as _tz
 
-    type_ids: list[int] = []
-    if upcoming:
-        type_ids.append(9)
-    if past:
-        type_ids.append(10)
-    if not type_ids:
+    if not upcoming and not past:
         return {'items': [], 'count': 0, 'upcoming_count': 0, 'past_count': 0}
 
+    # Les deux types sont toujours interrogés : la classification à venir/passé
+    # ne se déduit pas du type de log (voir plus bas), elle se calcule par event
+    # après regroupement — les filtres `upcoming`/`past` s'appliquent donc là.
     query = (
         FriendActivity.query
         .filter(FriendActivity.activity_type == ACTIVITY_TYPE_FRIENDS)
-        .filter(FriendActivity.log_type_id.in_(type_ids))
+        .filter(FriendActivity.log_type_id.in_(EVENT_LOG_TYPE_IDS))
     )
 
     if author:
@@ -630,17 +628,43 @@ def query_events(
         if row.log_type_id:
             entry['log_types'].add(row.log_type_id)
 
-    # Détermine la date de l'event (la plus pertinente parmi les logs)
+    # Classification à venir/passé. Deux règles, dans cet ordre :
+    #
+    # 1. Un log « a participé » (10) clot l'event : quelqu'un y était, il a eu
+    #    lieu — même si des « participera » traînent dans le groupe. Sans ça,
+    #    la simple présence d'un will-attend figeait l'event en « à venir »
+    #    pour toujours, et le badge de l'onglet ne retombait jamais.
+    # 2. Sinon (que des « participera ») : la date portée par ces logs est la
+    #    date de l'event — passée, l'event bascule même si personne n'a logué
+    #    « a participé ». Granularité jour : un event reste « à venir » toute
+    #    sa journée.
+    #
+    # Limite connue : la date vient des logs, pas de la fiche de la cache — un
+    # will-attend daté du jour de sa saisie (au lieu de la date de l'event)
+    # ferait basculer l'event trop tôt.
+    today = _dt.now(_tz.utc).date()
     items = []
     for entry in by_cache.values():
         entry['friends'] = sorted(entry['friends'], key=str.casefold)
         entry['friends_count'] = len(entry['friends'])
-        entry['is_upcoming'] = 9 in entry['log_types']
         # Date de l'event : le log_date le plus récent
-        entry['event_date'] = max(entry['log_dates']) if entry['log_dates'] else None
+        event_date = max(entry['log_dates']) if entry['log_dates'] else None
+        entry['event_date'] = event_date
+        if 10 in entry['log_types']:
+            entry['is_upcoming'] = False
+        elif event_date is None:
+            entry['is_upcoming'] = True
+        else:
+            entry['is_upcoming'] = event_date.date() >= today
         # Convertir le set en liste pour la sérialisation JSON
         entry['log_types'] = sorted(entry['log_types'])
         items.append(entry)
+
+    # Les filtres s'appliquent sur la classification, pas sur les types de log.
+    items = [
+        entry for entry in items
+        if (entry['is_upcoming'] and upcoming) or (not entry['is_upcoming'] and past)
+    ]
 
     # Tri : à venir d'abord (date croissante = du plus proche au plus lointain),
     # puis passés (date décroissante = du plus récent au plus ancien)

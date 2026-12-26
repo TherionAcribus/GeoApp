@@ -101,6 +101,73 @@ def test_events_includes_attended(app):
     assert result['items'][0]['is_upcoming'] is False
 
 
+def test_attended_closes_the_event_despite_will_attend(app):
+    """
+    Bug : l'event restait « à venir » dès qu'un « participera » existait,
+    même si l'ami avait depuis logué « a participé ».
+    """
+    now = datetime.now(timezone.utc)
+    event_day = now - timedelta(days=3)
+    _activity('ami1', 'GL1', log_type_id=9, cache_name='Event', log_date=event_day)
+    _activity('ami1', 'GL2', log_type_id=10, cache_name='Event', log_date=event_day)
+    db.session.commit()
+
+    result = query_events()
+    assert result['upcoming_count'] == 0
+    assert result['past_count'] == 1
+    assert result['items'][0]['is_upcoming'] is False
+
+
+def test_attended_by_another_friend_closes_the_event(app):
+    """L'event est un objet unique : peu importe qui a logué « a participé »."""
+    now = datetime.now(timezone.utc)
+    event_day = now - timedelta(days=3)
+    _activity('ami1', 'GL1', log_type_id=9, cache_name='Event', log_date=event_day)
+    _activity('ami2', 'GL2', log_type_id=10, cache_name='Event', log_date=event_day)
+    db.session.commit()
+
+    result = query_events()
+    assert result['items'][0]['is_upcoming'] is False
+
+
+def test_expired_will_attend_event_becomes_past(app):
+    """
+    Personne n'a logué « a participé », mais la date de l'event est passée :
+    il bascule quand même — sinon le badge ne retombe jamais.
+    """
+    past = datetime.now(timezone.utc) - timedelta(days=40)
+    _activity('ami1', 'GL1', log_type_id=9, cache_name='Old Event', log_date=past)
+    db.session.commit()
+
+    result = query_events()
+    assert result['upcoming_count'] == 0
+    assert result['past_count'] == 1
+
+
+def test_event_of_the_day_stays_upcoming(app):
+    """Granularité jour : un event reste « à venir » toute sa journée."""
+    this_morning = datetime.now(timezone.utc).replace(hour=6, minute=0)
+    _activity('ami1', 'GL1', log_type_id=9, cache_name='Today Event', log_date=this_morning)
+    db.session.commit()
+
+    result = query_events()
+    assert result['items'][0]['is_upcoming'] is True
+
+
+def test_filter_upcoming_false_keeps_expired_will_attend_events(app):
+    """
+    Le filtre porte sur la classification, pas sur le type de log : un event
+    passé qui n'a que des « participera » reste visible avec upcoming=false.
+    """
+    past = datetime.now(timezone.utc) - timedelta(days=10)
+    _activity('ami1', 'GL1', log_type_id=9, cache_name='Expired Event', log_date=past)
+    db.session.commit()
+
+    result = query_events(upcoming=False, past=True)
+    assert result['count'] == 1
+    assert result['items'][0]['name'] == 'Expired Event'
+
+
 def test_events_grouped_by_cache(app):
     """Plusieurs amis participant au même event sont regroupés."""
     future = datetime.now(timezone.utc) + timedelta(days=30)
