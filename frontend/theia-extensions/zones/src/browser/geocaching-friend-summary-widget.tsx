@@ -9,7 +9,8 @@ import { CommandService } from '@theia/core';
 import { BackendApiClient, BackendApiError, getErrorMessage } from './backend-api-client';
 import { FriendsService } from './friends-service';
 import { GeocacheTabsManager } from './geocache-tabs-manager';
-import { coverageLabel, scanCoverage } from './friend-scan-state';
+import { coverageLabel } from './friend-scan-state';
+import type { FriendScanCoverage } from './friend-scan-state';
 import { fetchFriendProfileFinds } from './friend-profile-finds';
 import type {
     FriendSummaryResponse,
@@ -375,16 +376,17 @@ export class GeocachingFriendSummaryWidget extends ReactWidget {
     }
 
     protected renderZoneRow(zone: FriendSummaryZone): React.ReactNode {
-        const coverage = scanCoverage({
-            friend: this.username!,
-            scanned: true,
-            is_stale: zone.is_stale === true,
-            truncated: zone.truncated,
-            found_count: zone.found_count,
-            zone_matches: zone.zone_matches,
-            scanned_at: zone.scanned_at,
-        });
-        const label = coverageLabel(coverage);
+        // La couverture est par cache : ce qui compte est la part des caches
+        // de la zone fraîchement vérifiées, pas la date ou la boîte du scan.
+        const total = zone.zone_codes_count ?? 0;
+        const coveredCount = zone.covered_count ?? 0;
+        const coverage: FriendScanCoverage =
+            total > 0 && coveredCount >= total ? 'fresh'
+                : coveredCount > 0 ? 'partial'
+                    : total === 0 && !zone.is_stale ? 'fresh'
+                        : 'stale';
+        const label = coverageLabel(coverage)
+            + (total > 0 && coverage !== 'fresh' ? ` (${coveredCount}/${total})` : '');
         const color = coverage === 'fresh'
             ? 'var(--theia-charts-green)'
             : coverage === 'partial' || coverage === 'stale'

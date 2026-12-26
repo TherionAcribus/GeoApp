@@ -36,6 +36,8 @@ const scanned = (friend: string, over: Partial<FriendZoneScanEntry> = {}): Frien
     found_count: 1,
     zone_matches: 1,
     scanned_at: '2026-09-05T08:00:00+00:00',
+    // Couverture large par défaut : les tests la restreignent au besoin.
+    covered_codes: ['GC1AAA', 'GC2BBB', 'GC9ZZZ'],
     ...over,
 });
 
@@ -79,8 +81,10 @@ const lines = (csv: string): string[] => csv.replace(/^﻿/, '').trim().split('\
         {},
         [
             scanned('Frais'),
-            scanned('Partiel', { truncated: true }),
-            scanned('Vieux', { is_stale: true }),
+            // Couverture sur d'autres caches seulement : GC9ZZZ reste inconnue.
+            scanned('Partiel', { covered_codes: ['GC1AAA'] }),
+            // Couverture expirée : le serveur ne la renvoie plus.
+            scanned('Vieux', { covered_codes: [] }),
             // 'Jamais' : aucune entrée de scan
         ]
     );
@@ -89,6 +93,31 @@ const lines = (csv: string): string[] => csv.replace(/^﻿/, '').trim().split('\
         row,
         'GC9ZZZ;Cache GC9ZZZ;traditional;2;1.5;non;?;?;?;1;3',
         'une seule absence confirmée, trois à vérifier'
+    );
+}
+
+// -------------------------------------------------- Scan de périmètre
+
+{
+    // Le cas d'usage de la refonte : une sortie scannée sur son seul
+    // périmètre. Les caches couvertes exportent « non », pas « ? » — alors
+    // que l'ancienne couverture de zone les aurait toutes marquées inconnues.
+    const csv = outingMatrixCsv(
+        [gc('GC1AAA'), gc('GC2BBB')],
+        ['Alan'],
+        {},
+        [scanned('Alan', { covered_codes: ['GC1AAA'] })]
+    );
+    const [, row1, row2] = lines(csv);
+    assert.equal(
+        row1,
+        'GC1AAA;Cache GC1AAA;traditional;2;1.5;non;1;0',
+        'couverte par le scan de périmètre : vrai négatif exporté'
+    );
+    assert.equal(
+        row2,
+        'GC2BBB;Cache GC2BBB;traditional;2;1.5;?;0;1',
+        'hors périmètre vérifié : inconnue honnête'
     );
 }
 

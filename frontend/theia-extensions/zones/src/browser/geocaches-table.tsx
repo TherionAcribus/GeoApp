@@ -18,8 +18,7 @@ import { GeocacheIcon } from './geocache-icon';
 import type { FriendZoneScanEntry } from './friends-types';
 import type { FriendFilter } from './friend-outing-state';
 import { friendOfFilter } from './friend-outing-state';
-import { scanCoverage } from './friend-scan-state';
-import type { FriendScanCoverage } from './friend-scan-state';
+import { coveredSet } from './friend-scan-state';
 import { friendColor } from './friend-colors';
 import { favoritePercent, favoritePercentHint, formatFavoritePercent } from './favorite-percent';
 import { GeocacheFilterBar } from './geocache-filter-bar';
@@ -821,13 +820,14 @@ export const GeocachesTable: React.FC<GeocachesTableProps> = ({
         [friendFinds, knownFriends]
     );
 
-    // Couverture par ami : seule 'fresh' (analysé, complet, zone inchangée)
-    // garantit une absence ; jamais analysé, tronqué ou obsolète = inconnu.
-    const coverageByFriend = React.useMemo(() => {
-        const map = new Map<string, FriendScanCoverage>();
+    // Couverture par ami : l'ensemble des caches fraîchement vérifiées. Une
+    // absence n'est garantie que là — cache par cache, indépendamment du
+    // périmètre qui a été scanné (sortie ou zone entière).
+    const coveredByFriend = React.useMemo(() => {
+        const map = new Map<string, Set<string>>();
         if (friendScans) {
             for (const scan of friendScans) {
-                map.set(scan.friend, scanCoverage(scan));
+                map.set(scan.friend, coveredSet(scan));
             }
         }
         return map;
@@ -842,12 +842,9 @@ export const GeocachesTable: React.FC<GeocachesTableProps> = ({
             const total = knownFriends.size;
             const foundCount = finders.filter(f => knownFriends.has(f)).length;
             // 'unknown' si un ami sans trouvaille ne peut pas la garantir :
-            // couverture insuffisante, ou cache absente des scans (hors périmètre).
+            // la cache n'est pas dans sa couverture fraîche.
             const hasUnknown = Array.from(knownFriends).some(
-                f => !findersSet.has(f) && (
-                    coverageByFriend.get(f) !== 'fresh'
-                    || friendFinds?.[gc.gc_code] === undefined
-                )
+                f => !findersSet.has(f) && !coveredByFriend.get(f)?.has(gc.gc_code)
             );
             if (hasUnknown) {
                 map.set(gc.gc_code, 'unknown');
@@ -860,7 +857,7 @@ export const GeocachesTable: React.FC<GeocachesTableProps> = ({
             }
         }
         return map;
-    }, [data, friendFinds, coverageByFriend, knownFriends]);
+    }, [data, friendFinds, coveredByFriend, knownFriends]);
 
     // Libellés pour le title des lignes.
     const friendRowTitle = React.useMemo(() => {
@@ -874,8 +871,7 @@ export const GeocachesTable: React.FC<GeocachesTableProps> = ({
             // « À vérifier » non.
             const missing = Array.from(knownFriends).filter(f => !found.includes(f));
             const toVerify = missing.filter(
-                f => coverageByFriend.get(f) !== 'fresh'
-                    || friendFinds?.[gc.gc_code] === undefined
+                f => !coveredByFriend.get(f)?.has(gc.gc_code)
             );
             const verifiedMissing = missing.filter(f => !toVerify.includes(f));
             const parts: string[] = [];
@@ -893,7 +889,7 @@ export const GeocachesTable: React.FC<GeocachesTableProps> = ({
             }
         }
         return map;
-    }, [data, friendFinds, coverageByFriend, knownFriends]);
+    }, [data, friendFinds, coveredByFriend, knownFriends]);
 
     // Rempli après la définition de showContextMenu (ordre des hooks : le menu
     // d'actions de ligne référence ce ref depuis les cellules de sélection).

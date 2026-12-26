@@ -1,11 +1,17 @@
 /**
- * État de couverture d'un ami sur une zone, et état d'une cellule ami × cache.
+ * État de couverture d'un ami sur un périmètre de caches, et état d'une
+ * cellule ami × cache.
  *
  * Le point de vigilance du panneau d'analyse : « pas de trouvaille enregistrée »
- * n'est pas « n'a pas trouvé ». Sans scan complet et récent sur la zone,
+ * n'est pas « n'a pas trouvé ». Sans vérification récente **de cette cache**,
  * l'absence dans `friend_find` veut seulement dire « on n'a pas vérifié » —
  * présenter une croix à la place transformerait une lacune de données en
  * affirmation fausse.
+ *
+ * La couverture est **par cache** (``covered_codes`` renvoyé par
+ * ``/api/friends/finds/zone/<id>/scans``) : un scan de périmètre couvre
+ * exactement ce périmètre, pas la zone entière — c'est ce qui rend les
+ * analyses de sortie exploitables sans analyser toute la zone.
  *
  * Fonctions pures, sans dépendance à React : le widget, le panneau latéral et
  * les tests les partagent.
@@ -14,27 +20,57 @@
 import type { FriendZoneScanEntry } from './friends-types';
 
 /**
- * Couverture de l'analyse d'un ami sur une zone :
+ * Couverture de l'analyse d'un ami sur un périmètre :
  *
- * - `unscanned` : jamais analysé sur cette zone ;
- * - `partial`   : analysé, mais le scan était tronqué (pagination plafonnée,
- *   throttling 429, caches en échec) — couverture incomplète ;
- * - `stale`     : analysé, mais obsolète (zone modifiée ou scan ancien) ;
- * - `fresh`     : analysé récemment, boîte inchangée, scan complet.
+ * - `unscanned` : jamais analysé ;
+ * - `partial`   : une partie seulement du périmètre est fraîchement vérifiée ;
+ * - `stale`     : analysé, mais rien du périmètre n'est fraîchement vérifié
+ *   (vérifications expirées, ou scan tronqué qui n'a rien écrit, ou scan
+ *   portant sur un autre périmètre) ;
+ * - `fresh`     : tout le périmètre est fraîchement vérifié.
  */
 export type FriendScanCoverage = 'unscanned' | 'partial' | 'stale' | 'fresh';
 
-export function scanCoverage(scan: FriendZoneScanEntry | undefined): FriendScanCoverage {
+/**
+ * Couverture d'un ami **relative à un périmètre** de codes GC.
+ *
+ * ``scan.covered_codes`` ne contient que les caches encore fraîches : le
+ * calcul est une simple intersection, la péremption est déjà tranchée côté
+ * serveur.
+ */
+export function scanCoverage(
+    scan: FriendZoneScanEntry | undefined,
+    scopeCodes: readonly string[],
+): FriendScanCoverage {
     if (!scan || !scan.scanned) {
         return 'unscanned';
     }
-    if (scan.truncated) {
+    if (scopeCodes.length === 0) {
+        // Rien à vérifier : la couverture est vacuement complète.
+        return 'fresh';
+    }
+    const covered = new Set(scan.covered_codes ?? []);
+    let coveredCount = 0;
+    for (const code of scopeCodes) {
+        if (covered.has(code)) {
+            coveredCount += 1;
+        }
+    }
+    if (coveredCount >= scopeCodes.length) {
+        return 'fresh';
+    }
+    if (coveredCount > 0) {
         return 'partial';
     }
-    if (scan.is_stale) {
-        return 'stale';
-    }
-    return 'fresh';
+    return 'stale';
+}
+
+/**
+ * Les codes du périmètre fraîchement vérifiés pour cet ami — le sous-ensemble
+ * sur lequel une absence de trouvaille est un vrai négatif.
+ */
+export function coveredSet(scan: FriendZoneScanEntry | undefined): Set<string> {
+    return new Set(scan?.covered_codes ?? []);
 }
 
 /**
@@ -49,16 +85,16 @@ export function coverageReliable(coverage: FriendScanCoverage): boolean {
  * État d'une cellule ami × cache de la matrice :
  *
  * - `found`     : trouvaille connue (preuve dans `friend_find`) ;
- * - `not_found` : pas de trouvaille **et** couverture fiable ;
- * - `unknown`   : pas de trouvaille, couverture insuffisante — à vérifier.
+ * - `not_found` : pas de trouvaille **et** cache fraîchement vérifiée ;
+ * - `unknown`   : pas de trouvaille, vérification absente ou périmée — à vérifier.
  */
 export type FriendFindCell = 'found' | 'not_found' | 'unknown';
 
-export function friendFindCell(found: boolean, coverage: FriendScanCoverage): FriendFindCell {
+export function friendFindCell(found: boolean, covered: boolean): FriendFindCell {
     if (found) {
         return 'found';
     }
-    return coverageReliable(coverage) ? 'not_found' : 'unknown';
+    return covered ? 'not_found' : 'unknown';
 }
 
 /** Libellé court du statut d'analyse, pour les listes d'amis. */

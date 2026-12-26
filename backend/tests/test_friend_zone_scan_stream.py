@@ -211,11 +211,9 @@ def test_stream_skips_fresh_scans(app, monkeypatch):
 
     monkeypatch.setattr(blueprint, 'get_auth_service', lambda: _LoggedInAuth())
 
-    # Pré-enregistrer un scan frais pour ami1, avec la VRAIE box de la zone.
-    from gc_backend.services.geocaching_friend_finds import record_scan
-    real_box = _zone_box_for(app)
-    record_scan('ami1', app.zone_id, real_box, found_count=1, baseline_total=2,
-                zone_matches=1, truncated=False)
+    # Pré-enregistrer une couverture fraîche pour ami1 sur les deux caches.
+    from gc_backend.services.geocaching_friend_finds import record_coverage
+    record_coverage('ami1', {'GC1', 'GC2'})
 
     session = _FakeSearchSession({
         '*': ['GC1', 'GC2'],
@@ -249,10 +247,8 @@ def test_stream_force_all_ignores_fresh_scans(app, monkeypatch):
 
     monkeypatch.setattr(blueprint, 'get_auth_service', lambda: _LoggedInAuth())
 
-    from gc_backend.services.geocaching_friend_finds import record_scan
-    real_box = _zone_box_for(app)
-    record_scan('ami1', app.zone_id, real_box, found_count=1, baseline_total=2,
-                zone_matches=1, truncated=False)
+    from gc_backend.services.geocaching_friend_finds import record_coverage
+    record_coverage('ami1', {'GC1', 'GC2'})
 
     session = _FakeSearchSession({
         '*': ['GC1', 'GC2'],
@@ -274,19 +270,18 @@ def test_stream_force_all_ignores_fresh_scans(app, monkeypatch):
     assert start['to_scan'] == 2
 
 
-def test_stream_selected_subset_ignores_fresh_scans(app, monkeypatch):
-    """Un sous-ensemble explicite d'amis ne doit pas être skip, même si frais."""
+def test_stream_selected_fresh_friends_are_skipped(app, monkeypatch):
+    """La couverture est par cache : un ami sélectionné explicitement dont le
+    périmètre est déjà couvert frais n'a rien de nouveau à apprendre — il est
+    sauté comme les autres. ``force_all`` reste la porte de secours."""
     import gc_backend.blueprints.friends as blueprint
     import gc_backend.services.geocaching_friend_finds as finds_module
     import gc_backend.services.geocaching_friends as friends_module
 
     monkeypatch.setattr(blueprint, 'get_auth_service', lambda: _LoggedInAuth())
 
-    # Pré-enregistrer un scan frais pour ami1.
-    from gc_backend.services.geocaching_friend_finds import record_scan
-    real_box = _zone_box_for(app)
-    record_scan('ami1', app.zone_id, real_box, found_count=1, baseline_total=2,
-                zone_matches=1, truncated=False)
+    from gc_backend.services.geocaching_friend_finds import record_coverage
+    record_coverage('ami1', {'GC1', 'GC2'})
 
     session = _FakeSearchSession({
         '*': ['GC1', 'GC2'],
@@ -297,7 +292,6 @@ def test_stream_selected_subset_ignores_fresh_scans(app, monkeypatch):
     monkeypatch.setattr(friends_module, 'get_friends_client',
                         lambda: _FakeFriendsClient(['ami1', 'ami2']))
 
-    # L'utilisateur sélectionne explicitement ami1 (dont le scan est frais).
     response = app.test_client().post(
         '/api/friends/finds/sync-zone-stream',
         json={'zone_id': app.zone_id, 'friends': ['ami1']},
@@ -305,13 +299,46 @@ def test_stream_selected_subset_ignores_fresh_scans(app, monkeypatch):
 
     events = _parse_ndjson(response)
     start = events[0]
-    # ami1 est frais mais sélectionné explicitement → pas de skip.
+    assert start['skipped'] == 1
+    assert start['to_scan'] == 0
+
+    done = events[-1]
+    assert done['scanned'] == 0
+
+
+def test_stream_selected_friend_scanned_when_coverage_incomplete(app, monkeypatch):
+    """Un ami sélectionné dont la couverture est partielle est (re)scanné :
+    c'est ce qui permet d'étendre le périmètre d'une sortie."""
+    import gc_backend.blueprints.friends as blueprint
+    import gc_backend.services.geocaching_friend_finds as finds_module
+    import gc_backend.services.geocaching_friends as friends_module
+
+    monkeypatch.setattr(blueprint, 'get_auth_service', lambda: _LoggedInAuth())
+
+    from gc_backend.services.geocaching_friend_finds import record_coverage
+    record_coverage('ami1', {'GC1'})  # GC2 non couverte
+
+    session = _FakeSearchSession({
+        '*': ['GC1', 'GC2'],
+        'ami1': ['GC1'],
+        'ami2': ['GC2'],
+    })
+    monkeypatch.setattr(finds_module, '_client', _client(session))
+    monkeypatch.setattr(friends_module, 'get_friends_client',
+                        lambda: _FakeFriendsClient(['ami1', 'ami2']))
+
+    response = app.test_client().post(
+        '/api/friends/finds/sync-zone-stream',
+        json={'zone_id': app.zone_id, 'friends': ['ami1']},
+    )
+
+    events = _parse_ndjson(response)
+    start = events[0]
     assert start['skipped'] == 0
     assert start['to_scan'] == 1
 
     done = events[-1]
     assert done['scanned'] == 1
-    assert done['skipped'] == 0
 
 
 def test_stream_gc_codes_subset_scans_only_selected(app, monkeypatch):
@@ -352,19 +379,18 @@ def test_stream_gc_codes_subset_scans_only_selected(app, monkeypatch):
         assert pe['zone_matches'] <= 1
 
 
-def test_stream_gc_codes_subset_ignores_fresh_scans(app, monkeypatch):
-    """Un sous-ensemble de gc_codes désactive le skip (intention explicite)."""
+def test_stream_gc_codes_subset_skip_uses_per_cache_coverage(app, monkeypatch):
+    """Le skip est par cache : une couverture qui ne vaut que pour GC1 ne
+    suffit pas pour le périmètre complet, mais suffit pour un scan limité
+    à GC1 — c'est toute la différence avec l'ancienne signature de boîte."""
     import gc_backend.blueprints.friends as blueprint
     import gc_backend.services.geocaching_friend_finds as finds_module
     import gc_backend.services.geocaching_friends as friends_module
 
     monkeypatch.setattr(blueprint, 'get_auth_service', lambda: _LoggedInAuth())
 
-    # Pré-enregistrer un scan frais pour ami1.
-    from gc_backend.services.geocaching_friend_finds import record_scan
-    real_box = _zone_box_for(app)
-    record_scan('ami1', app.zone_id, real_box, found_count=1, baseline_total=2,
-                zone_matches=1, truncated=False)
+    from gc_backend.services.geocaching_friend_finds import record_coverage
+    record_coverage('ami1', {'GC1'})  # GC1 seule
 
     session = _FakeSearchSession({
         '*': ['GC1', 'GC2'],
@@ -373,17 +399,25 @@ def test_stream_gc_codes_subset_ignores_fresh_scans(app, monkeypatch):
     })
     monkeypatch.setattr(finds_module, '_client', _client(session))
     monkeypatch.setattr(friends_module, 'get_friends_client',
-                        lambda: _FakeFriendsClient(['ami1', 'ami2']))
+                        lambda: _FakeFriendsClient(['ami1']))
 
-    # Analyser seulement GC1 avec gc_codes : ami1 (frais) ne doit pas être skip.
+    # Scan limité à GC1 : la couverture suffit, ami1 est sauté.
     response = app.test_client().post(
         '/api/friends/finds/sync-zone-stream',
         json={'zone_id': app.zone_id, 'gc_codes': ['GC1']},
     )
-
     events = _parse_ndjson(response)
-    start = events[0]
-    assert start['skipped'] == 0  # pas de skip car gc_codes est explicite
+    assert events[0]['skipped'] == 1
+    assert events[0]['to_scan'] == 0
+
+    # Scan de la zone entière : GC2 manque, ami1 est scanné.
+    response = app.test_client().post(
+        '/api/friends/finds/sync-zone-stream',
+        json={'zone_id': app.zone_id},
+    )
+    events = _parse_ndjson(response)
+    assert events[0]['skipped'] == 0
+    assert events[0]['to_scan'] == 1
 
 
 def test_stream_empty_friends_list(app, monkeypatch):
@@ -415,12 +449,9 @@ def test_stream_all_fresh_emits_done(app, monkeypatch):
 
     monkeypatch.setattr(blueprint, 'get_auth_service', lambda: _LoggedInAuth())
 
-    from gc_backend.services.geocaching_friend_finds import record_scan
-    real_box = _zone_box_for(app)
-    record_scan('ami1', app.zone_id, real_box, found_count=0, baseline_total=2,
-                zone_matches=0, truncated=False)
-    record_scan('ami2', app.zone_id, real_box, found_count=0, baseline_total=2,
-                zone_matches=0, truncated=False)
+    from gc_backend.services.geocaching_friend_finds import record_coverage
+    record_coverage('ami1', {'GC1', 'GC2'})
+    record_coverage('ami2', {'GC1', 'GC2'})
 
     session = _FakeSearchSession({'*': ['GC1', 'GC2']})
     monkeypatch.setattr(finds_module, '_client', _client(session))
@@ -535,6 +566,7 @@ def test_logbook_scan_records_friends_without_finds(app, monkeypatch):
             'scanned': 2,
             'friend_finds': {'ami1': ['GC1']},
             'errors': [],
+            'covered': ['GC1', 'GC2'],
             'rate_limited': False,
         }
 
@@ -566,6 +598,7 @@ def test_logbook_scan_marks_partial_coverage(app, monkeypatch):
             'scanned': 1,
             'friend_finds': {'ami1': ['GC1']},
             'errors': ['GC2'],
+            'covered': ['GC1'],
             'rate_limited': True,
         }
 
@@ -595,6 +628,7 @@ def test_logbook_scan_streams_cache_progress(app, monkeypatch):
             'scanned': len(gc_codes),
             'friend_finds': {'ami1': ['GC1']},
             'errors': [],
+            'covered': list(gc_codes),
             'rate_limited': False,
         }
 

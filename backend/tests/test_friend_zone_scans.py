@@ -12,6 +12,8 @@ from gc_backend.models import FriendZoneScan, Zone
 from gc_backend.services.geocaching_friend_finds import (
     ZoneBox,
     DEFAULT_SCAN_FRESHNESS_HOURS,
+    fresh_coverage_codes,
+    record_coverage,
     record_scan,
     get_zone_scans,
     filter_friends_to_scan,
@@ -118,63 +120,100 @@ def test_get_zone_scans_filters_by_zone(app):
 
 # ------------------------------------------------------- filter_friends_to_scan
 
-def test_filter_returns_all_when_no_scans(app):
-    to_scan, fresh = filter_friends_to_scan(app.zone_id, ['ami1', 'ami2'], BOX)
+def test_filter_returns_all_when_no_coverage(app):
+    to_scan, fresh = filter_friends_to_scan(['ami1', 'ami2'], {'GC1', 'GC2'})
     assert to_scan == ['ami1', 'ami2']
     assert fresh == []
 
 
-def test_filter_skips_fresh_scans(app):
-    record_scan('ami1', app.zone_id, BOX, found_count=0, baseline_total=5,
-                zone_matches=0, truncated=False)
-    record_scan('ami2', app.zone_id, BOX, found_count=1, baseline_total=5,
-                zone_matches=1, truncated=False)
+def test_filter_skips_fully_covered_friends(app):
+    record_coverage('ami1', {'GC1', 'GC2'})
+    record_coverage('ami2', {'GC1', 'GC2'})
 
-    to_scan, fresh = filter_friends_to_scan(app.zone_id, ['ami1', 'ami2', 'ami3'], BOX)
-    assert to_scan == ['ami3']  # jamais scanné
-    assert fresh == ['ami1', 'ami2']  # scannés récemment, boîte inchangée
+    to_scan, fresh = filter_friends_to_scan(['ami1', 'ami2', 'ami3'], {'GC1', 'GC2'})
+    assert to_scan == ['ami3']  # jamais vérifié
+    assert fresh == ['ami1', 'ami2']  # périmètre entièrement couvert
 
 
-def test_filter_rescans_when_box_changed(app):
-    record_scan('ami', app.zone_id, BOX, found_count=0, baseline_total=5,
-                zone_matches=0, truncated=False)
+def test_filter_rescans_when_coverage_is_partial(app):
+    """Une couverture qui ne vaut que pour une partie du périmètre ne suffit pas."""
+    record_coverage('ami', {'GC1'})  # GC2 non vérifiée
 
-    new_box = ZoneBox(lat_max=50.0, lon_min=5.0, lat_min=49.0, lon_max=7.0)
-    to_scan, fresh = filter_friends_to_scan(app.zone_id, ['ami'], new_box)
+    to_scan, fresh = filter_friends_to_scan(['ami'], {'GC1', 'GC2'})
     assert to_scan == ['ami']
     assert fresh == []
 
 
-def test_filter_rescans_when_scan_is_old(app):
-    record_scan('ami', app.zone_id, BOX, found_count=0, baseline_total=5,
-                zone_matches=0, truncated=False)
-    # Vieillir le scan manuellement.
-    row = FriendZoneScan.query.one()
-    row.scanned_at = datetime.now(timezone.utc) - timedelta(hours=DEFAULT_SCAN_FRESHNESS_HOURS + 1)
-    db.session.commit()
+def test_filter_coverage_is_zone_independent(app):
+    """La couverture vaut pour la cache partout : un scan de périmètre sortie
+    couvre ces caches pour la zone entière (et réciproquement)."""
+    record_coverage('ami', {'GC1', 'GC2'})
 
-    to_scan, fresh = filter_friends_to_scan(app.zone_id, ['ami'], BOX)
-    assert to_scan == ['ami']
-    assert fresh == []
-
-
-def test_filter_keeps_fresh_within_threshold(app):
-    record_scan('ami', app.zone_id, BOX, found_count=0, baseline_total=5,
-                zone_matches=0, truncated=False)
-    # Le scan vient d'être enregistré : il est frais.
-    to_scan, fresh = filter_friends_to_scan(app.zone_id, ['ami'], BOX)
-    assert to_scan == []
+    # Le même périmètre, un sous-ensemble, ou un périmètre inclus : frais.
+    to_scan, fresh = filter_friends_to_scan(['ami'], {'GC1'})
     assert fresh == ['ami']
 
 
-def test_filter_rescans_truncated_scan(app):
-    """Un scan tronqué n'est pas une couverture complète : il faut le refaire."""
-    record_scan('ami', app.zone_id, BOX, found_count=0, baseline_total=5,
-                zone_matches=0, truncated=True)
+def test_filter_rescans_when_coverage_is_old(app):
+    record_coverage('ami', {'GC1', 'GC2'})
+    # Vieillir la couverture manuellement.
+    from gc_backend.models import FriendScanCoverage
+    for row in FriendScanCoverage.query.all():
+        row.scanned_at = datetime.now(timezone.utc) - timedelta(hours=DEFAULT_SCAN_FRESHNESS_HOURS + 1)
+    db.session.commit()
 
-    to_scan, fresh = filter_friends_to_scan(app.zone_id, ['ami'], BOX)
+    to_scan, fresh = filter_friends_to_scan(['ami'], {'GC1', 'GC2'})
     assert to_scan == ['ami']
     assert fresh == []
+
+
+def test_filter_empty_required_codes_means_nothing_to_scan(app):
+    to_scan, fresh = filter_friends_to_scan(['ami1', 'ami2'], set())
+    assert to_scan == []
+    assert fresh == ['ami1', 'ami2']
+
+
+# ----------------------------------------------------------- record_coverage
+
+def test_record_coverage_creates_rows_per_cache(app):
+    from gc_backend.models import FriendScanCoverage
+
+    written = record_coverage('ami', {'GC1', 'GC2'})
+    assert written == 2
+    rows = FriendScanCoverage.query.all()
+    assert {row.gc_code for row in rows} == {'GC1', 'GC2'}
+    assert all(row.friend_username == 'ami' for row in rows)
+
+
+def test_record_coverage_is_an_upsert(app):
+    from gc_backend.models import FriendScanCoverage
+
+    record_coverage('ami', {'GC1'})
+    first = FriendScanCoverage.query.one().scanned_at
+    record_coverage('ami', {'GC1'})
+    assert FriendScanCoverage.query.count() == 1
+    # La date est rafraîchie (ou au pire identique à la microseconde près).
+    assert FriendScanCoverage.query.one().scanned_at >= first
+
+
+def test_fresh_coverage_codes_filters_expired(app):
+    from gc_backend.models import FriendScanCoverage
+
+    record_coverage('ami', {'GC1', 'GC2'})
+    row = FriendScanCoverage.query.filter_by(gc_code='GC1').one()
+    row.scanned_at = datetime.now(timezone.utc) - timedelta(hours=DEFAULT_SCAN_FRESHNESS_HOURS + 1)
+    db.session.commit()
+
+    covered = fresh_coverage_codes(['ami'], {'GC1', 'GC2'})
+    # GC1 est expirée : seule GC2 reste fraîche.
+    assert covered == {'ami': {'GC2'}}
+
+
+def test_fresh_coverage_codes_restricts_to_requested_codes(app):
+    record_coverage('ami', {'GC1', 'GC2', 'GC3'})
+
+    covered = fresh_coverage_codes(['ami'], {'GC1'})
+    assert covered == {'ami': {'GC1'}}
 
 
 # ----------------------------------------------------------------- Route

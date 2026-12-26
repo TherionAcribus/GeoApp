@@ -173,6 +173,47 @@ class FriendZoneScan(db.Model):
         }
 
 
+class FriendScanCoverage(db.Model):
+    """
+    « L'absence de trouvaille de cet ami sur cette cache a été vérifiée à telle date. »
+
+    La couverture est **par cache**, pas par zone : une vérification faite via
+    n'importe quelle analyse (recherche par zone ou logbook) vaut pour cette
+    cache partout. C'est ce qui permet à la matrice ami × cache d'afficher
+    « non trouvée » sur un périmètre de sortie sans exiger une analyse de la
+    zone entière, et ce qui évite qu'un scan de périmètre rende « obsolète »
+    le reste de la zone (l'ancienne signature de boîte de ``friend_zone_scan``
+    ne savait pas dire quelles caches le scan couvrait).
+
+    Une ligne n'est écrite que pour les scans **fiables** : un scan tronqué
+    (pagination plafonnée, 429) ne prouve rien sur les caches qu'il n'a pas
+    vues, et le logbook n'écrit que les caches dont la vérification a abouti.
+    Les trouvailles positives, elles, vivent dans ``friend_find`` — cette table
+    ne sert qu'à donner un sens aux absences.
+
+    La fraîcheur n'est pas stockée : elle se calcule à la lecture en comparant
+    ``scanned_at`` à ``DEFAULT_SCAN_FRESHNESS_HOURS``.
+    """
+    __tablename__ = 'friend_scan_coverage'
+
+    id = db.Column(db.Integer, primary_key=True)
+    friend_username = db.Column(db.String(150), nullable=False, index=True)
+    gc_code = db.Column(db.String(30), nullable=False, index=True)
+    scanned_at = db.Column(db.DateTime, nullable=False,
+                           default=lambda: datetime.now(timezone.utc))
+
+    __table_args__ = (
+        db.UniqueConstraint('friend_username', 'gc_code', name='unique_coverage_per_friend_cache'),
+    )
+
+    def to_dict(self) -> dict:
+        return {
+            'friend_username': self.friend_username,
+            'gc_code': self.gc_code,
+            'scanned_at': self.scanned_at.isoformat() if self.scanned_at else None,
+        }
+
+
 class FriendActivity(db.Model):
     """
     Un log d'un ami, capturé depuis le flux d'activité de geocaching.com.

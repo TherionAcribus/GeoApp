@@ -12,7 +12,7 @@
 
 import type { Geocache } from './geocaches-table';
 import type { FriendZoneScanEntry } from './friends-types';
-import { friendFindCell, scanCoverage } from './friend-scan-state';
+import { coveredSet, friendFindCell } from './friend-scan-state';
 
 /** Valeurs de cellule exportées (CSV en français, séparateur `;`). */
 export const OUTING_CELL_LABELS: Record<string, string> = {
@@ -43,7 +43,7 @@ export function outingMatrixCsv(
     friendFinds: Record<string, string[]>,
     friendScans: FriendZoneScanEntry[]
 ): string {
-    const scanByFriend = new Map(friendScans.map(s => [s.friend, s]));
+    const coveredByFriend = new Map(friendScans.map(s => [s.friend, coveredSet(s)]));
     const foundSets = new Map<string, Set<string>>();
     for (const name of friendNames) {
         const set = new Set<string>();
@@ -69,7 +69,7 @@ export function outingMatrixCsv(
         for (const name of friendNames) {
             const cell = friendFindCell(
                 foundSets.get(name)?.has(gc.gc_code) === true,
-                scanCoverage(scanByFriend.get(name)),
+                coveredByFriend.get(name)?.has(gc.gc_code) === true,
             );
             if (cell === 'not_found') {
                 newFor += 1;

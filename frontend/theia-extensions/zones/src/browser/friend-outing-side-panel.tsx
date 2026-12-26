@@ -176,6 +176,11 @@ export const FriendOutingSidePanel: React.FC<FriendOutingSidePanelProps> = props
             }
         }
 
+        // La couverture se mesure sur le périmètre de la sortie : un scan
+        // qui ne couvre que lui y est « à jour », même si le reste de la zone
+        // n'a jamais été vérifié — c'est toute la différence avec l'ancienne
+        // fraîcheur de zone, qui le marquait « obsolète ».
+        const scopeCodes = scopeRows.map(row => row.gc_code);
         return Array.from(names)
             .map<FriendRow>(name => {
                 const scan = props.friendScans.find(entry => entry.friend === name);
@@ -184,7 +189,7 @@ export const FriendOutingSidePanel: React.FC<FriendOutingSidePanelProps> = props
                     name,
                     avatarUrl: account?.avatar_url ?? null,
                     found: foundInScope.get(name) ?? 0,
-                    coverage: scanCoverage(scan),
+                    coverage: scanCoverage(scan, scopeCodes),
                     scannedAt: scan?.scanned_at ?? null,
                     fromAccount: account !== undefined,
                 };
@@ -651,9 +656,6 @@ const FriendItem: React.FC<{
 }> = ({ row, scopeSize, wholeZone, active, onToggle }) => {
     const color = friendColor(row.name);
     const scannedOn = row.scannedAt ? ` le ${new Date(row.scannedAt).toLocaleDateString('fr-FR')}` : '';
-    // « Vérifié » vient de l'état de scan de la **zone** : le backend ne suit pas
-    // la fraîcheur périmètre par périmètre. Sur un sous-ensemble, c'est donc une
-    // approximation — le titre le dit, plutôt que de laisser croire à une garantie.
     const statusClass = {
         unscanned: 'geoapp-outing-panel__status--never',
         partial: 'geoapp-outing-panel__status--partial',
@@ -661,13 +663,12 @@ const FriendItem: React.FC<{
         fresh: 'geoapp-outing-panel__status--fresh',
     }[row.coverage];
     const statusTitle = row.coverage === 'unscanned'
-        ? `Jamais vérifié sur cette zone : on ne sait pas encore ce que ${row.name} n'a pas trouvé.`
+        ? `Jamais vérifié : on ne sait pas encore ce que ${row.name} n'a pas trouvé.`
         : row.coverage === 'partial'
-            ? `Vérification partielle${scannedOn} : à refaire pour être sûr de ce qu'il n'a pas trouvé.`
+            ? `Vérification partielle${scannedOn} du périmètre : à compléter pour être sûr de ce qu'il n'a pas trouvé.`
             : row.coverage === 'stale'
-                ? `Vérification à refaire : la zone a changé depuis${scannedOn}.`
-                : `Vérifié sur la zone${scannedOn}`
-                    + (wholeZone ? '' : " — l'état de fraîcheur est celui de la zone, pas du périmètre.");
+                ? `Vérification à refaire sur ce périmètre${scannedOn} : trop ancienne, ou jamais faite ici.`
+                : `Vérifié sur ${wholeZone ? 'la zone entière' : 'le périmètre de la sortie'}${scannedOn}`;
 
     return (
         <li className={`geoapp-outing-panel__friend${active ? ' geoapp-outing-panel__friend--active' : ''}`}>

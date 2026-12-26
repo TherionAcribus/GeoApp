@@ -169,11 +169,17 @@ def test_summary_lists_zone_scans(app):
 # ----------------------------------------------------------- Route
 
 def test_route_returns_summary(app):
-    """La route retourne la fiche complète avec is_stale par zone."""
+    """La route retourne la fiche complète avec is_stale par zone.
+
+    ``is_stale`` suit la couverture par cache : sans couverture enregistrée
+    sur les caches de la zone, l'analyse est obsolète — même si un scan
+    (tronqué ou non) a eu lieu.
+    """
     zone = Zone(name='Test')
     db.session.add(zone)
     db.session.flush()
 
+    _geocache('GC11111', zone.id)
     _find('ami1', 'GC11111')
     _scan('ami1', zone.id, truncated=True)
     db.session.commit()
@@ -185,7 +191,29 @@ def test_route_returns_summary(app):
     assert data['success'] is True
     assert data['username'] == 'ami1'
     assert data['finds_count'] == 1
-    assert data['zones'][0]['is_stale'] is True  # scan tronqué
+    assert data['zones'][0]['is_stale'] is True  # aucune couverture
+    assert data['zones'][0]['covered_count'] == 0
+    assert data['zones'][0]['zone_codes_count'] == 1
+
+
+def test_route_summary_fresh_when_coverage_complete(app):
+    """La couverture est la source de vérité : complète et fraîche, elle rend
+    la zone « à jour » même si le dernier scan enregistré était tronqué."""
+    from gc_backend.services.geocaching_friend_finds import record_coverage
+
+    zone = Zone(name='Test')
+    db.session.add(zone)
+    db.session.flush()
+
+    _geocache('GC11111', zone.id)
+    _scan('ami1', zone.id, truncated=True)
+    db.session.commit()
+    record_coverage('ami1', {'GC11111'})
+
+    client = app.test_client()
+    data = client.get('/api/friends/ami1/summary').get_json()
+    assert data['zones'][0]['is_stale'] is False
+    assert data['zones'][0]['covered_count'] == 1
 
 
 def test_route_unknown_friend_returns_empty_summary(app):

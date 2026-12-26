@@ -350,8 +350,23 @@ export interface FriendEventsResponse {
 export interface FriendZoneScanEntry {
     friend: string;
     scanned: boolean;
+    /**
+     * Couverture de la zone incomplète ou expirée. Le détail cache par cache
+     * est dans `covered_codes` : c'est lui — pas ce drapeau — qui décide si
+     * une absence de trouvaille est un vrai négatif sur une cache donnée.
+     */
     is_stale: boolean;
-    /** Scan partiel (pagination plafonnée, 429, caches en échec). */
+    /**
+     * Caches de la zone fraîchement vérifiées pour cet ami : celles où
+     * l'absence de trouvaille est une information fiable (« pas trouvée »).
+     * Indépendant du périmètre scanné : un scan de sortie couvre son
+     * périmètre, un scan de zone couvre la zone.
+     */
+    covered_codes?: string[];
+    covered_count?: number;
+    /** Le dernier scan était partiel (pagination plafonnée, 429, caches en
+     * échec) — information d'affichage ; la couverture reste la source de
+     * vérité (un scan tronqué n'écrit rien, mais n'efface rien non plus). */
     truncated: boolean | null;
     found_count: number | null;
     zone_matches: number | null;
@@ -371,6 +386,9 @@ export interface FriendSummaryZone {
     truncated: boolean;
     scanned_at: string | null;
     is_stale?: boolean;
+    /** Caches de la zone fraîchement vérifiées / total géolocalisé. */
+    covered_count?: number;
+    zone_codes_count?: number;
 }
 
 /** Dernier log du flux d'activité, dans la fiche ami. */

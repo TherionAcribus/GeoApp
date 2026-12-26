@@ -1,7 +1,7 @@
 import * as React from 'react';
 import type { Geocache } from './geocaches-table';
 import type { FriendZoneScanEntry } from './friends-types';
-import { coverageLabel, friendFindCell, scanCoverage } from './friend-scan-state';
+import { coverageLabel, coveredSet, friendFindCell, scanCoverage } from './friend-scan-state';
 import type { FriendScanCoverage } from './friend-scan-state';
 
 /**
@@ -80,6 +80,10 @@ export const ZoneFriendAnalysisPanel: React.FC<ZoneFriendAnalysisPanelProps> = p
     // couverture de l'analyse — c'est elle qui dit si une absence est une
     // information (« pas trouvée ») ou un manque de données (« inconnue »).
     const scanByFriend = new Map(props.friendScans.map(s => [s.friend, s]));
+    // Le périmètre de la couverture est le périmètre affiché : les caches du
+    // panneau (la zone entière, ou celles de la sortie). La couverture étant
+    // par cache, un scan de périmètre y est pleinement exploitable.
+    const scopeCodes = props.rows.map(r => r.gc_code);
     const friendStats = friendNames.map(name => {
         const foundCodes = new Set<string>();
         for (const [gcCode, finders] of Object.entries(props.friendFinds)) {
@@ -89,6 +93,7 @@ export const ZoneFriendAnalysisPanel: React.FC<ZoneFriendAnalysisPanelProps> = p
         }
         const foundInZone = props.rows.filter(r => foundCodes.has(r.gc_code)).length;
         const scan = scanByFriend.get(name);
+        const covered = coveredSet(scan);
         return {
             name,
             found: foundInZone,
@@ -96,8 +101,16 @@ export const ZoneFriendAnalysisPanel: React.FC<ZoneFriendAnalysisPanelProps> = p
             // compteur désigne les caches restant à vérifier.
             missing: totalCaches - foundInZone,
             total: totalCaches,
-            coverage: scanCoverage(scan),
+            coverage: scanCoverage(scan, scopeCodes),
             scannedAt: scan?.scanned_at ?? null,
+            // Caches du périmètre vérifiées sans trouvaille : vrais négatifs.
+            verifiedMissing: props.rows.filter(
+                r => !foundCodes.has(r.gc_code) && covered.has(r.gc_code)
+            ).length,
+            // Ni trouvées ni vérifiées : les vraies « à vérifier ».
+            unknown: props.rows.filter(
+                r => !foundCodes.has(r.gc_code) && !covered.has(r.gc_code)
+            ).length,
         };
     });
 
@@ -222,6 +235,10 @@ interface FriendStatRow {
     found: number;
     /** Caches sans trouvaille connue : « manquantes » si fiable, « à vérifier » sinon. */
     missing: number;
+    /** Dont vrais négatifs (caches vérifiées, pas de trouvaille). */
+    verifiedMissing: number;
+    /** Dont inconnues (ni trouvées ni vérifiées). */
+    unknown: number;
     total: number;
     coverage: FriendScanCoverage;
     scannedAt: string | null;
@@ -278,12 +295,12 @@ const SummaryView: React.FC<{
                             title={stat.coverage === 'unscanned'
                                 ? 'Jamais analysé : ses absences ne sont pas des informations.'
                                 : stat.coverage === 'partial'
-                                    ? 'Analyse partielle (résultats tronqués) : à refaire pour garantir les absences.'
+                                    ? 'Périmètre partiellement vérifié : les absences ne sont garanties que sur les caches vérifiées (voir la matrice).'
                                     : stat.coverage === 'stale'
-                                        ? 'Analyse obsolète (zone modifiée ou trop ancienne) : à revérifier.'
+                                        ? 'Rien de vérifié de frais sur ce périmètre : analyse trop ancienne, tronquée, ou jamais faite ici.'
                                         : stat.scannedAt
-                                            ? `Vérifié le ${new Date(stat.scannedAt).toLocaleDateString('fr-FR')}`
-                                            : 'À jour'}
+                                            ? `Périmètre entièrement vérifié — dernier scan le ${new Date(stat.scannedAt).toLocaleDateString('fr-FR')}`
+                                            : 'Périmètre entièrement vérifié'}
                         >
                             {coverageLabel(stat.coverage)}
                         </span>
@@ -318,16 +335,21 @@ const SummaryView: React.FC<{
                             <strong style={{ color: 'var(--theia-charts-green)' }}>{stat.found}</strong>
                             {` / ${stat.total}`}
                             {stat.missing > 0 && stat.coverage !== 'unscanned' && (
-                                <span style={{
-                                    color: stat.coverage === 'fresh'
-                                        ? 'var(--theia-charts-red)'
-                                        : 'var(--theia-charts-orange)',
-                                }}>
-                                    {compact
-                                        ? ` (−${stat.missing})`
-                                        : stat.coverage === 'fresh'
-                                            ? ` (${stat.missing} manquante${stat.missing > 1 ? 's' : ''})`
-                                            : ` (${stat.missing} à vérifier)`}
+                                <span style={{ whiteSpace: 'nowrap' }}>
+                                    {stat.verifiedMissing > 0 && (
+                                        <span style={{ color: 'var(--theia-charts-red)' }}>
+                                            {compact
+                                                ? ` (−${stat.verifiedMissing})`
+                                                : ` (${stat.verifiedMissing} manquante${stat.verifiedMissing > 1 ? 's' : ''})`}
+                                        </span>
+                                    )}
+                                    {stat.unknown > 0 && (
+                                        <span style={{ color: 'var(--theia-charts-orange)' }}>
+                                            {compact
+                                                ? ` (?${stat.unknown})`
+                                                : ` (${stat.unknown} à vérifier)`}
+                                        </span>
+                                    )}
                                 </span>
                             )}
                         </span>
@@ -371,7 +393,9 @@ const MatrixView: React.FC<{
     scanByFriend: Map<string, FriendZoneScanEntry>;
     onOpenGeocache?: (geocache: Geocache) => void;
 }> = ({ rows, friendNames, friendFinds, scanByFriend, onOpenGeocache }) => {
-    // Pré-calcul : pour chaque ami, un Set des gc_code trouvés.
+    // Pré-calcul : pour chaque ami, un Set des gc_code trouvés, et un Set des
+    // gc_code fraîchement vérifiés — c'est le second qui donne un sens aux
+    // absences, cache par cache.
     const friendFoundSets = React.useMemo(() => {
         const map = new Map<string, Set<string>>();
         for (const name of friendNames) {
@@ -385,6 +409,14 @@ const MatrixView: React.FC<{
         }
         return map;
     }, [friendNames, friendFinds]);
+
+    const friendCoveredSets = React.useMemo(() => {
+        const map = new Map<string, Set<string>>();
+        for (const name of friendNames) {
+            map.set(name, coveredSet(scanByFriend.get(name)));
+        }
+        return map;
+    }, [friendNames, scanByFriend]);
 
     // Paginer les colonnes plutôt que tronquer la matrice : au-delà de 20
     // caches, on navigue par pages au lieu de perdre le reste de la zone.
@@ -483,7 +515,7 @@ const MatrixView: React.FC<{
                 <tbody>
                     {friendNames.map(name => {
                         const foundSet = friendFoundSets.get(name) ?? new Set();
-                        const coverage = scanCoverage(scanByFriend.get(name));
+                        const covered = friendCoveredSets.get(name) ?? new Set<string>();
                         return (
                             <tr key={name}>
                                 <td style={{
@@ -498,7 +530,7 @@ const MatrixView: React.FC<{
                                     {name}
                                 </td>
                                 {visibleRows.map(gc => {
-                                    const cell = friendFindCell(foundSet.has(gc.gc_code), coverage);
+                                    const cell = friendFindCell(foundSet.has(gc.gc_code), covered.has(gc.gc_code));
                                     return (
                                         <td
                                             key={gc.gc_code}
@@ -525,16 +557,14 @@ const MatrixView: React.FC<{
                                             ) : (
                                                 <span
                                                     style={{
-                                                        color: coverage === 'unscanned'
-                                                            ? 'var(--theia-descriptionForeground)'
-                                                            : 'var(--theia-charts-orange)',
+                                                        color: scanByFriend.get(name)?.scanned
+                                                            ? 'var(--theia-charts-orange)'
+                                                            : 'var(--theia-descriptionForeground)',
                                                         opacity: 0.7,
                                                     }}
-                                                    title={coverage === 'unscanned'
-                                                        ? `${name} n'a jamais été analysé sur cette zone : inconnu`
-                                                        : coverage === 'partial'
-                                                            ? `Analyse de ${name} partielle : ${gc.gc_code} à vérifier`
-                                                            : `Analyse de ${name} obsolète : ${gc.gc_code} à vérifier`}
+                                                    title={scanByFriend.get(name)?.scanned
+                                                        ? `${gc.gc_code} pas fraîchement vérifiée pour ${name} : à vérifier`
+                                                        : `${name} n'a jamais été analysé : inconnu`}
                                                 >
                                                     ?
                                                 </span>

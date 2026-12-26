@@ -221,6 +221,11 @@ class FriendFindsResult:
     truncated: bool = False
     #  code GC -> métadonnées, pour les seules caches trouvées.
     summaries: dict[str, CacheSummary] = field(default_factory=dict)
+    # Codes de la référence (toutes les caches de la boîte, trouvées ou non).
+    # C'est le périmètre de ce que le scan a réellement **vérifié** : il sert
+    # au `replace_scope` de `store_finds` et à la couverture par cache. Il ne
+    # faut pas le déduire de `summaries`, qui ne contient que les trouvailles.
+    baseline_codes: set[str] = field(default_factory=set)
 
 
 class GeocachingFriendFindsClient:
@@ -788,7 +793,7 @@ class GeocachingFriendFindsClient:
             all_found |= result.found_codes
             all_summaries.update(result.summaries)
             # Les baselines peuvent se chevaucher : on dédoublonne par code.
-            all_baseline_codes |= {s.gc_code for s in result.summaries.values()}
+            all_baseline_codes |= result.baseline_codes
             # zone_codes_count du résultat = len(baseline) de cette boîte.
             # On l'ajoute au total, mais on dédoublonne à la fin.
             any_truncated = any_truncated or result.truncated
@@ -799,6 +804,7 @@ class GeocachingFriendFindsClient:
             zone_codes_count=len(all_baseline_codes),
             truncated=any_truncated,
             summaries=all_summaries,
+            baseline_codes=all_baseline_codes,
         )
 
     def _find_via_fb_box(
@@ -837,6 +843,7 @@ class GeocachingFriendFindsClient:
                 zone_codes_count=len(baseline),
                 truncated=truncated_baseline,
                 summaries={},
+                baseline_codes=set(baseline_codes),
             )
 
         # Si le total fb atteint la référence et qu'elle n'est pas tronquée,
@@ -886,6 +893,7 @@ class GeocachingFriendFindsClient:
             zone_codes_count=len(baseline),
             truncated=truncated_baseline or truncated_fb,
             summaries=summaries,
+            baseline_codes=set(baseline_codes),
         )
 
     def _find_via_nfb(
@@ -918,6 +926,7 @@ class GeocachingFriendFindsClient:
                 zone_codes_count=len(baseline),
                 truncated=truncated_baseline,
                 summaries=summaries,
+                baseline_codes={s.gc_code for s in baseline},
             )
 
         if not truncated_baseline and nfb_total == len(baseline):
@@ -934,6 +943,7 @@ class GeocachingFriendFindsClient:
                 zone_codes_count=len(baseline),
                 truncated=False,
                 summaries={},
+                baseline_codes={s.gc_code for s in baseline},
             )
 
         # Cas général : on pagine le complément nfb pour identifier les caches
@@ -957,6 +967,7 @@ class GeocachingFriendFindsClient:
             zone_codes_count=len(baseline),
             truncated=truncated_baseline or truncated_nfb,
             summaries=summaries,
+            baseline_codes={s.gc_code for s in baseline},
         )
 
     def invalidate_baseline(self) -> None:
@@ -1138,6 +1149,7 @@ def iter_finds_via_logbook(zone_id: int, gc_codes: list[str]):
     total = len(gc_codes)
     friend_finds: dict[str, list[str]] = {}
     errors: list[str] = []
+    covered: list[str] = []
     rate_limited = False
     scanned = 0
 
@@ -1145,8 +1157,27 @@ def iter_finds_via_logbook(zone_id: int, gc_codes: list[str]):
 
     for index, gc_code in enumerate(gc_codes):
         try:
-            logs, friend_external_ids = client.get_logs_with_friends(gc_code, count=50)
+            result = client.fetch_logbook(gc_code, count=50)
+            logs = result.logs
+            friend_external_ids = result.friend_external_ids
+
+            if not logs and result.total_available is None:
+                # userToken introuvable : `fetch_logbook` rend alors un succès
+                # vide silencieux. L'interpréter comme « personne n'a trouvé »
+                # écrirait une couverture fausse — la vérification de cette
+                # cache n'a jamais eu lieu, elle compte comme une erreur.
+                # (`total_available` vient du `totalRows` du logbook : une
+                # cache réellement sans logs l'annonce à 0, pas à None.)
+                errors.append(gc_code)
+                logger.warning(
+                    "Empty logbook response without totalRows for %s "
+                    "(userToken failure?), skipping friend detection", gc_code
+                )
+                yield {'done': index + 1, 'total': total, 'gc_code': gc_code}
+                continue
+
             scanned += 1
+            covered.append(gc_code)
 
             if friend_external_ids:
                 # Extraire les « Found » d'amis.
@@ -1191,6 +1222,11 @@ def iter_finds_via_logbook(zone_id: int, gc_codes: list[str]):
         'scanned': scanned,
         'friend_finds': friend_finds,
         'errors': errors,
+        # Caches dont la vérification a réellement abouti : c'est elles, et
+        # elles seules, pour lesquelles on peut écrire une couverture — les
+        # absences y sont fiables. Le scan tronqué (429, sf en échec) est
+        # matérialisé par ``errors``.
+        'covered': covered,
         'rate_limited': rate_limited,
     }
 
@@ -1404,56 +1440,126 @@ def get_zone_scans(zone_id: int) -> dict[str, dict]:
     return {row.friend_username: row.to_dict() for row in rows}
 
 
+# --------------------------------------------------- Couverture par cache
+
+# Contrairement à ``friend_zone_scan`` — qui décrit le dernier scan d'un ami
+# sur une zone, sans savoir quelles caches ce scan couvrait réellement — la
+# couverture est par (ami, cache) et indépendante des zones : « l'absence de
+# trouvaille de cet ami sur cette cache a été vérifiée à telle date ». C'est
+# elle qui autorise la matrice à afficher « non trouvée », y compris pour un
+# scan de périmètre.
+
+
+def record_coverage(
+    friend_username: str,
+    gc_codes,
+    scanned_at: datetime | None = None,
+) -> int:
+    """
+    Enregistre que les caches ``gc_codes`` ont été vérifiées pour cet ami.
+
+    Upsert par (ami, cache) : un scan plus récent rafraîchit la date.
+    À n'appeler **que** pour les scans fiables : un scan tronqué (pagination
+    plafonnée, 429) ne prouve rien sur les caches qu'il n'a pas vues, et
+    écrire la couverture transformerait ce trou de données en faux négatif
+    affiché « non trouvée » dans la matrice.
+    """
+    from ..database import db
+    from ..models import FriendScanCoverage
+
+    codes = {code for code in gc_codes if code}
+    if not codes:
+        return 0
+
+    when = scanned_at or datetime.now(timezone.utc)
+    existing = {
+        row.gc_code: row
+        for row in FriendScanCoverage.query.filter(
+            FriendScanCoverage.friend_username == friend_username,
+            FriendScanCoverage.gc_code.in_(codes),
+        ).all()
+    }
+
+    written = 0
+    for code in codes:
+        row = existing.get(code)
+        if row is None:
+            db.session.add(FriendScanCoverage(
+                friend_username=friend_username,
+                gc_code=code,
+                scanned_at=when,
+            ))
+            written += 1
+        else:
+            row.scanned_at = when
+    db.session.commit()
+    return written
+
+
+def fresh_coverage_codes(
+    friend_usernames,
+    gc_codes,
+    max_age_hours: float = DEFAULT_SCAN_FRESHNESS_HOURS,
+) -> dict[str, set[str]]:
+    """
+    Codes fraîchement vérifiés, par ami, parmi ``gc_codes``.
+
+    Retourne ``{friend: {gc_code, ...}}`` — les amis sans aucune couverture
+    fraîche sont absents du dict. C'est la seule source de vérité pour
+    affirmer « pas trouvée » : une absence de trouvaille n'est exploitable
+    que sur une cache couverte et encore fraîche.
+    """
+    from datetime import timedelta
+    from ..models import FriendScanCoverage
+
+    friends = list(dict.fromkeys(friend_usernames))
+    codes = {code for code in gc_codes if code}
+    if not friends or not codes:
+        return {}
+
+    threshold = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
+    rows = FriendScanCoverage.query.filter(
+        FriendScanCoverage.friend_username.in_(friends),
+        FriendScanCoverage.gc_code.in_(codes),
+    ).all()
+
+    result: dict[str, set[str]] = {}
+    for row in rows:
+        if row.scanned_at is not None and _is_after(row.scanned_at, threshold):
+            result.setdefault(row.friend_username, set()).add(row.gc_code)
+    return result
+
+
 def filter_friends_to_scan(
-    zone_id: int,
     friends: list[str],
-    box: ZoneBox,
+    required_codes,
     max_age_hours: float = DEFAULT_SCAN_FRESHNESS_HOURS,
 ) -> tuple[list[str], list[str]]:
     """
-    Sépare les amis à scanner de ceux dont le scan est encore frais.
+    Sépare les amis à scanner de ceux dont la couverture est déjà complète.
 
-    Retourne ``(to_scan, fresh)`` :
+    Retourne ``(to_scan, fresh)`` : un ami est « frais » — skippable — quand
+    **chaque** cache de ``required_codes`` a été vérifiée pour lui depuis
+    moins de ``max_age_hours``. La couverture est par cache, indépendante de
+    la zone : un scan de périmètre ne saute que pour les périmètres qu'il
+    couvre réellement, et une zone dispersée ou modifiée ne rend pas le scan
+    artificiellement obsolète (les caches couvertes restent couvertes).
 
-    - ``to_scan`` : amis jamais scannés, scannés avec une boîte différente,
-      ou scannés depuis plus de ``max_age_hours`` ;
-    - ``fresh`` : amis dont le scan est récent et dont la boîte n'a pas
-      changé — on peut les skip.
-
-    Pour les amis « frais » avec ``found_count == 0``, on sait déjà qu'ils
-    n'ont rien trouvé : aucun intérêt à les re-scanner.
+    ``required_codes`` vide : rien à vérifier, tous les amis sont « frais ».
     """
-    from datetime import timedelta
-    from ..models import FriendZoneScan
+    required = {code for code in required_codes if code}
+    if not required:
+        return [], list(friends)
 
-    now = datetime.now(timezone.utc)
-    threshold = now - timedelta(hours=max_age_hours)
-    box_sig = box.box_param
-
-    existing = {
-        row.friend_username: row
-        for row in FriendZoneScan.query.filter_by(zone_id=zone_id).all()
-    }
+    covered = fresh_coverage_codes(friends, required, max_age_hours)
 
     to_scan: list[str] = []
     fresh: list[str] = []
-
     for friend in friends:
-        row = existing.get(friend)
-        if row is None:
-            to_scan.append(friend)
-        elif row.box_signature != box_sig:
-            # La boîte a changé : le scan est obsolète.
-            to_scan.append(friend)
-        elif row.truncated:
-            # Scan partiel (pagination plafonnée) : la couverture n'est pas
-            # complète, une « absence » n'est donc pas fiable.
-            to_scan.append(friend)
-        elif row.scanned_at is not None and _is_after(row.scanned_at, threshold):
+        if covered.get(friend, set()) >= required:
             fresh.append(friend)
         else:
             to_scan.append(friend)
-
     return to_scan, fresh
 
 

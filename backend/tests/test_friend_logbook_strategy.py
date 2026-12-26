@@ -77,8 +77,17 @@ class _FakeLogData:
     is_favorite: bool
 
 
+class _FakeLogbookResult:
+    """Mimique de LogbookFetchResult pour les tests."""
+
+    def __init__(self, logs, friend_external_ids, total_available):
+        self.logs = logs
+        self.friend_external_ids = friend_external_ids
+        self.total_available = total_available
+
+
 class _FakeLogsClient:
-    """Simule GeocachingLogsClient.get_logs_with_friends."""
+    """Simule GeocachingLogsClient.fetch_logbook."""
 
     # Les pseudos considérés comme « amis » par le fake.
     FRIEND_USERNAMES = {'ami1', 'ami2', 'ami3'}
@@ -90,7 +99,7 @@ class _FakeLogsClient:
         self.cache_friends = cache_friends
         self.calls: list[str] = []
 
-    def get_logs_with_friends(self, gc_code: str, count: int = 25):
+    def fetch_logbook(self, gc_code: str, count: int = 25, **kwargs):
         self.calls.append(gc_code)
         entries = self.cache_friends.get(gc_code, [])
         logs = [
@@ -112,7 +121,10 @@ class _FakeLogsClient:
             log.external_id for log in logs
             if log.log_type == "Found" and log.author in self.FRIEND_USERNAMES
         }
-        return logs, friend_ids
+        # total_available non-None même sans logs : le logbook annonce
+        # totalRows=0 pour une cache réellement vide, ce qui la distingue
+        # d'un échec de userToken (None).
+        return _FakeLogbookResult(logs, friend_ids, len(logs))
 
 
 @pytest.fixture
@@ -211,12 +223,12 @@ def test_scan_logbook_handles_errors(app, monkeypatch):
         def __init__(self):
             self.calls = []
 
-        def get_logs_with_friends(self, gc_code: str, count: int = 25):
+        def fetch_logbook(self, gc_code: str, count: int = 25, **kwargs):
             self.calls.append(gc_code)
             if gc_code == 'GC1':
                 from gc_backend.services.geocaching_logs import GeocachingLogsError
                 raise GeocachingLogsError("Network error")
-            return [], set()
+            return _FakeLogbookResult([], set(), 0)
 
     monkeypatch.setattr(
         'gc_backend.services.geocaching_logs.GeocachingLogsClient',
@@ -262,10 +274,10 @@ def test_scan_logbook_sf_failure_counts_as_error(app, monkeypatch):
     from gc_backend.services.geocaching_logs import FriendLogsCheckFailedError
 
     class _SfFailClient:
-        def get_logs_with_friends(self, gc_code: str, count: int = 25):
+        def fetch_logbook(self, gc_code: str, count: int = 25, **kwargs):
             if gc_code == 'GC1':
                 raise FriendLogsCheckFailedError('sf failed', [])
-            return [], set()
+            return _FakeLogbookResult([], set(), 0)
 
     monkeypatch.setattr(
         'gc_backend.services.geocaching_logs.GeocachingLogsClient',

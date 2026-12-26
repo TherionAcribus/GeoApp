@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, Response, jsonify, request, stream_with_context
 
@@ -64,6 +63,7 @@ from ..services.geocaching_friend_finds import (
     query_friend_stats,
     query_notifications,
     query_suggestions,
+    record_coverage,
     record_scan,
     get_zone_scans,
     filter_friends_to_scan,
@@ -71,7 +71,6 @@ from ..services.geocaching_friend_finds import (
     zone_boxes_from_coordinates,
     should_use_logbook,
     iter_finds_via_logbook,
-    _is_after,
 )
 from ..services.geocaching_friends import (
     GeocachingFriendsError,
@@ -360,6 +359,11 @@ def sync_zone_finds():
             replace_scope=baseline,
             summaries=result.summaries,
         )
+        # Couverture par cache (voir sync-zone-stream) : uniquement si le
+        # scan est complet — un scan tronqué ne prouve rien sur ce qu'il n'a
+        # pas vu.
+        if not result.truncated:
+            record_coverage(friend, result.baseline_codes)
     except NotAuthenticatedError as exc:
         return jsonify({"success": False, "error": "not_authenticated", "error_message": str(exc)}), 401
     except RateLimitedError as exc:
@@ -416,6 +420,7 @@ def _generate_logbook_scan(
     signature_box: ZoneBox,
     total_to_scan: int,
     total_friends: int,
+    all_friends: list[str] | None = None,
 ):
     """
     Générateur NDJSON pour le scan via logbook (sf=true).
@@ -451,6 +456,7 @@ def _generate_logbook_scan(
         rate_limited = result['rate_limited']
         friend_finds = result['friend_finds']
         errors = result['errors']
+        covered_caches = result['covered']
     except Exception as exc:  # pragma: no cover - garde-fou
         logger.exception("Unexpected error during logbook scan")
         yield json.dumps({
@@ -463,11 +469,19 @@ def _generate_logbook_scan(
     # signifient que le résultat ne vaut pas comme vérification complète.
     partial = rate_limited or len(errors) > 0
 
-    # Le filtre sf=true est appliqué côté serveur : le logbook couvre tous les
-    # amis du compte d'un coup, y compris ceux qui n'ont rien trouvé. Sans
-    # enregistrement, ces derniers resteraient « jamais analysés » et seraient
-    # re-scannés à chaque fois — et leurs « non trouvées » affichées comme
+    # Le filtre sf=true est appliqué côté serveur : le logbook vérifie **tous
+    # les amis du compte** d'un coup — pas seulement ceux qu'on s'apprêtait à
+    # scanner. La couverture par cache est donc écrite pour tous, mais
+    # uniquement sur les caches dont la vérification a abouti : une cache en
+    # échec (sf=true, userToken) ne prouve rien, ses absences doivent rester
     # des inconnues.
+    coverage_friends = list(dict.fromkeys([*(all_friends or []), *to_scan, *friend_finds]))
+    for friend in coverage_friends:
+        record_coverage(friend, covered_caches)
+
+    # Sans enregistrement, les amis couverts qui n'ont rien trouvé resteraient
+    # « jamais analysés » et seraient re-scannés à chaque fois — et leurs
+    # « non trouvées » affichées comme des inconnues.
     covered = list(dict.fromkeys([*to_scan, *friend_finds]))
     for index, friend in enumerate(covered, start=1):
         codes = friend_finds.get(friend, [])
@@ -625,18 +639,42 @@ def sync_zone_finds_stream():
             }) + '\n'
             return
 
-        # Scan incrémental : skip les amis dont le scan est frais.
-        # On utilise la première boîte comme signature pour la détection
-        # d'obsolescence (si la zone change, la signature change).
+        # Codes de la zone à analyser (avant le skip : c'est le périmètre que
+        # la couverture doit couvrir pour qu'un ami puisse être sauté).
+        zone_gc_codes = [
+            code for (code,) in db.session.query(Geocache.gc_code)
+            .filter(zone_scope.in_scope(zone_id)).distinct().all()
+        ]
+        # Filtrer sur le sous-ensemble de caches sélectionnées (si présent).
+        if selected_codes_set is not None:
+            zone_gc_codes = [c for c in zone_gc_codes if c in selected_codes_set]
+        nb_caches = len(zone_gc_codes)
+        zone_codes = set(zone_gc_codes)
+
+        # Population de fraîcheur : les caches géolocalisées du périmètre,
+        # celles que les analyses peuvent effectivement vérifier (une cache
+        # sans coordonnées n'entre dans aucune boîte de recherche ; l'exiger
+        # interdirait tout skip).
+        geo_codes_query = (
+            db.session.query(Geocache.gc_code)
+            .filter(zone_scope.in_scope(zone_id))
+            .filter(Geocache.latitude.isnot(None), Geocache.longitude.isnot(None))
+        )
+        required_codes = {code for (code,) in geo_codes_query.all()}
+        if selected_codes_set is not None:
+            required_codes &= selected_codes_set
+
+        # Scan incrémental : on saute les amis dont la couverture du périmètre
+        # est complète et fraîche. La couverture est par cache — un scan de
+        # périmètre couvre exactement ce périmètre — donc le skip vaut aussi
+        # pour les analyses de sous-ensemble (sorties) : relancer une analyse
+        # déjà fraîche ne re-télécharge rien. ``force_all`` reste la porte de
+        # secours pour imposer un re-scan.
         signature_box = boxes[0]
         to_scan = all_friends
         skipped = 0
-        # Le skip des scans frais ne s'applique que quand on analyse *tous* les
-        # amis (comportement par défaut). Si l'utilisateur a sélectionné un
-        # sous-ensemble explicite (amis ou caches), son intention est de
-        # (re)scanner : on ne skip pas, sinon l'action ne fait rien.
-        if not force_all and selected_friends is None and selected_codes_set is None:
-            to_scan, fresh = filter_friends_to_scan(zone_id, all_friends, signature_box)
+        if not force_all:
+            to_scan, fresh = filter_friends_to_scan(all_friends, required_codes)
             skipped = len(fresh)
 
         total_to_scan = len(to_scan)
@@ -661,14 +699,6 @@ def sync_zone_finds_stream():
         # --- Choix de la stratégie : logbook (sf=true) vs zone search ---
         # Le logbook est O(caches), la zone search est O(amis × pages).
         # On estime le coût des deux et on choisit le moins cher.
-        zone_gc_codes = [
-            code for (code,) in db.session.query(Geocache.gc_code)
-            .filter(zone_scope.in_scope(zone_id)).distinct().all()
-        ]
-        # Filtrer sur le sous-ensemble de caches sélectionnées (si présent).
-        if selected_codes_set is not None:
-            zone_gc_codes = [c for c in zone_gc_codes if c in selected_codes_set]
-        nb_caches = len(zone_gc_codes)
 
         # Estimer le nombre de caches balayées par la zone search (une sonde
         # par cluster). En cas d'erreur, on tombe sur la zone search (sûr).
@@ -698,7 +728,7 @@ def sync_zone_finds_stream():
             # --- Chemin logbook : scanner les caches une par une ---
             yield from _generate_logbook_scan(
                 zone_id, zone_gc_codes, to_scan, skipped, signature_box,
-                total_to_scan, len(all_friends),
+                total_to_scan, len(all_friends), all_friends,
             )
             return
 
@@ -706,10 +736,6 @@ def sync_zone_finds_stream():
         client = get_friend_finds_client()
         scanned = 0
         rate_limited = False
-
-        # Les codes de la zone, pour filtrer les trouvailles qui tombent dans
-        # la boîte mais n'appartiennent pas à la zone (boîte > zone).
-        zone_codes = set(zone_gc_codes)
 
         for index, friend in enumerate(to_scan):
             # Détection de déconnexion : si le client a fermé la connexion,
@@ -721,14 +747,24 @@ def sync_zone_finds_stream():
             try:
                 result = client.find_codes_found_by_multi(friend, boxes)
                 # Le replace_scope est l'union des baselines de tous les
-                # clusters : on récupère les codes depuis les summaries.
-                baseline_codes = list(result.summaries.keys())
+                # clusters — la vraie référence balayée, pas les seules
+                # trouvailles (``summaries``) : construire le périmètre de
+                # remplacement à partir des trouvailles revenait à ne jamais
+                # rien retirer.
                 created, known = store_finds(
                     friend,
                     result.found_codes,
-                    replace_scope=baseline_codes,
+                    replace_scope=result.baseline_codes,
                     summaries=result.summaries,
                 )
+
+                # Couverture par cache : toutes les caches de la référence ont
+                # été vérifiées (trouvées ou non), y compris hors zone — la
+                # boîte déborde, et cette vérification vaudra pour toute zone
+                # ou périmètre qui chevauchera la boîte. Un scan tronqué ne
+                # prouve rien sur les caches non vues : pas de couverture.
+                if not result.truncated:
+                    record_coverage(friend, result.baseline_codes)
 
                 zone_matches = len(zone_codes & result.found_codes)
 
@@ -1021,18 +1057,24 @@ def zone_scans(zone_id: int):
     État des analyses « qui a trouvé quoi » pour chaque ami sur cette zone.
 
     Lecture purement locale : croise la liste d'amis avec les scans
-    enregistrés (``friend_zone_scan``) pour distinguer :
+    enregistrés (``friend_zone_scan``) et la couverture par cache
+    (``friend_scan_coverage``). Chaque entrée porte ``covered_codes`` : les
+    caches de la zone dont l'absence de trouvaille a été vérifiée pour cet
+    ami et dont la vérification est encore fraîche. C'est la seule
+    information qui autorise un « non trouvée » dans la matrice — le reste
+    (``scanned_at``, ``truncated``, compteurs) décrit le dernier scan, pas
+    ce qu'il couvre.
 
     - **jamais analysé** : ami présent dans la liste mais absent des scans ;
-    - **analysé, 0 trouvaille** : scan récent avec ``found_count == 0`` ;
-    - **analysé, N trouvailles** : scan récent avec ``found_count > 0`` ;
-    - **scan obsolète** : boîte changée ou scan ancien (``is_stale = true``).
+    - **couverture complète** : toutes les caches géolocalisées de la zone
+      sont dans ``covered_codes`` (``is_stale = false``) ;
+    - **couverture partielle ou expirée** : ``is_stale = true``.
 
     Query params:
-        fresh_only : 'true' pour ne retourner que les amis dont le scan est
-                     frais (utile pour skip côté frontend). Défaut : false.
+        fresh_only : 'true' pour ne retourner que les amis dont la couverture
+                     de la zone est complète et fraîche. Défaut : false.
     """
-    from ..services.geocaching_friend_finds import DEFAULT_SCAN_FRESHNESS_HOURS
+    from ..services.geocaching_friend_finds import fresh_coverage_codes
 
     fresh_only = request.args.get("fresh_only", "false").lower() in ("true", "1", "yes")
 
@@ -1048,73 +1090,59 @@ def zone_scans(zone_id: int):
 
     scans = get_zone_scans(zone_id)
 
-    # Box actuelle de la zone, pour détecter les scans obsolètes.
-    box = _zone_box(zone_id)
-    box_sig = box.box_param if box else None
+    # Codes géolocalisés de la zone : la population que les analyses peuvent
+    # couvrir. (Les caches sans coordonnées n'entrent dans aucune boîte de
+    # recherche ; les compter condamnerait la zone à rester « partielle ».)
+    zone_codes = {
+        code for (code,) in db.session.query(Geocache.gc_code)
+        .filter(zone_scope.in_scope(zone_id))
+        .filter(Geocache.latitude.isnot(None), Geocache.longitude.isnot(None))
+        .all()
+    }
 
-    now = datetime.now(timezone.utc)
-    threshold = now - timedelta(hours=DEFAULT_SCAN_FRESHNESS_HOURS)
+    scanned_only = sorted(set(scans) - set(friends_list), key=str.casefold)
+    all_usernames = list(friends_list) + scanned_only
+    coverage = fresh_coverage_codes(all_usernames, zone_codes)
 
-    entries = []
-    for username in friends_list:
-        scan = scans.get(username)
-        if scan is None:
-            entries.append({
-                "friend": username,
-                "scanned": False,
-                "is_stale": True,
-                "found_count": None,
-                "zone_matches": None,
-                "scanned_at": None,
-                "truncated": None,
-            })
-        else:
-            scanned_at_str = scan.get("scanned_at")
-            scanned_at_dt = None
-            if scanned_at_str:
-                try:
-                    scanned_at_dt = datetime.fromisoformat(scanned_at_str)
-                except (ValueError, TypeError):
-                    pass
-            is_stale = (
-                (box_sig is not None and scan["box_signature"] != box_sig)
-                or (scanned_at_dt is not None and _is_after(threshold, scanned_at_dt))
-                # Un scan tronqué est une couverture partielle : ses « non
-                # trouvées » ne sont pas fiables, il faut le refaire.
-                or bool(scan["truncated"])
-            )
-            entries.append({
-                "friend": username,
-                "scanned": True,
-                "is_stale": is_stale,
-                "found_count": scan["found_count"],
-                "zone_matches": scan["zone_matches"],
-                "scanned_at": scan["scanned_at"],
-                "truncated": scan["truncated"],
-            })
+    def build_entry(username: str, scan: dict | None, not_in_list: bool = False) -> dict:
+        covered = sorted(coverage.get(username, set()))
+        # Couverture complète = chaque cache géolocalisée de la zone est
+        # fraîchement vérifiée. (Vacuité comprise : une zone sans cache
+        # géolocalisée n'a rien à vérifier, et `scanned` distingue toujours
+        # les amis jamais analysés.)
+        complete = len(covered) >= len(zone_codes)
+        entry = {
+            "friend": username,
+            "scanned": scan is not None,
+            # « Obsolète » = la couverture de la zone est incomplète ou
+            # expirée. La cause n'est plus distinguée ici (périmètre, âge) :
+            # ce qui compte est ce qui manque, pas pourquoi.
+            "is_stale": not complete,
+            "covered_codes": covered,
+            "covered_count": len(covered),
+            "found_count": scan["found_count"] if scan else None,
+            "zone_matches": scan["zone_matches"] if scan else None,
+            "scanned_at": scan["scanned_at"] if scan else None,
+            "truncated": scan["truncated"] if scan else None,
+        }
+        if not_in_list:
+            entry["not_in_friends_list"] = True
+        return entry
+
+    entries = [build_entry(username, scans.get(username)) for username in friends_list]
 
     if fresh_only:
         entries = [e for e in entries if e["scanned"] and not e["is_stale"]]
 
     # Aussi les amis scannés mais plus dans la liste (compte supprimé, etc.)
-    scanned_only = set(scans) - set(friends_list)
-    for username in sorted(scanned_only, key=str.casefold):
-        scan = scans[username]
-        entries.append({
-            "friend": username,
-            "scanned": True,
-            "is_stale": True,
-            "found_count": scan["found_count"],
-            "zone_matches": scan["zone_matches"],
-            "scanned_at": scan["scanned_at"],
-            "truncated": scan["truncated"],
-            "not_in_friends_list": True,
-        })
+    for username in scanned_only:
+        entries.append(build_entry(username, scans[username], not_in_list=True))
 
     return jsonify({
         "success": True,
         "zone_id": zone_id,
         "scans": entries,
+        "zone_codes_count": len(zone_codes),
         "scanned_count": sum(1 for e in entries if e["scanned"] and not e.get("not_in_friends_list")),
         "fresh_count": sum(1 for e in entries if e["scanned"] and not e["is_stale"]),
         "total_friends": len(friends_list),
@@ -1371,10 +1399,10 @@ def friend_summary(username: str):
     moi, dernière activité du flux et couverture des analyses par zone.
 
     Lecture purement locale (aucun réseau). ``is_stale`` par zone reproduit
-    la règle de ``/finds/zone/<id>/scans`` : boîte changée, scan plus vieux
-    que ``DEFAULT_SCAN_FRESHNESS_HOURS`` ou scan tronqué.
+    la règle de ``/finds/zone/<id>/scans`` : couverture de la zone incomplète
+    ou expirée, cache par cache.
     """
-    from ..services.geocaching_friend_finds import DEFAULT_SCAN_FRESHNESS_HOURS
+    from ..services.geocaching_friend_finds import fresh_coverage_codes
 
     summary = query_friend_summary(username)
     if summary is None:
@@ -1389,28 +1417,21 @@ def friend_summary(username: str):
             "zones": [],
         })
 
-    now = datetime.now(timezone.utc)
-    threshold = now - timedelta(hours=DEFAULT_SCAN_FRESHNESS_HOURS)
-    boxes: dict[int, str | None] = {}
-
+    zone_codes_cache: dict[int, set] = {}
     for zone in summary['zones']:
         zone_id = zone['zone_id']
-        if zone_id not in boxes:
-            box = _zone_box(zone_id)
-            boxes[zone_id] = box.box_param if box else None
-        box_sig = boxes[zone_id]
-
-        scanned_at = None
-        if zone['scanned_at']:
-            try:
-                scanned_at = datetime.fromisoformat(zone['scanned_at'])
-            except (ValueError, TypeError):
-                pass
-        zone['is_stale'] = (
-            (box_sig is not None and zone.get('box_signature') != box_sig)
-            or (scanned_at is not None and _is_after(threshold, scanned_at))
-            or zone['truncated']
-        )
+        if zone_id not in zone_codes_cache:
+            zone_codes_cache[zone_id] = {
+                code for (code,) in db.session.query(Geocache.gc_code)
+                .filter(zone_scope.in_scope(zone_id))
+                .filter(Geocache.latitude.isnot(None), Geocache.longitude.isnot(None))
+                .all()
+            }
+        zone_codes = zone_codes_cache[zone_id]
+        covered = fresh_coverage_codes([username], zone_codes).get(username, set())
+        zone['covered_count'] = len(covered)
+        zone['zone_codes_count'] = len(zone_codes)
+        zone['is_stale'] = len(covered) < len(zone_codes)
 
     return jsonify({"success": True, **summary})
 

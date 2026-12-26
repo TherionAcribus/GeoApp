@@ -252,9 +252,11 @@ export function friendOfFilter(filter: FriendFilter): string | null {
  * Périmètre effectif à envoyer à l'analyse.
  *
  * Une sortie « toute la zone » ne doit pas envoyer la liste complète des codes GC :
- * le backend n'appliquerait alors ni l'estimation préalable ni le skip incrémental
- * des amis récemment scannés. On ne cible que si le périmètre est un vrai
- * sous-ensemble des caches de la zone.
+ * passer la zone entière en sous-ensemble explicite court-circuiterait
+ * l'estimation préalable côté frontend, pour zéro gain. On ne cible que si le
+ * périmètre est un vrai sous-ensemble des caches de la zone — le skip
+ * incrémental, lui, s'applique dans les deux cas depuis que la couverture est
+ * par cache.
  */
 export function outingScopeGcCodes(outing: FriendOuting | null, zoneGcCodes: string[]): string[] | undefined {
     if (!outing || outing.gcCodes.length === 0) {
