@@ -87,6 +87,24 @@ export class GeocacheNotesService {
         return response.note;
     }
 
+    /** Export JSON du carnet de la cache — réponse brute pour le téléchargement. */
+    async exportNotes(geocacheId: number): Promise<Response> {
+        return this.apiClient.requestResponse(
+            `/api/geocaches/${geocacheId}/notes/export`,
+            {},
+            'Erreur lors de l\'export du carnet'
+        );
+    }
+
+    /** Export JSON global (toutes les caches) — réponse brute pour le téléchargement. */
+    async exportAllNotes(): Promise<Response> {
+        return this.apiClient.requestResponse(
+            '/api/notes/export',
+            {},
+            'Erreur lors de l\'export du carnet global'
+        );
+    }
+
     async syncFromGeocaching(geocacheId: number, force: boolean = false): Promise<SyncFromGeocachingResponse> {
         const query = force ? '?force=true' : '';
         const response = await this.apiClient.requestJson<SyncFromGeocachingResponse>(

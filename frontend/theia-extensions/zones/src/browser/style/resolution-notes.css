@@ -14,6 +14,8 @@
 }
 
 .geo-carnet__head { display: flex; flex-direction: column; gap: 2px; }
+.geo-carnet__head-row { display: flex; align-items: center; gap: 6px; }
+.geo-carnet__head-row .geo-carnet__title { flex: 1; }
 .geo-carnet__title { margin: 0; font-size: 15px; font-weight: 600; }
 .geo-carnet__subtitle { font-size: 12px; color: var(--theia-descriptionForeground); }
 .geo-carnet__section-title { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }

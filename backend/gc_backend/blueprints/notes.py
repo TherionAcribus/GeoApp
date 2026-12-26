@@ -50,6 +50,61 @@ def _serialize_note(note: Note, assoc: GeocacheNote | None = None) -> dict:
     return data
 
 
+def _export_note(note: Note, assoc: GeocacheNote) -> dict:
+    """Note sérialisée pour l'export : tout ce qu'il faut pour la recréer.
+
+    L'id interne est exclu volontairement — il est propre à la base d'origine
+    et n'a aucun sens à la réimportation dans une autre instance.
+    """
+    return {
+        'content': note.content,
+        'note_type': note.note_type,
+        'source': note.source,
+        'source_plugin': note.source_plugin,
+        'created_at': isoformat_utc(note.created_at),
+        'updated_at': isoformat_utc(note.updated_at),
+        'pinned': bool(assoc.pinned_at),
+    }
+
+
+def _export_entry(geocache: Geocache, rows: list[tuple[Note, GeocacheNote]]) -> dict:
+    """Entrée d'export d'une cache : contexte + note GC.com + notes du carnet."""
+    return {
+        'gc_code': geocache.gc_code,
+        'name': geocache.name,
+        'gc_personal_note': geocache.gc_personal_note,
+        'notes': [_export_note(note, assoc) for note, assoc in rows],
+    }
+
+
+def _export_payload(entries: list[dict]) -> dict:
+    """Enveloppe uniforme : un seul format pour l'export d'une cache ou global,
+    l'import n'aura qu'un cas à gérer."""
+    return {
+        'format': 'geoapp-carnet-export',
+        'version': 1,
+        'exported_at': isoformat_utc(datetime.now(timezone.utc)),
+        'geocaches': entries,
+    }
+
+
+def _export_response(payload: dict, filename: str):
+    response = jsonify(payload)
+    response.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
+
+
+def _geocache_note_rows(geocache_id: int) -> list[tuple[Note, GeocacheNote]]:
+    """Notes d'une cache dans l'ordre canonique d'affichage (épinglées en tête)."""
+    return (
+        db.session.query(Note, GeocacheNote)
+        .join(GeocacheNote, GeocacheNote.note_id == Note.id)
+        .filter(GeocacheNote.geocache_id == geocache_id)
+        .order_by(GeocacheNote.pinned_at.desc().nullslast(), Note.created_at.desc())
+        .all()
+    )
+
+
 def _snapshot_note_revision(note: Note, kind: str, geocache_id) -> None:
     """Archive le contenu actuel d'une note avant modification ou suppression."""
     db.session.add(NoteRevision(
@@ -174,14 +229,8 @@ def get_geocache_notes(geocache_id: int):
         if not geocache:
             return jsonify({"error": "Geocache not found"}), 404
 
-        rows = (
-            db.session.query(Note, GeocacheNote)
-            .join(GeocacheNote, GeocacheNote.note_id == Note.id)
-            .filter(GeocacheNote.geocache_id == geocache_id)
-            # Épinglées en tête (récemment épinglée d'abord), puis chronologique.
-            .order_by(GeocacheNote.pinned_at.desc().nullslast(), Note.created_at.desc())
-            .all()
-        )
+        # Épinglées en tête (récemment épinglée d'abord), puis chronologique.
+        rows = _geocache_note_rows(geocache_id)
 
         return jsonify(
             {
@@ -376,6 +425,69 @@ def set_note_pin(geocache_id: int, note_id: int):
     except Exception as e:  # pragma: no cover
         logger.error("Error pinning note %s for geocache %s: %s", note_id, geocache_id, e)
         db.session.rollback()
+        raise
+
+
+@bp.get("/api/geocaches/<int:geocache_id>/notes/export")
+def export_geocache_notes(geocache_id: int):
+    """Export JSON du carnet d'une cache — format structuré, réimportable."""
+    try:
+        geocache = db.session.get(Geocache, geocache_id)
+        if not geocache:
+            return jsonify({"error": "Geocache not found"}), 404
+
+        entry = _export_entry(geocache, _geocache_note_rows(geocache_id))
+        date_suffix = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+        return _export_response(
+            _export_payload([entry]),
+            f'carnet-{geocache.gc_code}-{date_suffix}.json',
+        )
+    except Exception as e:  # pragma: no cover
+        logger.error("Error exporting notes for geocache %s: %s", geocache_id, e)
+        raise
+
+
+@bp.get("/api/notes/export")
+def export_all_notes():
+    """Export JSON global : toutes les caches ayant des notes ou une note GC.com.
+
+    Les caches sans rien à exporter sont exclues — elles n'ont aucun contenu à
+    restaurer et encombreraient le fichier.
+    """
+    try:
+        rows = (
+            db.session.query(Note, GeocacheNote, Geocache)
+            .join(GeocacheNote, GeocacheNote.note_id == Note.id)
+            .join(Geocache, Geocache.id == GeocacheNote.geocache_id)
+            .order_by(Geocache.gc_code, GeocacheNote.pinned_at.desc().nullslast(), Note.created_at.desc())
+            .all()
+        )
+
+        by_geocache: dict[int, dict] = {}
+        for note, assoc, geocache in rows:
+            group = by_geocache.setdefault(geocache.id, {'geocache': geocache, 'rows': []})
+            group['rows'].append((note, assoc))
+
+        # Caches sans note GeoApp mais avec une note perso GC : du contenu à
+        # sauvegarder quand même.
+        personal_only = (
+            Geocache.query
+            .filter(Geocache.gc_personal_note.isnot(None), Geocache.gc_personal_note != '')
+            .all()
+        )
+        for geocache in personal_only:
+            if geocache.id not in by_geocache:
+                by_geocache[geocache.id] = {'geocache': geocache, 'rows': []}
+
+        entries = [
+            _export_entry(group['geocache'], group['rows'])
+            for group in sorted(by_geocache.values(), key=lambda g: (g['geocache'].gc_code or ''))
+        ]
+
+        date_suffix = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+        return _export_response(_export_payload(entries), f'carnet-global-{date_suffix}.json')
+    except Exception as e:  # pragma: no cover
+        logger.error("Error exporting all notes: %s", e)
         raise
 
 

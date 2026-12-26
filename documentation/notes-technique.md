@@ -99,6 +99,8 @@ Toutes les routes renvoient du JSON. Les erreurs serveur sont `500 { error }`.
 | DELETE | `/api/notes/<note_id>` | Supprime la note et ses liaisons. |
 | PUT | `/api/geocaches/<geocache_id>/notes/<note_id>/pin` | Epingle/desepingle la note pour cette cache (`{"pinned": bool}`). Metadonnee d organisation : pas de snapshot de revision ni de sync archive. |
 | POST | `/api/geocaches/<geocache_id>/notes/sync-from-geocaching` | Importe la note perso GC.com (scraping) et met a jour le cache local. |
+| GET | `/api/geocaches/<geocache_id>/notes/export` | Export JSON du carnet de la cache (piece jointe `carnet-<GC_CODE>-<date>.json`). |
+| GET | `/api/notes/export` | Export JSON global : toutes les caches ayant des notes ou une note perso GC.com. |
 | POST | `/api/notes/<note_id>/sync-to-geocaching?geocacheId=<id>` | Pousse une note `user` vers la note perso GC.com. |
 | POST | `/api/geocaches/<geocache_id>/notes/sync-to-geocaching` | Pousse un contenu arbitraire vers la note perso GC.com, sans passer par une note applicative (edition directe, y compris vide pour effacer). |
 | GET | `/api/geocaches/<geocache_id>/notes/history` | Liste les versions restaurables (note GC.com + notes du carnet), triees de la plus recente a la plus ancienne. |
@@ -277,6 +279,53 @@ Plafond de 20 revisions par note/geocache (les plus anciennes sont purgees a l'i
 
 - **UI** : section « Historique des versions » repliable en bas du carnet, chargee paresseusement au premier depliage et rafraichie apres chaque mutation (`loadNotes` relance `loadHistory` si deplie). La restauration d'une version GC.com demande confirmation (ecriture reseau vers GC.com) ; les restaurations de carnet sont directes.
 - **Chat IA** : `aide_list_note_history` (avec extraits de 500 caracteres) et `aide_restore_note_version` (dispatche selon `kind`).
+
+## Export du carnet (JSON)
+
+Export de sauvegarde du carnet, pense pour la reimportation future : un seul format uniforme quelle que soit la portee, avec un tableau `geocaches` a la racine (l'export d'une cache seule est simplement un tableau d'un element — l'import n'aura qu'un cas a gerer).
+
+### Format
+
+```
+{
+  "format": "geoapp-carnet-export",
+  "version": 1,
+  "exported_at": "<ISO UTC>",
+  "geocaches": [
+    {
+      "gc_code": "GC...",
+      "name": "...",
+      "gc_personal_note": "... ou null",
+      "notes": [
+        {
+          "content": "...",
+          "note_type": "clue|hypothesis_confirmed|hypothesis_rejected|hypothesis_unverified|todo|user",
+          "source": "user|mystery_ai|...",
+          "source_plugin": "... ou null",
+          "created_at": "<ISO UTC>",
+          "updated_at": "<ISO UTC>",
+          "pinned": true|false
+        }
+      ]
+    }
+  ]
+}
+```
+
+Choix du format :
+
+- **Tout ce qu'il faut pour recreer une note** : type, source, dates, epinglage — rien d'autre. L'`id` interne est exclu volontairement : propre a la base d'origine, il n'a aucun sens a la reimportation dans une autre instance.
+- **`gc_personal_note` inclus** : elle fait partie du carnet au sens large.
+- **Pas d'images embarquees** : les notes referencent les images par chemin `/api/geocache-images/<id>/...` ; l'export JSON porte le texte tel quel (les images vivent dans la galerie, sauvegardee par d'autres moyens).
+
+### Portees
+
+- **Par cache** : bouton export (icone) a droite du titre « Carnet de resolution », visible sur l'onglet Geocache quand une cache est selectionnee.
+- **Global** : bouton export dans le carnet global a cote du rafraichissement. Regroupe toutes les notes par cache ; les caches **sans note GeoApp mais avec une note perso GC.com figurent aussi** (du contenu a sauvegarder quand meme) ; les caches sans rien a exporter sont exclues. Les notes de chaque cache sont dans l'ordre canonique d'affichage (epinglees en tete), les caches triees par code GC.
+
+### Telechargement
+
+Le frontend suit le pattern de l'export GPX : `Response.blob()`, nom de fichier extrait du `Content-Disposition`, URL d'objet temporaire, lien clique puis revoque. Notification de succes avec le nom du fichier.
 
 ## Markdown
 

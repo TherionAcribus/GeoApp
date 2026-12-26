@@ -25,6 +25,7 @@ export interface GlobalNotesViewProps {
     onCreateWaypointAtCoordinate: (geocacheId: number, coordinate: NoteCoordinate) => void;
     onSetCorrectedCoordinates: (geocacheId: number, coordinate: NoteCoordinate) => void;
     onRefresh: () => void;
+    onExport: () => void;
 }
 
 const SOLVED_FILTERS: ReadonlyArray<{ id: SolvedFilter; label: string }> = [
@@ -160,6 +161,14 @@ export function GlobalNotesView(props: GlobalNotesViewProps): React.JSX.Element 
                     title='Recharger le carnet global'
                 >
                     <span className={`codicon ${props.isLoading ? 'codicon-loading codicon-modifier-spin' : 'codicon-refresh'}`} aria-hidden='true' />
+                </button>
+                <button
+                    className='theia-button secondary'
+                    onClick={props.onExport}
+                    title='Exporter toutes les notes en JSON (sauvegarde réimportable)'
+                    aria-label='Exporter le carnet global'
+                >
+                    <span className='codicon codicon-export' aria-hidden='true' />
                 </button>
             </div>
 

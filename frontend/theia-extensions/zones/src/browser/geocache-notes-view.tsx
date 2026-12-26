@@ -44,6 +44,8 @@ export interface GeocacheNotesViewProps {
     editingGcNoteContent: string;
     isSavingGcNote: boolean;
     onSyncFromGeocaching: () => void;
+    onExportNotes: () => void;
+    onExportAllNotes: () => void;
     onNewNoteContentChange: (value: string) => void;
     onNewNoteTypeChange: (value: GeocacheNoteType) => void;
     onCreateNote: () => void;
@@ -589,7 +591,19 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
     return (
         <div className='geo-carnet'>
             <header className='geo-carnet__head'>
-                <h3 className='geo-carnet__title'>Carnet de résolution</h3>
+                <div className='geo-carnet__head-row'>
+                    <h3 className='geo-carnet__title'>Carnet de résolution</h3>
+                    {props.activeTab === 'current' && props.geocacheId ? (
+                        <button
+                            onClick={props.onExportNotes}
+                            className='geo-carnet__action'
+                            title='Exporter le carnet de cette cache en JSON (sauvegarde réimportable)'
+                            aria-label='Exporter le carnet'
+                        >
+                            <span className='codicon codicon-export' aria-hidden='true' />
+                        </button>
+                    ) : undefined}
+                </div>
                 {props.geocacheCode || props.geocacheName ? (
                     <div className='geo-carnet__subtitle'>
                         {props.geocacheCode}{props.geocacheCode && props.geocacheName ? ' · ' : ''}{props.geocacheName}
@@ -624,6 +638,7 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                     onCreateWaypointAtCoordinate={props.onGlobalCreateWaypoint}
                     onSetCorrectedCoordinates={props.onGlobalSetCorrected}
                     onRefresh={props.onRefreshGlobal}
+                    onExport={props.onExportAllNotes}
                 />
             ) : !props.geocacheId ? (
                 renderEmptyState()

@@ -141,6 +141,12 @@ export class GeocacheNotesWidget extends ReactWidget {
     protected readonly handleTogglePinNote = (note: GeocacheNoteDto): void => {
         void this.togglePinNote(note);
     };
+    protected readonly handleExportNotes = (): void => {
+        void this.exportNotes();
+    };
+    protected readonly handleExportAllNotes = (): void => {
+        void this.exportAllNotes();
+    };
     protected readonly handleSyncNoteToGeocaching = (note: GeocacheNoteDto): void => {
         void this.syncNoteToGeocaching(note);
     };
@@ -895,6 +901,44 @@ export class GeocacheNotesWidget extends ReactWidget {
         }
     }
 
+    /** Télécharge une réponse d'export JSON (blob + nom du Content-Disposition). */
+    protected async downloadExport(responsePromise: Promise<Response>, fallbackName: string): Promise<void> {
+        try {
+            const res = await responsePromise;
+            const disposition = res.headers.get('Content-Disposition') || '';
+            const match = /filename\s*=\s*"?([^";]+)"?/i.exec(disposition);
+            const name = (match?.[1] || fallbackName).trim();
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = name;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            window.URL.revokeObjectURL(url);
+            this.messages.info(`Export du carnet terminé : ${name}`);
+        } catch (error) {
+            console.error('[GeocacheNotesWidget] Export failed:', error);
+            this.messages.error(getErrorMessage(error, 'Échec de l\'export du carnet'));
+        }
+    }
+
+    protected async exportNotes(): Promise<void> {
+        const geocacheId = this.geocacheId;
+        if (!geocacheId) {
+            return;
+        }
+        await this.downloadExport(
+            this.notesController.exportNotes(geocacheId),
+            `carnet-${this.geocacheCode ?? geocacheId}.json`
+        );
+    }
+
+    protected async exportAllNotes(): Promise<void> {
+        await this.downloadExport(this.notesController.exportAllNotes(), 'carnet-global.json');
+    }
+
     /** Épingle/désépingle : le tri étant backend (épinglées en tête), on
      * recharge la liste plutôt que de le reproduire côté client. */
     protected async togglePinNote(note: GeocacheNoteDto): Promise<void> {
@@ -1177,6 +1221,8 @@ export class GeocacheNotesWidget extends ReactWidget {
                 onCreateNote={this.handleCreateNote}
                 onStartEdit={this.handleStartEdit}
                 onDeleteNote={this.handleDeleteNote}
+                onExportNotes={this.handleExportNotes}
+                onExportAllNotes={this.handleExportAllNotes}
                 onTogglePinNote={this.handleTogglePinNote}
                 onSyncNoteToGeocaching={this.handleSyncNoteToGeocaching}
                 onEditingContentChange={this.handleEditingContentChange}

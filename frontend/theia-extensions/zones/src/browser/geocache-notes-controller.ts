@@ -75,6 +75,14 @@ export class GeocacheNotesController {
         return this.notesService.setNotePinned(geocacheId, noteId, pinned);
     }
 
+    async exportNotes(geocacheId: number): Promise<Response> {
+        return this.notesService.exportNotes(geocacheId);
+    }
+
+    async exportAllNotes(): Promise<Response> {
+        return this.notesService.exportAllNotes();
+    }
+
     async syncFromGeocaching(geocacheId: number, force: boolean = false): Promise<SyncFromGeocachingResponse> {
         return this.notesService.syncFromGeocaching(geocacheId, force);
     }
