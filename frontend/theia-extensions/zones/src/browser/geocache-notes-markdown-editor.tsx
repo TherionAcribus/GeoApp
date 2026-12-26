@@ -14,9 +14,11 @@
  */
 
 import * as React from 'react';
-import { MarkdownFormatKind } from './log-markdown';
+import { MarkdownFormatKind, noteImageMarkdown } from './log-markdown';
 import { MarkdownPreview } from './log-editor/markdown-preview';
 import { MarkdownToolbar } from './log-editor/markdown-toolbar';
+import { NoteImagePicker } from './note-image-picker';
+import type { GeocacheImageV2Dto } from './geocache-images-panel';
 import {
     clampSelection,
     computeMarkdownFormatEdit,
@@ -24,6 +26,12 @@ import {
     computePrefixSelection,
     detectCaretFormat
 } from './log-editor/markdown-editor-helpers';
+
+/** Accès aux images de la galerie, fourni par le widget (qui connaît la cache). */
+export interface NoteImageSupport {
+    listImages: () => Promise<GeocacheImageV2Dto[]>;
+    uploadImage: (file: File) => Promise<GeocacheImageV2Dto>;
+}
 
 export interface NotesMarkdownEditorProps {
     value: string;
@@ -39,6 +47,8 @@ export interface NotesMarkdownEditorProps {
     /** Rendu entre la zone de texte et l'aperçu (compteur de caractères, boutons). */
     footer?: React.ReactNode;
     textareaStyle?: React.CSSProperties;
+    /** Images dans la note : bouton d'insertion + collage presse-papier. */
+    imageSupport?: NoteImageSupport;
 }
 
 const editorColumnStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6 };
@@ -117,6 +127,65 @@ export function NotesMarkdownEditor(props: NotesMarkdownEditorProps): React.JSX.
         }
     };
 
+    // ─── Images ────────────────────────────────────────────────────────────
+    const [isImagePickerOpen, setIsImagePickerOpen] = React.useState(false);
+    const [imageBusy, setImageBusy] = React.useState(false);
+    const [imageError, setImageError] = React.useState<string | undefined>(undefined);
+
+    /** Insère un fragment à la place de la sélection, curseur après le fragment. */
+    const insertAtSelection = (fragment: string): void => {
+        const { start, end } = getSelection();
+        const next = props.value.slice(0, start) + fragment + props.value.slice(end);
+        const caret = start + fragment.length;
+        pendingSelectionRef.current = { start: caret, end: caret };
+        props.onChange(next);
+    };
+
+    const insertImage = (image: GeocacheImageV2Dto): void => {
+        insertAtSelection(noteImageMarkdown(image.id, image.title || ''));
+        setIsImagePickerOpen(false);
+    };
+
+    const uploadAndInsertImage = async (file: File): Promise<void> => {
+        if (!props.imageSupport) {
+            return;
+        }
+        setImageBusy(true);
+        setImageError(undefined);
+        try {
+            const image = await props.imageSupport.uploadImage(file);
+            insertAtSelection(noteImageMarkdown(image.id, image.title || ''));
+        } catch (error) {
+            console.error('[NotesMarkdownEditor] Image upload failed:', error);
+            setImageError('Échec de l\'envoi de l\'image');
+        } finally {
+            setImageBusy(false);
+        }
+    };
+
+    const handlePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>): void => {
+        if (!props.imageSupport) {
+            return;
+        }
+        const items = event.clipboardData?.items;
+        if (!items) {
+            return;
+        }
+        for (let index = 0; index < items.length; index++) {
+            const item = items[index];
+            if (item.kind === 'file' && item.type.startsWith('image/')) {
+                const file = item.getAsFile();
+                if (file) {
+                    // La capture du presse-papier remplace la copie de texte :
+                    // on ne veut pas insérer le texte de remplacement éventuel.
+                    event.preventDefault();
+                    void uploadAndInsertImage(file);
+                    return;
+                }
+            }
+        }
+    };
+
     return (
         <div style={editorColumnStyle}>
             <div style={toolbarRowStyle}>
@@ -127,12 +196,29 @@ export function NotesMarkdownEditor(props: NotesMarkdownEditorProps): React.JSX.
                     onApplyFormat={handleApplyFormat}
                     onApplyPrefix={handleApplyPrefix}
                 />
+                {props.imageSupport ? (
+                    <button
+                        type='button'
+                        onClick={() => setIsImagePickerOpen(true)}
+                        disabled={props.disabled === true || imageBusy}
+                        className='geo-carnet__action'
+                        title='Insérer une image (galerie ou fichier — collage direct possible)'
+                        aria-label='Insérer une image'
+                        style={{ display: 'inline-flex', alignItems: 'center' }}
+                    >
+                        <span className={`codicon ${imageBusy ? 'codicon-loading codicon-modifier-spin' : 'codicon-file-media'}`} aria-hidden='true' />
+                    </button>
+                ) : undefined}
+                {imageError ? (
+                    <span style={{ fontSize: 11, color: 'var(--theia-errorForeground)' }}>{imageError}</span>
+                ) : undefined}
             </div>
             <textarea
                 ref={textAreaRef}
                 value={props.value}
                 onChange={event => props.onChange(event.target.value)}
                 onKeyDown={props.onKeyDown}
+                onPaste={handlePaste}
                 onSelect={refreshCaretFormat}
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setIsFocused(false)}
@@ -148,6 +234,14 @@ export function NotesMarkdownEditor(props: NotesMarkdownEditorProps): React.JSX.
                 isOpen={isPreviewOpen}
                 onToggle={setIsPreviewOpen}
             />
+            {isImagePickerOpen && props.imageSupport ? (
+                <NoteImagePicker
+                    listImages={props.imageSupport.listImages}
+                    uploadImage={props.imageSupport.uploadImage}
+                    onSelect={insertImage}
+                    onClose={() => setIsImagePickerOpen(false)}
+                />
+            ) : undefined}
         </div>
     );
 }

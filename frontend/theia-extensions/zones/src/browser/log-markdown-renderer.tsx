@@ -12,6 +12,7 @@ import * as React from 'react';
 
 import { InlineToken, MarkdownBlock, parseMarkdownBlocks, tokenizeInlineMarkdown } from './log-markdown';
 import { findNoteCoordinates, NoteCoordinate } from './note-coordinates';
+import { resolveNoteImageUrl } from './note-image-url';
 
 export type CoordinateClickHandler = (coordinate: NoteCoordinate, event: React.MouseEvent) => void;
 
@@ -61,10 +62,80 @@ function linkifyCoordinates(text: string, key: string, onClick: CoordinateClickH
     return nodes;
 }
 
+/**
+ * Image inline d'une note : taille contrainte dans le texte, clic pour
+ * agrandir en surimpression plein écran (un clic ou Échap referme).
+ * L'URL est nécessairement locale (`/api/geocache-images/…`) — le tokenizer
+ * ne produit pas de token image pour une URL externe.
+ */
+function NoteImageView(props: { url: string; alt: string }): React.JSX.Element {
+    const [zoomed, setZoomed] = React.useState(false);
+
+    React.useEffect(() => {
+        if (!zoomed) {
+            return;
+        }
+        const onKeyDown = (event: KeyboardEvent): void => {
+            if (event.key === 'Escape') {
+                setZoomed(false);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [zoomed]);
+
+    return (
+        <>
+            <img
+                src={resolveNoteImageUrl(props.url)}
+                alt={props.alt}
+                title={props.alt ? `${props.alt} — cliquer pour agrandir` : 'Cliquer pour agrandir'}
+                onClick={event => {
+                    event.stopPropagation();
+                    setZoomed(true);
+                }}
+                style={{
+                    display: 'inline-block',
+                    maxWidth: '100%',
+                    maxHeight: 180,
+                    borderRadius: 4,
+                    border: '1px solid var(--theia-panel-border)',
+                    verticalAlign: 'middle',
+                    cursor: 'zoom-in',
+                    margin: '2px 0',
+                }}
+            />
+            {zoomed ? (
+                <div
+                    onClick={() => setZoomed(false)}
+                    style={{
+                        position: 'fixed',
+                        inset: 0,
+                        zIndex: 10000,
+                        background: 'rgba(0, 0, 0, 0.75)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'zoom-out',
+                    }}
+                >
+                    <img
+                        src={resolveNoteImageUrl(props.url)}
+                        alt={props.alt}
+                        style={{ maxWidth: '92%', maxHeight: '92%', objectFit: 'contain' }}
+                    />
+                </div>
+            ) : undefined}
+        </>
+    );
+}
+
 function renderInlineToken(token: InlineToken, key: string, options?: LogMarkdownRenderOptions): React.ReactNode {
     const linkify = (content: string): React.ReactNode =>
         options?.onCoordinateClick ? linkifyCoordinates(content, key, options.onCoordinateClick) : content;
     switch (token.kind) {
+        case 'image':
+            return <NoteImageView key={key} url={token.url} alt={token.alt} />;
         case 'code':
             // Le code inline reste verbatim : pas de détection dans le code.
             return <code key={key}>{token.content}</code>;

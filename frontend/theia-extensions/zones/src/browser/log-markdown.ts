@@ -26,7 +26,31 @@ export type InlineToken =
     | ({ kind: 'code'; content: string } & TokenRange)
     | ({ kind: 'bold'; content: string } & TokenRange)
     | ({ kind: 'italic'; content: string } & TokenRange)
-    | ({ kind: 'link'; label: string; url: string; safeUrl?: string } & TokenRange);
+    | ({ kind: 'link'; label: string; url: string; safeUrl?: string } & TokenRange)
+    | ({ kind: 'image'; alt: string; url: string } & TokenRange);
+
+/**
+ * Les seules images rendues : celles servies par le backend local. Une URL
+ * externe dans `![alt](url)` reste du texte littéral — pas de pixel espion
+ * ni d'image pourrie dans les notes, et les logs d'autrui ne peuvent pas
+ * charger de contenu distant arbitraire.
+ */
+export const NOTE_IMAGE_URL_RE = /^\/api\/geocache-images\/\d+\/(content|raw)$/;
+
+export function isNoteImageUrl(url: string): boolean {
+    return NOTE_IMAGE_URL_RE.test((url || '').trim());
+}
+
+/**
+ * Markdown d'insertion d'une image de la galerie dans une note.
+ * `/raw` et non `/content` : le proxy sert aussi bien les images stockées que
+ * les distantes, l'image reste donc visible même si elle n'a pas été téléchargée.
+ * L'alt est assaini : un crochet y casserait la syntaxe.
+ */
+export function noteImageMarkdown(imageId: number, alt: string): string {
+    const cleanAlt = (alt || '').replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim() || 'image';
+    return `![${cleanAlt}](/api/geocache-images/${imageId}/raw)`;
+}
 
 /** Formats applicables par la barre d'outils, avec leurs délimiteurs. */
 export type MarkdownFormatKind = 'bold' | 'italic' | 'code' | 'link';
@@ -133,6 +157,30 @@ export function tokenizeInlineMarkdown(text: string): InlineToken[] {
                 tokens.push({ kind: 'italic', content: rest.slice(1, end), start: i, end: i + end + 1 });
                 i += end + 1;
                 continue;
+            }
+        }
+
+        // Image avant le lien : `![alt](url)` partage la même structure que
+        // `[label](url)`, et seules les images servies localement sont rendues.
+        if (rest.startsWith('![')) {
+            const closeBracket = rest.indexOf(']');
+            if (closeBracket > 1 && rest[closeBracket + 1] === '(') {
+                const closeParen = rest.indexOf(')', closeBracket + 2);
+                if (closeParen > closeBracket + 2) {
+                    const url = rest.slice(closeBracket + 2, closeParen);
+                    if (isNoteImageUrl(url)) {
+                        flush();
+                        tokens.push({
+                            kind: 'image',
+                            alt: rest.slice(2, closeBracket),
+                            url,
+                            start: i,
+                            end: i + closeParen + 1,
+                        });
+                        i += closeParen + 1;
+                        continue;
+                    }
+                }
             }
         }
 
@@ -439,6 +487,11 @@ function flattenInlineMarkdown(text: string): string {
             const url = (token.url || '').trim();
             // Lien dont le label est l'URL elle-même : inutile de la répéter.
             return !url || token.label === url ? token.label || url : `${token.label} (${url})`;
+        }
+        if (token.kind === 'image') {
+            // GC.com n'a pas d'images dans la note personnelle : un marqueur
+            // textuel explicite plutôt que de perdre l'information silencieusement.
+            return token.alt ? `[Image : ${token.alt}]` : '[Image]';
         }
         return token.content;
     }).join('');

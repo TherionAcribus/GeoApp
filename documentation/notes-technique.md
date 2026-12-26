@@ -39,6 +39,9 @@ backend/gc_backend/services/geocaching_personal_notes.py
 | `geocache-details-notes-controller.ts` | Pendant cote fiche : chargement du compteur de notes et auto-sync GC.com quand la preference est `onDetailsOpen`. |
 | `note-coordinates.ts` | Detection et formatage de coordonnees GPS dans le texte des notes (DDM/DMS cardinaux), pur et teste. Voir « Coordonnees cliquables ». |
 | `note-coordinate-menu.tsx` | Menu contextuel des coordonnees cliquables, partage entre le carnet et le carnet global. |
+| `note-image-picker.tsx` | Selecteur modal d image pour les notes (galerie en vignettes + upload). |
+| `note-image-url.ts` | Resolution des chemins relatifs d images vers l origine du backend (registre module-level). |
+| `note-image-url-contribution.ts` | Enregistre la resolution au demarrage, adossee a `BackendApiClient`. |
 | `geocache-global-notes-view.tsx` | Vue du carnet global (onglet « Toutes les caches ») : filtres, liste, navigation. |
 | `global-notes-filter.ts` | Filtrage et tri du carnet global, pur et teste (`tests/global-notes-filter.test.ts`). |
 
@@ -285,7 +288,7 @@ Le moteur est celui **deja utilise par l'editeur de logs**, reutilise tel quel :
 
 | Module | Role |
 |---|---|
-| `log-markdown.ts` | Parsing pur (sans React, donc teste : `tests/log-markdown.test.ts`). Blocs (titres `#`/`##`/`###`, listes `-`, citations `>`, blocs de code ```` ``` ````) et inline (`**gras**`, `*italique*`, `` `code` ``, `[lien](url)`). |
+| `log-markdown.ts` | Parsing pur (sans React, donc teste : `tests/log-markdown.test.ts`). Blocs (titres `#`/`##`/`###`, listes `-`, citations `>`, blocs de code ```` ``` ````) et inline (`**gras**`, `*italique*`, `` `code` ``, `[lien](url)`, `![image](url)`). |
 | `log-markdown-renderer.tsx` | Rendu React des blocs et des tokens inline. |
 | `log-editor/markdown-toolbar.tsx` | `MarkdownToolbar` : boutons B / I / code / lien / H1 / H2 / liste / citation. |
 | `log-editor/markdown-preview.tsx` | `MarkdownPreview` : bloc `<details>` « Apercu Markdown (texte final) » + avertissement sur les asterisques non interpretees. |
@@ -320,6 +323,18 @@ Points techniques :
 - **`footer`** : les controles propres a chaque surface (compteur de caracteres, boutons Ajouter / Sauvegarder / Envoyer) sont passes en prop et rendus **entre** le textarea et l'apercu, pour que deplier l'apercu ne repousse pas les boutons hors de vue.
 - **Apercu paresseux** : `MarkdownPreview` ne construit l'arbre React du rendu que lorsque le `<details>` est ouvert.
 - **Focus** : cliquer un bouton de la barre fait perdre le focus au textarea, mais `selectionStart` / `selectionEnd` sont conserves par le navigateur ; le `useLayoutEffect` redonne ensuite le focus et repositionne le curseur.
+
+### Images dans les notes
+
+Les notes du carnet acceptent des images en Markdown `![alt](/api/geocache-images/<id>/raw)`, rendues inline (taille contrainte, clic pour agrandir en plein ecran, Echap ou clic pour fermer). Choix de design :
+
+- **Images locales uniquement** : le tokenizer ne produit un token image que pour les chemins `/api/geocache-images/<id>/(raw|content)` — une URL externe reste litterale. Pas de pixel espion ni d image pourrie, et les logs d autrui (meme moteur de rendu) ne peuvent charger de contenu distant arbitraire.
+- **`/raw` plutot que `/content`** dans le Markdown insere : le proxy sert les images stockees comme les distantes, l image reste visible meme non telechargee. Limite connue : une distante non stockee est re-telechargee cote backend a chaque affichage.
+- **Chemins relatifs dans le texte, resolution au rendu** : le frontend et le backend ne partagent pas la meme origine — `resolveNoteImageUrl` (`note-image-url.ts`) prefixe de la base URL du backend au moment du rendu, enregistre au demarrage par `NoteImageUrlContribution`. Le texte reste portable.
+- **Insertion** : bouton image de l editeur (selecteur modal `note-image-picker.tsx` : galerie de la cache en vignettes + envoi de fichier), ou **collage direct** d une capture dans la zone de saisie (Ctrl+V — upload automatique). Les upload atterrissent dans la galerie de la cache avec le titre « Image du carnet » — pas de silo separe. L alt insere est le titre de l image, assaini (les crochets casseraient la syntaxe) par `noteImageMarkdown`.
+- **Pas dans la note GC.com** : l editeur de la note personnelle GC.com n a pas le support image — elle est vouee a partir vers un service sans images. Si une note du carnet contenant des images est poussee vers GC.com, la conversion texte brut la remplace par un marqueur explicite `[Image : alt]`.
+- **Suppression** : supprimer une image de la galerie casse son rendu dans les notes qui la referencement — pas de garde-fou actuellement.
+- Toutes les surfaces de rendu en beneficient sans travail supplementaire : carnet, carnet global, apercu de la fiche — le token est rendu partout ou le Markdown l est.
 
 ### Recherche
 

@@ -49,7 +49,10 @@ export function detectCaretFormat(
     value: string,
     caret: number
 ): MarkdownFormatKind | undefined {
-    return findFormatAtCaret(value, caret)?.kind;
+    const format = findFormatAtCaret(value, caret);
+    // L'image n'est pas un format basculable de la barre d'outils : le curseur
+    // dans `![alt](url)` ne doit activer aucun bouton.
+    return format && format.kind !== 'image' ? format.kind : undefined;
 }
 
 /** Résultat de l'application d'un préfixe de ligne (liste, citation, etc.). */

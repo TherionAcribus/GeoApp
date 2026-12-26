@@ -10,7 +10,7 @@ import {
     statusLabel,
     noteMatchesQuery
 } from './resolution-notes';
-import { NotesMarkdownEditor } from './geocache-notes-markdown-editor';
+import { NotesMarkdownEditor, NoteImageSupport } from './geocache-notes-markdown-editor';
 import { CoordinateClickHandler, renderLogMarkdown } from './log-markdown-renderer';
 import { NoteCoordinate } from './note-coordinates';
 import { CoordinateMenu } from './note-coordinate-menu';
@@ -22,6 +22,9 @@ export interface GeocacheNotesViewProps {
     geocacheId?: number;
     geocacheCode?: string;
     geocacheName?: string;
+    /** Images dans les notes du carnet (galerie + upload + collage). Absent de
+     * l'éditeur de la note GC.com, vouée à partir vers un service sans images. */
+    imageSupport?: NoteImageSupport;
     notes: GeocacheNoteDto[];
     gcPersonalNote: string | null;
     gcPersonalNoteSyncedAt: string | null;
@@ -195,6 +198,7 @@ interface NoteItemProps {
     onSaveEdit: () => void;
     onHypothesisStatus: (note: GeocacheNoteDto, next: HypothesisType) => void;
     onCoordinateClick: CoordinateClickHandler;
+    imageSupport?: NoteImageSupport;
 }
 
 const NoteItem = React.memo(function NoteItem(props: NoteItemProps): React.JSX.Element {
@@ -296,6 +300,7 @@ const NoteItem = React.memo(function NoteItem(props: NoteItemProps): React.JSX.E
             </div>
             {isEditing ? (
                 <NotesMarkdownEditor
+                    imageSupport={props.imageSupport}
                     value={props.editingContent}
                     onChange={props.onEditingContentChange}
                     onKeyDown={event => {
@@ -388,6 +393,7 @@ interface NewNoteSectionProps {
     content: string;
     noteType: GeocacheNoteType;
     isCreating: boolean;
+    imageSupport?: NoteImageSupport;
     onContentChange: (value: string) => void;
     onTypeChange: (value: GeocacheNoteType) => void;
     onCreate: () => void;
@@ -407,6 +413,7 @@ const NewNoteSection = React.memo(function NewNoteSection(props: NewNoteSectionP
                 disabled={props.isCreating}
             />
             <NotesMarkdownEditor
+                imageSupport={props.imageSupport}
                 value={props.content}
                 onChange={props.onContentChange}
                 onKeyDown={event => {
@@ -626,6 +633,7 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                 content={props.newNoteContent}
                 noteType={props.newNoteType}
                 isCreating={props.isCreating}
+                imageSupport={props.imageSupport}
                 onContentChange={props.onNewNoteContentChange}
                 onTypeChange={props.onNewNoteTypeChange}
                 onCreate={props.onCreateNote}
@@ -708,6 +716,7 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                                 onStartEdit={props.onStartEdit}
                                 onDeleteNote={props.onDeleteNote}
                                 onTogglePinNote={props.onTogglePinNote}
+                                imageSupport={props.imageSupport}
                                 onSyncNoteToGeocaching={props.onSyncNoteToGeocaching}
                                 onEditingContentChange={props.onEditingContentChange}
                                 onEditingTypeChange={props.onEditingTypeChange}

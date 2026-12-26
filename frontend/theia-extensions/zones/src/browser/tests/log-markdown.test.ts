@@ -1,6 +1,7 @@
 import * as assert from 'assert/strict';
 import {
     markdownToPlainText,
+    noteImageMarkdown,
     findFormatAtCaret,
     findUnrenderedEmphasis,
     InlineToken,
@@ -17,7 +18,7 @@ function kinds(tokens: InlineToken[]): string[] {
 }
 
 function plainText(tokens: InlineToken[]): string {
-    return tokens.map(t => (t.kind === 'link' ? t.label : t.content)).join('');
+    return tokens.map(t => (t.kind === 'link' ? t.label : t.kind === 'image' ? t.alt : t.content)).join('');
 }
 
 function testBoldAndItalic(): void {
@@ -303,6 +304,63 @@ function testMarkdownToPlainTextPlainIsUnchanged(): void {
     assert.equal(markdownToPlainText(multiline), multiline);
 }
 
+function testImageTokens(): void {
+    // Image locale reconnue : token image avec alt et url.
+    const tokens = tokenizeInlineMarkdown('voir ![la plaque](/api/geocache-images/42/raw) ici');
+    assert.deepEqual(kinds(tokens), ['text', 'image', 'text']);
+    const image = tokens[1] as any;
+    assert.equal(image.alt, 'la plaque');
+    assert.equal(image.url, '/api/geocache-images/42/raw');
+
+    // Le endpoint /content est accepté aussi.
+    const content = tokenizeInlineMarkdown('![](/api/geocache-images/7/content)');
+    assert.deepEqual(kinds(content), ['image']);
+    assert.equal((content[0] as any).alt, '');
+}
+
+function testImageTokensRejectNonLocalUrls(): void {
+    // Une URL externe ou une autre route locale ne produit JAMAIS de token image :
+    // pas de pixel espion ni de lien pourri dans les notes. La dégradation en
+    // « ! » littéral + lien est celle du Markdown standard.
+    const external = tokenizeInlineMarkdown('![espion](https://evil.example.com/x.png)');
+    assert.ok(!external.some(t => t.kind === 'image'));
+
+    const otherPath = tokenizeInlineMarkdown('![x](/api/geocaches/1/notes)');
+    assert.ok(!otherPath.some(t => t.kind === 'image'));
+
+    // Une image mal formée (pas de parenthèse fermante) reste du texte brut.
+    const broken = tokenizeInlineMarkdown('![alt](/api/geocache-images/4/raw');
+    assert.deepEqual(kinds(broken), ['text']);
+}
+
+function testMarkdownToPlainTextImages(): void {
+    // Vers GC.com, pas d'image : un marqueur textuel explicite à la place.
+    assert.equal(
+        markdownToPlainText('voir ![la plaque](/api/geocache-images/42/raw) ici'),
+        'voir [Image : la plaque] ici'
+    );
+    assert.equal(
+        markdownToPlainText('![](/api/geocache-images/42/raw)'),
+        '[Image]'
+    );
+}
+
+function testNoteImageMarkdownHelper(): void {
+    // Le Markdown inséré repointe toujours vers /raw (stockée ou distante,
+    // le proxy sert dans les deux cas) et l'alt est assaini : un crochet
+    // casserait la syntaxe.
+    assert.equal(noteImageMarkdown(42, 'la plaque'), '![la plaque](/api/geocache-images/42/raw)');
+    assert.equal(noteImageMarkdown(42, ''), '![image](/api/geocache-images/42/raw)');
+    assert.equal(noteImageMarkdown(42, 'crochets ] ici ['), '![crochets ici](/api/geocache-images/42/raw)');
+    // Aller-retour : le Markdown produit est bien reconnu comme token image.
+    const tokens = tokenizeInlineMarkdown(noteImageMarkdown(7, 'test'));
+    assert.deepEqual(kinds(tokens), ['image']);
+}
+
+testNoteImageMarkdownHelper();
+testImageTokens();
+testImageTokensRejectNonLocalUrls();
+testMarkdownToPlainTextImages();
 testMarkdownToPlainTextInline();
 testMarkdownToPlainTextLinks();
 testMarkdownToPlainTextBlocks();

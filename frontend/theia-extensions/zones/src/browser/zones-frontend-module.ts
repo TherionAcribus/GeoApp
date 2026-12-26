@@ -6,6 +6,7 @@ import { ZonesTreeWidget } from './zones-tree-widget';
 import { ActivityWidget } from './activity-widget';
 import { ActivityContribution } from './activity-contribution';
 import { PendingCoordinatePushStartupContribution } from './pending-coordinate-push-contribution';
+import { NoteImageUrlContribution } from './note-image-url-contribution';
 import { ZonesFrontendContribution } from './zones-frontend-contribution';
 import { ZonesCommandContribution } from './zones-command-contribution';
 import { ZoneGeocachesWidget } from './zone-geocaches-widget';
@@ -296,6 +297,9 @@ export default new ContainerModule(bind => {
     bind(ZonesFrontendContribution).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(ZonesFrontendContribution);
     bind(FrontendApplicationContribution).toService(PendingCoordinatePushStartupContribution);
+
+    bind(NoteImageUrlContribution).toSelf().inSingletonScope();
+    bind(FrontendApplicationContribution).toService(NoteImageUrlContribution);
 
     bind(ZonesCommandContribution).toSelf().inSingletonScope();
     bind(CommandContribution).toService(ZonesCommandContribution);

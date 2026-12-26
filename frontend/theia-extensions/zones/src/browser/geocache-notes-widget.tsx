@@ -20,6 +20,7 @@ import {
 } from './geocache-notes-types';
 import { isHypothesisType } from './resolution-notes';
 import { GeocachesService } from './geocaches-service';
+import { GeocacheImagesService } from './geocache-images-service';
 import { GeoAppWidgetEventsService } from './geoapp-widget-events-service';
 import { formatDdmCoordinate, NoteCoordinate } from './note-coordinates';
 import { describeAutoPushOutcome } from './auto-push-report';
@@ -280,6 +281,7 @@ export class GeocacheNotesWidget extends ReactWidget {
         @inject(MessageService) protected readonly messages: MessageService,
         @inject(GeocacheNotesController) protected readonly notesController: GeocacheNotesController,
         @inject(GeocachesService) protected readonly geocachesService: GeocachesService,
+        @inject(GeocacheImagesService) protected readonly geocacheImagesService: GeocacheImagesService,
         @inject(GeoAppWidgetEventsService) protected readonly widgetEventsService: GeoAppWidgetEventsService,
         @inject(GeocacheTabsManager) protected readonly geocacheTabsManager: GeocacheTabsManager
     ) {
@@ -1138,12 +1140,17 @@ export class GeocacheNotesWidget extends ReactWidget {
     }
 
     protected render(): React.ReactNode {
+        const geocacheId = this.geocacheId;
         return (
             <GeocacheNotesView
                 // Remontée à chaque changement de géocache : réinitialise les
                 // filtres locaux du carnet.
                 key={this.geocacheId ?? 'none'}
                 geocacheId={this.geocacheId}
+                imageSupport={geocacheId ? {
+                    listImages: () => this.geocacheImagesService.listImages(geocacheId),
+                    uploadImage: (file: File) => this.geocacheImagesService.uploadImage(geocacheId, file, 'Image du carnet'),
+                } : undefined}
                 geocacheCode={this.geocacheCode}
                 geocacheName={this.geocacheName}
                 notes={this.notes}
