@@ -5064,6 +5064,45 @@
         "ui",
         "logs"
       ]
+    },
+    "geoApp.geocache.autoPushCorrectedCoordinates": {
+      "type": "string",
+      "enum": [
+        "off",
+        "on-correction",
+        "on-solved"
+      ],
+      "default": "off",
+      "title": "Envoi automatique des coordonnees corrigees vers Geocaching.com",
+      "description": "Envoie automatiquement les coordonnees corrigees vers Geocaching.com : « A la correction » des qu'elles sont definies ou modifiees localement, « Au passage a resolue » quand la cache est marquee resolue, « Jamais » pour garder l'envoi manuel. En cas d'echec, l'envoi est memorise et retente automatiquement au prochain lancement ou a la prochaine ouverture de la cache.",
+      "x-ui": {
+        "section": "Geocaching.com",
+        "label": "Envoi automatique des coordonnées",
+        "order": 310,
+        "enumLabels": {
+          "off": "Jamais — envoi manuel",
+          "on-correction": "À la correction des coordonnées",
+          "on-solved": "Au passage à « résolue »"
+        },
+        "keywords": [
+          "push",
+          "envoi",
+          "corrigées",
+          "coordonnées",
+          "geocaching.com",
+          "résolue",
+          "solved"
+        ]
+      },
+      "x-category": "backend",
+      "x-targets": [
+        "backend"
+      ],
+      "x-tags": [
+        "geocaching",
+        "coordonnees",
+        "automatisation"
+      ]
     }
   },
   "x-categories": [

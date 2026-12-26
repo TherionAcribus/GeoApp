@@ -22,6 +22,7 @@ import { isHypothesisType } from './resolution-notes';
 import { GeocachesService } from './geocaches-service';
 import { GeoAppWidgetEventsService } from './geoapp-widget-events-service';
 import { formatDdmCoordinate, NoteCoordinate } from './note-coordinates';
+import { describeAutoPushOutcome } from './auto-push-report';
 import { GeocacheWaypoint } from './geocache-details-types';
 import { GeocacheTabsManager } from './geocache-tabs-manager';
 
@@ -252,10 +253,20 @@ export class GeocacheNotesWidget extends ReactWidget {
             return;
         }
         try {
-            await this.geocachesService.setWaypointAsCorrectedCoords(geocacheId, waypoint.id);
+            const response = await this.geocachesService.setWaypointAsCorrectedCoords(geocacheId, waypoint.id);
             // Un seul événement : la correction implique la création.
             this.widgetEventsService.notifyGeocacheChanged({ geocacheId, reason: 'corrected-coordinates-updated', source: 'details' });
             this.messages.info(`Coordonnées corrigées définies : ${formatDdmCoordinate(coordinate.latitude, coordinate.longitude)}`);
+            // L'envoi automatique a pu se déclencher côté backend (préférence) :
+            // son outcome est visible, notamment l'échec mémorisé pour retry.
+            const autoPush = describeAutoPushOutcome(response);
+            if (autoPush) {
+                if (autoPush.kind === 'info') {
+                    this.messages.info(autoPush.text);
+                } else {
+                    this.messages.warn(autoPush.text);
+                }
+            }
         } catch (error) {
             console.error('[GeocacheNotesWidget] Failed to set corrected coordinates:', error);
             this.messages.error(getErrorMessage(error, 'Impossible de définir les coordonnées corrigées'));

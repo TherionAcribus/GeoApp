@@ -5,6 +5,7 @@ import { bindRootContributionProvider } from '@theia/core/lib/common/contributio
 import { ZonesTreeWidget } from './zones-tree-widget';
 import { ActivityWidget } from './activity-widget';
 import { ActivityContribution } from './activity-contribution';
+import { PendingCoordinatePushStartupContribution } from './pending-coordinate-push-contribution';
 import { ZonesFrontendContribution } from './zones-frontend-contribution';
 import { ZonesCommandContribution } from './zones-command-contribution';
 import { ZoneGeocachesWidget } from './zone-geocaches-widget';
@@ -294,6 +295,7 @@ export default new ContainerModule(bind => {
 
     bind(ZonesFrontendContribution).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(ZonesFrontendContribution);
+    bind(FrontendApplicationContribution).toService(PendingCoordinatePushStartupContribution);
 
     bind(ZonesCommandContribution).toSelf().inSingletonScope();
     bind(CommandContribution).toService(ZonesCommandContribution);

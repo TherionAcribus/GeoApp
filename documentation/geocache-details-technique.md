@@ -91,6 +91,7 @@ Routes appelées par la page (via `GeocacheDetailsService` et `GeocachesService`
 | PUT | `/api/geocaches/<id>/coordinates` | Met à jour les coordonnées corrigées. |
 | POST | `/api/geocaches/<id>/reset-coordinates` | Réinitialise les coordonnées. |
 | POST | `/api/geocaches/<id>/push-corrected-coordinates` | Pousse les coordonnées corrigées vers GC.com. |
+| POST | `/api/geocaches/pending-pushes/retry` | Retente les envois automatiques de coordonnées en échec — tous, ou ceux d'une cache via `{'geocache_id': N}`. |
 | PUT | `/api/geocaches/<id>/solved-status` | Met à jour le statut de résolution. |
 | PUT | `/api/geocaches/<id>/description` | Enregistre la description modifiée. |
 | POST | `/api/geocaches/<id>/reset-description` | Réinitialise la description. |
@@ -105,6 +106,25 @@ Routes appelées par la page (via `GeocacheDetailsService` et `GeocachesService`
 | GET | `/api/archive/<gc>/status` | Statut d'archive. |
 | POST | `/api/archive/<gc>/sync` | Synchronise l'archive. |
 | POST | `/api/plugins/workflow/resolve` | Prévisualise le workflow/profil de chat IA. |
+
+## Envoi automatique des coordonnées corrigées vers GC.com
+
+Piloté par la préférence `geoApp.geocache.autoPushCorrectedCoordinates` (section « Geocaching.com », défaut `off`) :
+
+- `off` : rien d'automatique, l'envoi reste manuel (bouton « Envoyer vers GC.com ») ;
+- `on-correction` : envoi dès que les coordonnées corrigées sont définies ou modifiées — les deux chemins déclencheurs sont `PUT /coordinates` (édition manuelle), `set-corrected-coords/<wid>` (depuis un waypoint, y compris les coordonnées cliquables du carnet) ;
+- `on-solved` : envoi au passage du statut à `solved` uniquement (`in_progress` ne déclenche rien).
+
+**Mécanique** (`services/corrected_coordinates_push.py`) : l'endpoint de mutation tente l'envoi après commit et inclut un champ `auto_push` dans sa réponse (`attempted`/`ok`/`error`/`will_retry`) — les widgets le traduisent en notification via `describeAutoPushOutcome` (`auto-push-report.ts`, pur et testé).
+
+**Échec mémorisé et retry** : tout échec (réseau, session expirée) est enregistré dans la table `pending_coordinate_push` — **une seule ligne par cache** : une nouvelle correction met à jour les coordonnées à envoyer au lieu d'empiler des demandes. Les retries :
+
+- au **démarrage** : `PendingCoordinatePushStartupContribution` sweep toutes les demandes dès que le backend est joignable (transition de connectivité ou essai différé de 5 s — le client est optimiste, une cache joignable d'emblée ne produit pas de transition) ;
+- à l'**ouverture d'une fiche** : retry de la demande de cette cache, fire-and-forget — les coordonnées locales sont déjà correctes, donc pas de rechargement ;
+- un **succès** (push direct ou retry) efface la demande ; une cache **sans coordonnées corrigées** au moment du retry (reset ou suppression) voit sa demande abandonnée silencieusement (`dropped`) ;
+- les coordonnées retentées sont celles **actuelles** de la cache, pas le snapshot de l'échec.
+
+Un envoi réussi qui n'était pas automatique (bouton manuel) efface également la demande en attente le cas échéant.
 
 ## Cycle de vie & multi-instances
 

@@ -18,6 +18,7 @@ from ..models import Zone
 from ..geocaches.models import Geocache, GeocacheLog, GeocacheNote
 from ..geocaches.importer import GeocacheImporter
 from ..geocaches.archive_service import ArchiveService
+from ..services.corrected_coordinates_push import maybe_auto_push, retry_pending_pushes
 from ..geocaches.scraper import GeocachingScraper
 from ..geocaches.search_client import GeocachingSearchClient
 from ..geocaches.image_storage import remove_geocache_dir
@@ -2766,11 +2767,15 @@ def set_corrected_coords_from_waypoint(geocache_id: int, waypoint_id: int):
         db.session.commit()
         
         logger.info("[SET CORRECTED COORDS] Coordonnées corrigées mises à jour")
-        
-        return jsonify({
+
+        response = {
             'success': True,
             'geocache': geocache.to_dict()
-        })
+        }
+        auto_push = maybe_auto_push(geocache, 'correction')
+        if auto_push is not None:
+            response['auto_push'] = auto_push
+        return jsonify(response)
         
     except Exception as e:
         db.session.rollback()
@@ -2861,9 +2866,13 @@ def update_coordinates(geocache_id: int):
         db.session.commit()
 
         ArchiveService.sync_from_geocache(geocache)
-        
+
         logger.info(f"Updated coordinates for geocache {geocache_id}")
-        return jsonify({'success': True, 'geocache': geocache.to_dict()})
+        response = {'success': True, 'geocache': geocache.to_dict()}
+        auto_push = maybe_auto_push(geocache, 'correction')
+        if auto_push is not None:
+            response['auto_push'] = auto_push
+        return jsonify(response)
         
     except Exception as e:
         db.session.rollback()
@@ -2978,6 +2987,26 @@ def reset_description(geocache_id: int):
         raise
 
 
+@bp.post('/api/geocaches/pending-pushes/retry')
+def retry_pending_coordinate_pushes():
+    """Retente les envois automatiques de coordonnées corrigées en échec.
+
+    Appelé par le frontend au démarrage de l'application (toutes les demandes)
+    et à l'ouverture d'une fiche (demande de cette cache seulement, via le
+    corps optionnel {'geocache_id': N}). Les coordonnées retentées sont les
+    coordonnées actuelles de la cache ; une cache sans coordonnées corrigées
+    voit sa demande abandonnée.
+    """
+    try:
+        data = request.get_json(silent=True) or {}
+        geocache_id = data.get('geocache_id')
+        outcomes = retry_pending_pushes(geocache_id=geocache_id)
+        return jsonify({'outcomes': outcomes})
+    except Exception as e:
+        logger.error(f"Error retrying pending coordinate pushes: {e}", exc_info=True)
+        raise
+
+
 @bp.post('/api/geocaches/<int:geocache_id>/push-corrected-coordinates')
 def push_corrected_coordinates(geocache_id: int):
     """
@@ -3026,6 +3055,9 @@ def push_corrected_coordinates(geocache_id: int):
             return jsonify({'error': error_msg}), 502
 
         logger.info(f"Corrected coordinates pushed to Geocaching.com for {geocache.gc_code}")
+        # Un envoi manuel reussi rend obsolete une eventuelle demande de retry automatique.
+        from ..services.corrected_coordinates_push import clear_pending_push
+        clear_pending_push(geocache.id)
         return jsonify({
             'success': True,
             'message': f'Coordonnées corrigées envoyées vers Geocaching.com ({geocache.gc_code})',
@@ -3187,7 +3219,12 @@ def update_solved_status(geocache_id: int):
         ArchiveService.sync_from_geocache(geocache)
 
         logger.info(f"Updated solved status for geocache {geocache_id} to {solved_status}")
-        return jsonify({'success': True, 'solved': solved_status})
+        response = {'success': True, 'solved': solved_status}
+        if solved_status == 'solved':
+            auto_push = maybe_auto_push(geocache, 'solved')
+            if auto_push is not None:
+                response['auto_push'] = auto_push
+        return jsonify(response)
 
     except Exception as e:
         db.session.rollback()

@@ -1124,6 +1124,42 @@ class GeocachePersonalNoteRevision(db.Model):
         }
 
 
+class PendingCoordinatePush(db.Model):
+    """
+    Envoi de coordonnées corrigées vers Geocaching.com en attente de retry.
+
+    Créé quand l'envoi automatique (préférence autoPushCorrectedCoordinates)
+    échoue — réseau, session expirée. Conservé jusqu'à ce qu'un retry réussisse
+    (au prochain lancement ou à la prochaine ouverture de la cache). Une seule
+    ligne par géocache : une nouvelle correction met à jour les coordonnées à
+    envoyer plutôt que d'empiler des demandes.
+    """
+    __tablename__ = 'pending_coordinate_push'
+
+    id = db.Column(db.Integer, primary_key=True)
+    geocache_id = db.Column(db.Integer, db.ForeignKey('geocache.id'), unique=True, nullable=False, index=True)
+    gc_code = db.Column(db.String(20), nullable=False)
+    latitude = db.Column(db.Float, nullable=False)
+    longitude = db.Column(db.Float, nullable=False)
+    coordinates_raw = db.Column(db.Text)
+    last_error = db.Column(db.Text)
+    attempts = db.Column(db.Integer, default=0, nullable=False)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    last_attempt_at = db.Column(db.DateTime)
+
+    def to_dict(self) -> dict:
+        return {
+            'id': self.id,
+            'geocache_id': self.geocache_id,
+            'gc_code': self.gc_code,
+            'coordinates_raw': self.coordinates_raw,
+            'last_error': self.last_error,
+            'attempts': self.attempts,
+            'created_at': isoformat_utc(self.created_at),
+            'last_attempt_at': isoformat_utc(self.last_attempt_at),
+        }
+
+
 class SolvedGeocacheArchive(db.Model):
     """
     Table d'archive des données de résolution des géocaches.

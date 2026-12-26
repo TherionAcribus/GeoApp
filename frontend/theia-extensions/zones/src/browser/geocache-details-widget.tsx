@@ -61,6 +61,7 @@ import {
     toGCFormat
 } from './geocache-details-utils';
 import { GeoAppWidgetEventsService } from './geoapp-widget-events-service';
+import { describeAutoPushOutcome, describeRetryOutcomes } from './auto-push-report';
 import {
     GeoAppChatProfile,
     GeoAppChatWorkflowProfile,
@@ -476,16 +477,45 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
         }
     }
 
+    /** Retente l'envoi automatique de coordonnées corrigées en attente pour
+     * cette cache (préférence on-correction/on-solved, échec antérieur). */
+    private retryPendingCoordinatePush(geocacheId: number): void {
+        this.geocacheDetailsService.retryPendingCoordinatePushes(geocacheId)
+            .then(response => {
+                for (const message of describeRetryOutcomes(response?.outcomes ?? [])) {
+                    if (message.kind === 'info') {
+                        this.messages.info(message.text);
+                    } else {
+                        this.messages.warn(message.text);
+                    }
+                }
+            })
+            .catch(error => console.error('[GeocacheDetailsWidget] retryPendingCoordinatePush error', error));
+    }
+
+    /** Notifie l'outcome d'un envoi automatique de coordonnées corrigées,
+     * si la réponse de la mutation en porte un. */
+    private reportAutoPush(response: unknown): void {
+        const message = describeAutoPushOutcome(response);
+        if (!message) { return; }
+        if (message.kind === 'info') {
+            this.messages.info(message.text);
+        } else {
+            this.messages.warn(message.text);
+        }
+    }
+
     private async saveCoordinates(coordinatesRaw: string): Promise<void> {
         if (!this.geocacheId) {
             throw new Error('Aucune géocache chargée');
         }
 
         try {
-            await this.geocachesService.updateCoordinates(this.geocacheId, coordinatesRaw);
+            const response = await this.geocachesService.updateCoordinates(this.geocacheId, coordinatesRaw);
             await this.load({ secondary: false });
             this.notifyGeocacheChanged('corrected-coordinates-updated');
             this.messages.info('Coordonnées mises à jour');
+            this.reportAutoPush(response);
         } catch (error) {
             console.error('[GeocacheDetailsWidget] saveCoordinates error', error);
             this.messages.error(getErrorMessage(error, 'Erreur lors de la mise à jour des coordonnées'));
@@ -536,12 +566,13 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
         }
 
         try {
-            await this.geocacheDetailsService.updateSolvedStatus(this.geocacheId, newStatus);
+            const response = await this.geocacheDetailsService.updateSolvedStatus(this.geocacheId, newStatus);
             if (this.data) {
                 this.data.solved = newStatus;
             }
             this.notifyGeocacheChanged('solved-status-updated');
             this.messages.info('Statut mis à jour');
+            this.reportAutoPush(response);
         } catch (error) {
             console.error('[GeocacheDetailsWidget] updateSolvedStatus error', error);
             this.messages.error(getErrorMessage(error, 'Erreur lors de la mise à jour du statut'));
@@ -991,6 +1022,10 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
             // Liste ordonnée de la zone pour la navigation ‹ › (fetch léger,
             // mis en cache tant qu'on reste dans la même zone).
             this.ensureZoneNavigation(this.data.zone_id, geocacheId);
+            // Retry d'un éventuel envoi automatique de coordonnées en échec —
+            // fire-and-forget : les coordonnées locales sont déjà correctes,
+            // seule la synchro GC.com est en jeu, donc pas de rechargement.
+            this.retryPendingCoordinatePush(geocacheId);
 
             // Données principales prêtes : on masque l'overlay et on rend une seule fois.
             // Les chargements secondaires partent ensuite en parallèle ; leurs préfixes
@@ -1308,10 +1343,11 @@ export class GeocacheDetailsWidget extends ReactWidget implements StatefulWidget
         if (!confirmed) { return; }
         
         try {
-            await this.geocachesService.setWaypointAsCorrectedCoords(this.geocacheId, waypointId);
+            const response = await this.geocachesService.setWaypointAsCorrectedCoords(this.geocacheId, waypointId);
             await this.load({ secondary: false });
             this.notifyGeocacheChanged('corrected-coordinates-updated');
             this.messages.info(`Coordonnées corrigées mises à jour depuis "${waypointName}"`);
+            this.reportAutoPush(response);
         } catch (e) {
             console.error('Set corrected coords error', e);
             this.messages.error(getErrorMessage(e, 'Erreur lors de la mise à jour des coordonnées corrigées'));

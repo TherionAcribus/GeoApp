@@ -101,14 +101,26 @@ export class GeocacheDetailsService {
         );
     }
 
-    async updateSolvedStatus(
+    async updateSolvedStatus<T = { auto_push?: unknown }>(
         geocacheId: number,
         solvedStatus: 'not_solved' | 'in_progress' | 'solved'
-    ): Promise<void> {
-        await this.apiClient.requestVoid(
+    ): Promise<T | undefined> {
+        return this.apiClient.requestOptionalJson<T>(
             `/api/geocaches/${geocacheId}/solved-status`,
             this.apiClient.createJsonInit('PUT', { solved_status: solvedStatus }),
             'Erreur lors de la mise à jour du statut'
+        );
+    }
+
+    /** Retente les envois automatiques de coordonnées corrigés en échec —
+     * tous (au démarrage) ou ceux d'une seule cache (à l'ouverture de sa fiche). */
+    async retryPendingCoordinatePushes<T = { outcomes?: Array<{ gc_code?: string; ok?: boolean; dropped?: boolean; error?: string }> }>(
+        geocacheId?: number
+    ): Promise<T | undefined> {
+        return this.apiClient.requestOptionalJson<T>(
+            '/api/geocaches/pending-pushes/retry',
+            this.apiClient.createJsonInit('POST', geocacheId ? { geocache_id: geocacheId } : {}),
+            "Erreur lors de la nouvelle tentative d'envoi des coordonnées"
         );
     }
 

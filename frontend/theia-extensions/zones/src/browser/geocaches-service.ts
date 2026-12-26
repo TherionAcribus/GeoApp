@@ -223,8 +223,8 @@ export class GeocachesService {
         );
     }
 
-    async setWaypointAsCorrectedCoords(geocacheId: number, waypointId: number): Promise<void> {
-        await this.apiClient.requestVoid(
+    async setWaypointAsCorrectedCoords<T = { auto_push?: unknown }>(geocacheId: number, waypointId: number): Promise<T | undefined> {
+        return this.apiClient.requestOptionalJson<T>(
             `/api/geocaches/${geocacheId}/set-corrected-coords/${waypointId}`,
             { method: 'POST' },
             'Erreur lors de la mise à jour des coordonnées corrigées'
