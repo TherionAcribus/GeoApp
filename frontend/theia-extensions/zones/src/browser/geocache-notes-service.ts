@@ -77,6 +77,16 @@ export class GeocacheNotesService {
         this.emitNotesUpdated(geocacheId);
     }
 
+    async setNotePinned(geocacheId: number, noteId: number, pinned: boolean): Promise<GeocacheNoteDto> {
+        const response = await this.apiClient.requestJson<{ note: GeocacheNoteDto }>(
+            `/api/geocaches/${geocacheId}/notes/${noteId}/pin`,
+            this.apiClient.createJsonInit('PUT', { pinned }),
+            'Erreur lors de l\'épinglage de la note'
+        );
+        this.emitNotesUpdated(geocacheId);
+        return response.note;
+    }
+
     async syncFromGeocaching(geocacheId: number, force: boolean = false): Promise<SyncFromGeocachingResponse> {
         const query = force ? '?force=true' : '';
         const response = await this.apiClient.requestJson<SyncFromGeocachingResponse>(

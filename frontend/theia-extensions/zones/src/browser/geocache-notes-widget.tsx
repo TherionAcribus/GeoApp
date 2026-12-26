@@ -137,6 +137,9 @@ export class GeocacheNotesWidget extends ReactWidget {
     protected readonly handleDeleteNote = (note: GeocacheNoteDto): void => {
         void this.deleteNote(note);
     };
+    protected readonly handleTogglePinNote = (note: GeocacheNoteDto): void => {
+        void this.togglePinNote(note);
+    };
     protected readonly handleSyncNoteToGeocaching = (note: GeocacheNoteDto): void => {
         void this.syncNoteToGeocaching(note);
     };
@@ -890,6 +893,22 @@ export class GeocacheNotesWidget extends ReactWidget {
         }
     }
 
+    /** Épingle/désépingle : le tri étant backend (épinglées en tête), on
+     * recharge la liste plutôt que de le reproduire côté client. */
+    protected async togglePinNote(note: GeocacheNoteDto): Promise<void> {
+        const geocacheId = this.geocacheId;
+        if (!geocacheId || !note.id) {
+            return;
+        }
+        try {
+            await this.notesController.setNotePinned(geocacheId, note.id, !note.pinned);
+            await this.loadNotes();
+        } catch (error) {
+            console.error('[GeocacheNotesWidget] Failed to toggle pin:', error);
+            this.messages.error(getErrorMessage(error, 'Impossible de changer l\'épinglage'));
+        }
+    }
+
     /** @returns true si la note fraîche a été appliquée à l'état du widget. */
     protected async syncFromGeocaching(silent: boolean = false, force: boolean = false): Promise<boolean> {
         const geocacheId = this.geocacheId;
@@ -1151,6 +1170,7 @@ export class GeocacheNotesWidget extends ReactWidget {
                 onCreateNote={this.handleCreateNote}
                 onStartEdit={this.handleStartEdit}
                 onDeleteNote={this.handleDeleteNote}
+                onTogglePinNote={this.handleTogglePinNote}
                 onSyncNoteToGeocaching={this.handleSyncNoteToGeocaching}
                 onEditingContentChange={this.handleEditingContentChange}
                 onEditingTypeChange={this.handleEditingTypeChange}

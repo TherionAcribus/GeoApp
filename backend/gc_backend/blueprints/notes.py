@@ -43,6 +43,13 @@ _MAX_NOTE_REVISIONS = 20
 _MAX_GC_NOTE_REVISIONS = 20
 
 
+def _serialize_note(note: Note, assoc: GeocacheNote | None = None) -> dict:
+    """Note sérialisée avec son état d'épinglage pour la liaison considérée."""
+    data = note.to_dict()
+    data['pinned'] = bool(assoc and assoc.pinned_at)
+    return data
+
+
 def _snapshot_note_revision(note: Note, kind: str, geocache_id) -> None:
     """Archive le contenu actuel d'une note avant modification ou suppression."""
     db.session.add(NoteRevision(
@@ -135,7 +142,7 @@ def list_all_notes():
         from ..models import Zone
 
         rows = (
-            db.session.query(Note, Geocache, Zone.name)
+            db.session.query(Note, Geocache, Zone.name, GeocacheNote)
             .join(GeocacheNote, GeocacheNote.note_id == Note.id)
             .join(Geocache, Geocache.id == GeocacheNote.geocache_id)
             .join(Zone, Zone.id == Geocache.zone_id)
@@ -143,8 +150,8 @@ def list_all_notes():
             .all()
         )
         notes = []
-        for note, geocache, zone_name in rows:
-            item = note.to_dict()
+        for note, geocache, zone_name, assoc in rows:
+            item = _serialize_note(note, assoc)
             item['geocache'] = {
                 'id': geocache.id,
                 'gc_code': geocache.gc_code,
@@ -167,8 +174,14 @@ def get_geocache_notes(geocache_id: int):
         if not geocache:
             return jsonify({"error": "Geocache not found"}), 404
 
-        query = Note.query.join(GeocacheNote).filter(GeocacheNote.geocache_id == geocache_id)
-        notes = query.order_by(Note.created_at.desc()).all()
+        rows = (
+            db.session.query(Note, GeocacheNote)
+            .join(GeocacheNote, GeocacheNote.note_id == Note.id)
+            .filter(GeocacheNote.geocache_id == geocache_id)
+            # Épinglées en tête (récemment épinglée d'abord), puis chronologique.
+            .order_by(GeocacheNote.pinned_at.desc().nullslast(), Note.created_at.desc())
+            .all()
+        )
 
         return jsonify(
             {
@@ -178,7 +191,7 @@ def get_geocache_notes(geocache_id: int):
                 "gc_personal_note": geocache.gc_personal_note,
                 "gc_personal_note_synced_at": isoformat_utc(geocache.gc_personal_note_synced_at),
                 "gc_personal_note_last_pushed_at": isoformat_utc(geocache.gc_personal_note_last_pushed_at),
-                "notes": [note.to_dict() for note in notes],
+                "notes": [_serialize_note(note, assoc) for note, assoc in rows],
             }
         )
     except Exception as e:  # pragma: no cover
@@ -333,6 +346,35 @@ def delete_note(note_id: int):
         return jsonify({"deleted": True})
     except Exception as e:  # pragma: no cover
         logger.error("Error deleting note %s: %s", note_id, e)
+        db.session.rollback()
+        raise
+
+
+@bp.put("/api/geocaches/<int:geocache_id>/notes/<int:note_id>/pin")
+def set_note_pin(geocache_id: int, note_id: int):
+    """Épingle ou désépingle une note pour cette géocache.
+
+    L'épinglage est une métadonnée d'organisation propre à la liaison
+    (cache, note) — pas du contenu : pas de snapshot de révision ni de
+    synchronisation d'archive.
+    """
+    try:
+        payload = request.get_json(silent=True) or {}
+        pinned = payload.get('pinned')
+        if not isinstance(pinned, bool):
+            return jsonify({"error": "pinned must be a boolean"}), 400
+
+        assoc = GeocacheNote.query.filter_by(geocache_id=geocache_id, note_id=note_id).first()
+        if not assoc:
+            return jsonify({"error": "Note not found for this geocache"}), 404
+
+        assoc.pinned_at = datetime.now(timezone.utc) if pinned else None
+        db.session.commit()
+
+        note = db.session.get(Note, note_id)
+        return jsonify({"note": _serialize_note(note, assoc)})
+    except Exception as e:  # pragma: no cover
+        logger.error("Error pinning note %s for geocache %s: %s", note_id, geocache_id, e)
         db.session.rollback()
         raise
 

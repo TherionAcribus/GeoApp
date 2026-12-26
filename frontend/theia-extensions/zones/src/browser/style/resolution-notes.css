@@ -124,6 +124,13 @@
 }
 .geo-carnet__item[data-busy] { opacity: 0.7; }
 
+/* Épinglée : liseré discret à gauche pour la repérer en tête de liste. */
+.geo-carnet__item--pinned {
+    border-left: 2px solid var(--theia-charts-yellow);
+    padding-left: 6px;
+}
+.geo-carnet__action--pinned { color: var(--theia-charts-yellow); }
+
 .geo-carnet__item-head {
     display: flex;
     align-items: center;

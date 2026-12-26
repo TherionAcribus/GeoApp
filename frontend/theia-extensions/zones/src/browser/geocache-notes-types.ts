@@ -13,6 +13,9 @@ export interface GeocacheNoteDto {
     source_plugin?: string | null;
     created_at: string | null;
     updated_at: string | null;
+    /** Épinglée pour la géocache courante — absent des réponses de
+     * création/mise à jour (qui n'ont pas le contexte de la liaison). */
+    pinned?: boolean;
 }
 
 /** Note du carnet global : le DTO enrichi du contexte de sa géocache. */

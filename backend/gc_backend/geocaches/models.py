@@ -1069,6 +1069,10 @@ class GeocacheNote(db.Model):
     geocache_id = db.Column(db.Integer, db.ForeignKey('geocache.id'), primary_key=True)
     note_id = db.Column(db.Integer, db.ForeignKey('note.id'), primary_key=True, index=True)
     added_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    # Épinglage : propriété de la liaison (cache, note), pas de la note —
+    # une note liée à plusieurs caches est épinglée indépendamment sur chacune.
+    # NULL = non épinglée ; sinon date d'épinglage (sert aussi d'ordre).
+    pinned_at = db.Column(db.DateTime)
 
 
 class NoteRevision(db.Model):

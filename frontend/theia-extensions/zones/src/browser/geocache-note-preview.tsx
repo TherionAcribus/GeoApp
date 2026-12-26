@@ -36,14 +36,42 @@ export const GeocacheNotePreview: React.FC<GeocacheNotePreviewProps> = ({
     const geocacheIdRef = React.useRef(geocacheId);
     geocacheIdRef.current = geocacheId;
 
-    // Nouvelle fiche ou nombre de notes modifié (édition dans le panneau Notes) :
-    // les données chargées sont obsolètes, on re-fetch au prochain dépliage.
+    // Nouvelle fiche ou nombre de notes modifié (création/suppression dans le
+    // panneau Notes) : les données chargées sont obsolètes, on re-fetch au
+    // prochain dépliage.
     React.useEffect(() => {
         setExpanded(false);
         setData(null);
         setLoading(false);
         setError(false);
     }, [geocacheId, notesCount]);
+
+    // Toute mutation des notes de cette cache (édition, épinglage…) invalide
+    // les données — les changements de nombre ne couvrent que création et
+    // suppression. Déplié : rechargement en place, sans replier le panneau.
+    // Replié : invalidation paresseuse, le re-fetch attendra le prochain dépliage.
+    React.useEffect(() => {
+        const onNotesUpdated = (event: Event): void => {
+            const detail = (event as CustomEvent).detail as { geocacheId?: number } | undefined;
+            if (detail?.geocacheId !== geocacheIdRef.current) {
+                return;
+            }
+            if (expanded) {
+                const forId = geocacheIdRef.current;
+                fetchNotes().then(
+                    res => {
+                        if (geocacheIdRef.current !== forId) { return; }
+                        setData(res);
+                    },
+                    () => { /* le contenu existant reste affiché : une erreur réseau ne doit pas vider le panneau */ }
+                );
+            } else {
+                setData(null);
+            }
+        };
+        window.addEventListener('geoapp-geocache-notes-updated', onNotesUpdated);
+        return () => window.removeEventListener('geoapp-geocache-notes-updated', onNotesUpdated);
+    }, [expanded, fetchNotes]);
 
     const totalCount = (notesCount ?? 0) + (hasPersonalNote ? 1 : 0);
     if (totalCount === 0) {
@@ -113,6 +141,9 @@ export const GeocacheNotePreview: React.FC<GeocacheNotePreviewProps> = ({
                                 return (
                                     <div key={note.id} className='geoapp-gcd-note-item'>
                                         <div className='geoapp-gcd-note-kind'>
+                                            {note.pinned ? (
+                                                <span className='codicon codicon-pinned geoapp-gcd-note-pin' aria-hidden='true' title='Note épinglée' />
+                                            ) : undefined}
                                             <span className={`codicon ${kind.icon}`} aria-hidden='true' />
                                             {kind.label}
                                         </div>

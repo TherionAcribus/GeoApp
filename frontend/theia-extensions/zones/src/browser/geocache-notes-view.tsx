@@ -46,6 +46,7 @@ export interface GeocacheNotesViewProps {
     onCreateNote: () => void;
     onStartEdit: (note: GeocacheNoteDto) => void;
     onDeleteNote: (note: GeocacheNoteDto) => void;
+    onTogglePinNote: (note: GeocacheNoteDto) => void;
     onSyncNoteToGeocaching: (note: GeocacheNoteDto) => void;
     onEditingContentChange: (value: string) => void;
     onEditingTypeChange: (value: GeocacheNoteType) => void;
@@ -186,6 +187,7 @@ interface NoteItemProps {
     editingType: GeocacheNoteType;
     onStartEdit: (note: GeocacheNoteDto) => void;
     onDeleteNote: (note: GeocacheNoteDto) => void;
+    onTogglePinNote: (note: GeocacheNoteDto) => void;
     onSyncNoteToGeocaching: (note: GeocacheNoteDto) => void;
     onEditingContentChange: (value: string) => void;
     onEditingTypeChange: (value: GeocacheNoteType) => void;
@@ -222,7 +224,7 @@ const NoteItem = React.memo(function NoteItem(props: NoteItemProps): React.JSX.E
     };
 
     return (
-        <div className='geo-carnet__item' data-note-id={note.id} data-busy={pending || undefined}>
+        <div className={`geo-carnet__item${note.pinned ? ' geo-carnet__item--pinned' : ''}`} data-note-id={note.id} data-busy={pending || undefined}>
             <div className='geo-carnet__item-head'>
                 <span className={`geo-carnet__badge geo-carnet__badge--${categoryOf(note)}`}>
                     <span className={`codicon ${kind.icon}`} aria-hidden='true' />
@@ -242,6 +244,16 @@ const NoteItem = React.memo(function NoteItem(props: NoteItemProps): React.JSX.E
                 ) : undefined}
                 <span className='geo-carnet__spacer' />
                 <div className='geo-carnet__actions'>
+                    <button
+                        onClick={() => props.onTogglePinNote(note)}
+                        disabled={isEditing}
+                        className={`geo-carnet__action${note.pinned ? ' geo-carnet__action--pinned' : ''}`}
+                        title={note.pinned ? 'Désépingler la note' : 'Épingler la note en tête du carnet'}
+                        aria-label={note.pinned ? 'Désépingler la note' : 'Épingler la note'}
+                        aria-pressed={note.pinned ? true : undefined}
+                    >
+                        <span className={`codicon ${note.pinned ? 'codicon-pinned' : 'codicon-pin'}`} aria-hidden='true' />
+                    </button>
                     <button
                         onClick={handleCopy}
                         className='geo-carnet__action'
@@ -695,6 +707,7 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                                 editingType={isEditing ? props.editingType : 'user'}
                                 onStartEdit={props.onStartEdit}
                                 onDeleteNote={props.onDeleteNote}
+                                onTogglePinNote={props.onTogglePinNote}
                                 onSyncNoteToGeocaching={props.onSyncNoteToGeocaching}
                                 onEditingContentChange={props.onEditingContentChange}
                                 onEditingTypeChange={props.onEditingTypeChange}

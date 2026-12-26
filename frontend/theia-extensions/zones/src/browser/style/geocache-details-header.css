@@ -183,6 +183,10 @@
     border-top: 1px solid var(--theia-panel-border);
 }
 
+.geoapp-gcd-note-pin {
+    color: var(--theia-charts-yellow);
+}
+
 .geoapp-gcd-note-kind {
     display: flex;
     align-items: center;

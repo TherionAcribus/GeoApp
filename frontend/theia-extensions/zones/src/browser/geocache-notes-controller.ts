@@ -71,6 +71,10 @@ export class GeocacheNotesController {
         await this.notesService.deleteNote(noteId, geocacheId);
     }
 
+    async setNotePinned(geocacheId: number, noteId: number, pinned: boolean): Promise<GeocacheNoteDto> {
+        return this.notesService.setNotePinned(geocacheId, noteId, pinned);
+    }
+
     async syncFromGeocaching(geocacheId: number, force: boolean = false): Promise<SyncFromGeocachingResponse> {
         return this.notesService.syncFromGeocaching(geocacheId, force);
     }

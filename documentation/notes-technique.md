@@ -67,7 +67,7 @@ Separation des responsabilites : **View** (rendu) -> **Widget** (etat + orchestr
 | `source_plugin` | String(100) (nullable) | plugin emetteur eventuel |
 | `created_at` / `updated_at` | DateTime UTC | `updated_at` auto via `onupdate` |
 
-`GeocacheNote` (table `geocache_note`) : liaison **N-N** entre `geocache` et `note` (`geocache_id` + `note_id` en cle primaire composite, `added_at`). Une note peut donc etre liee a plusieurs geocaches.
+`GeocacheNote` (table `geocache_note`) : liaison **N-N** entre `geocache` et `note` (`geocache_id` + `note_id` en cle primaire composite, `added_at`). Une note peut donc etre liee a plusieurs geocaches. Porte aussi `pinned_at` (DateTime nullable) : l epinglage est une propriete **de la liaison**, pas de la note — une note liee a deux caches est epinglee independamment sur chacune. NULL = non epinglee ; la date sert d ordre parmi les epinglees.
 
 `Geocache` (champs lies a la note GC.com) :
 
@@ -79,7 +79,7 @@ Separation des responsabilites : **View** (rendu) -> **Widget** (etat + orchestr
 
 ### Frontend (DTO)
 
-`GeocacheNoteDto` : `{ id, content, note_type, source, source_plugin?, created_at, updated_at }` (miroir de `Note.to_dict()`).
+`GeocacheNoteDto` : `{ id, content, note_type, source, source_plugin?, created_at, updated_at, pinned? }` (miroir de `Note.to_dict()` + drapeau d epinglage de la liaison — absent des reponses de creation/mise a jour, qui n ont pas le contexte de la liaison).
 
 `GeocacheNotesApiResponse` (reponse du GET liste) : `{ geocache_id, gc_code, name, gc_personal_note, gc_personal_note_synced_at, gc_personal_note_last_pushed_at, notes: GeocacheNoteDto[] }`.
 
@@ -90,10 +90,11 @@ Toutes les routes renvoient du JSON. Les erreurs serveur sont `500 { error }`.
 | Methode | Route | Role |
 |---|---|---|
 | GET | `/api/notes` | Carnet global : toutes les notes avec le contexte de leur geocache (code, nom, zone, statut de resolution), plus recentes d'abord. |
-| GET | `/api/geocaches/<geocache_id>/notes` | Liste les notes applicatives (triees `created_at DESC`) + etat de la note GC.com. |
+| GET | `/api/geocaches/<geocache_id>/notes` | Liste les notes applicatives (**epinglees en tete**, puis `created_at DESC`) + etat de la note GC.com. |
 | POST | `/api/geocaches/<geocache_id>/notes` | Cree une note applicative et la lie a la cache. |
 | PUT | `/api/notes/<note_id>` | Modifie une note (contenu / type). **Notes `source == user` uniquement.** |
 | DELETE | `/api/notes/<note_id>` | Supprime la note et ses liaisons. |
+| PUT | `/api/geocaches/<geocache_id>/notes/<note_id>/pin` | Epingle/desepingle la note pour cette cache (`{"pinned": bool}`). Metadonnee d organisation : pas de snapshot de revision ni de sync archive. |
 | POST | `/api/geocaches/<geocache_id>/notes/sync-from-geocaching` | Importe la note perso GC.com (scraping) et met a jour le cache local. |
 | POST | `/api/notes/<note_id>/sync-to-geocaching?geocacheId=<id>` | Pousse une note `user` vers la note perso GC.com. |
 | POST | `/api/geocaches/<geocache_id>/notes/sync-to-geocaching` | Pousse un contenu arbitraire vers la note perso GC.com, sans passer par une note applicative (edition directe, y compris vide pour effacer). |
@@ -228,6 +229,17 @@ Les coordonnees GPS ecrites dans les notes (contenu des notes du carnet **et** n
 - **Integration au rendu** : `renderLogMarkdown` accepte un troisieme parametre optionnel `{ onCoordinateClick }` ; sans lui le rendu est inchange (les logs ne sont pas affectes). Les tokens `text`/`bold`/`italic` sont decoupes autour des coordonnees ; le `code` inline reste verbatim.
 - **Normalisation canonique** : les actions n'envoient pas le texte brut detecte mais `formatDdmCoordinate(lat, lon)` — le backend ne parse les waypoints qu'en DDM strict (`re.fullmatch` dans `_parse_waypoint_position`) ou decimal, donc une forme DMS produirait un waypoint sans lat/lon. La forme ecrite d'origine est conservee dans la note du waypoint quand elle differe.
 - **Creer un waypoint** : direct, sans confirmation (ecriture locale legere), nomme « Point (note) ». **Definir comme coordonnees corrigees** : confirmation, puis creation du waypoint + `set-corrected-coords` — l'endpoint de correction exige un waypoint, qui reste visible et garde la trace. Un seul evenement `corrected-coordinates-updated` est emis (la creation est implicite).
+
+## Epinglage des notes
+
+Une note peut etre **epinglee en tete du carnet** (bouton epingle sur chaque note, bascule sans confirmation). Choix de design :
+
+- **Propriete de la liaison, pas de la note** : `pinned_at` vit sur `geocache_note` — une meme note liee a deux caches est epinglee independamment sur chacune.
+- **Tri backend** : epinglees en tete (la plus recemment epinglee d abord), puis chronologique — reproduire ce tri cote client serait une duplication, le widget recharge donc la liste apres bascule (action rare, requete legere).
+- **Metadonnee d organisation** : pas de snapshot de revision (rien de perdu a desepingler), pas de synchronisation d archive.
+- **Surfaces** : carnet (lisere jaune + icone `pinned`) et apercu de la fiche (marqueur epingle dans le libelle de type ; le tri backend les place naturellement en tete). Le carnet global transporte le drapeau dans son payload mais ne l exploite pas.
+
+**Correctif au passage** : l apercu de la fiche ne s invalidait que sur changement de **nombre** de notes — une edition de contenu (ou un epinglage) le laissait obsolete. Il ecoute maintenant l evenement `geoapp-geocache-notes-updated` : deplie, il se recharge en place sans replier ; replie, invalidation paresseuse.
 
 ## Persistance du brouillon
 

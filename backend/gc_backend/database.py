@@ -331,6 +331,17 @@ def init_db(app):
             db.session.rollback()
 
         try:
+            # Épinglage des notes du carnet : vit sur la liaison (cache, note).
+            existing_cols = {row[1] for row in db.session.execute(text("PRAGMA table_info('geocache_note')"))}
+            if existing_cols and 'pinned_at' not in existing_cols:
+                logger.info('Adding missing column geocache_note.pinned_at (DATETIME)')
+                db.session.execute(text('ALTER TABLE geocache_note ADD COLUMN pinned_at DATETIME'))
+                db.session.commit()
+        except Exception as error:
+            logger.error('SQLite migration error (geocache_note): %s', error)
+            db.session.rollback()
+
+        try:
             default_zone = Zone.query.filter_by(name='default').first()
             if default_zone is None:
                 default_zone = Zone(name='default', description='Default zone')
