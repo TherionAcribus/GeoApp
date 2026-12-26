@@ -343,3 +343,35 @@ def test_sync_from_geocaching_uses_cache_within_ttl(client, seeded_geocache, mon
     assert third.status_code == 200
     assert 'cached' not in third.get_json()
     assert len(fetch_calls) == 2
+
+
+def test_note_timestamps_carry_utc_suffix(client, seeded_geocache, archive_calls):
+    """Les dates sérialisées doivent porter le fuseau UTC : sans suffixe, le
+    frontend les parse en heure locale et affiche un décalage. Le GET relit
+    depuis SQLite (datetime naive) : le suffixe doit y être présent aussi."""
+    create = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes',
+        json={'content': 'Datée', 'note_type': 'user'},
+    )
+    assert create.status_code == 201
+    assert create.get_json()['note']['created_at'].endswith('+00:00')
+
+    fetched = client.get(f'/api/geocaches/{seeded_geocache}/notes').get_json()['notes'][0]
+    assert fetched['created_at'].endswith('+00:00')
+    assert fetched['updated_at'].endswith('+00:00')
+
+
+def test_sync_from_geocaching_timestamp_carries_utc_suffix(client, seeded_geocache, monkeypatch):
+    class _FakeClient:
+        def get_personal_note(self, gc_code):
+            return 'note gc'
+
+    monkeypatch.setattr('gc_backend.blueprints.notes.GeocachingPersonalNotesClient', lambda: _FakeClient())
+
+    resp = client.post(f'/api/geocaches/{seeded_geocache}/notes/sync-from-geocaching')
+    assert resp.status_code == 200
+    assert resp.get_json()['gc_personal_note_synced_at'].endswith('+00:00')
+
+    # Le GET des notes expose les mêmes champs, relus depuis SQLite.
+    data = client.get(f'/api/geocaches/{seeded_geocache}/notes').get_json()
+    assert data['gc_personal_note_synced_at'].endswith('+00:00')

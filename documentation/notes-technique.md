@@ -241,6 +241,7 @@ Effet net : le cout d'une frappe est quasi independant du nombre de notes affich
 - La note GC.com est **unique par cache** : pousser une note applicative ecrase ou complete cette note unique, d'ou la resolution de conflit.
 - La lecture de la note GC.com repose sur du scraping HTML : prevoir une maintenance si GC.com change sa page.
 - `gc_personal_note` cote GeoApp est un **cache** : il reflete le dernier import/push, pas forcement l'etat temps reel sur GC.com.
+- **Serialisation des dates** : toujours via `gc_backend/utils/dates.py::isoformat_utc`. SQLite rend des dates naives (sans fuseau) ; un `isoformat()` brut produirait une chaine sans suffixe que JavaScript parse en **heure locale** (affichage decale du fuseau de l'utilisateur). Le helper suffixe systematiquement `+00:00`, que la date soit naive (relu de la base) ou consciente (encore en session).
 
 ## References code
 

@@ -10,6 +10,7 @@ from ..database import db
 from ..geocaches.models import Geocache, Note, GeocacheNote
 from ..geocaches.archive_service import ArchiveService
 from ..services.geocaching_personal_notes import GeocachingPersonalNotesClient, PersonalNoteFetchError
+from ..utils.dates import isoformat_utc
 
 bp = Blueprint("notes", __name__)
 logger = logging.getLogger(__name__)
@@ -48,12 +49,8 @@ def get_geocache_notes(geocache_id: int):
                 "gc_code": geocache.gc_code,
                 "name": geocache.name,
                 "gc_personal_note": geocache.gc_personal_note,
-                "gc_personal_note_synced_at": geocache.gc_personal_note_synced_at.isoformat()
-                if geocache.gc_personal_note_synced_at
-                else None,
-                "gc_personal_note_last_pushed_at": geocache.gc_personal_note_last_pushed_at.isoformat()
-                if geocache.gc_personal_note_last_pushed_at
-                else None,
+                "gc_personal_note_synced_at": isoformat_utc(geocache.gc_personal_note_synced_at),
+                "gc_personal_note_last_pushed_at": isoformat_utc(geocache.gc_personal_note_last_pushed_at),
                 "notes": [note.to_dict() for note in notes],
             }
         )
@@ -236,9 +233,7 @@ def sync_notes_from_geocaching(geocache_id: int):
                     "geocache_id": geocache.id,
                     "gc_code": geocache.gc_code,
                     "gc_personal_note": geocache.gc_personal_note,
-                    "gc_personal_note_synced_at": geocache.gc_personal_note_synced_at.isoformat()
-                    if geocache.gc_personal_note_synced_at
-                    else None,
+                    "gc_personal_note_synced_at": isoformat_utc(geocache.gc_personal_note_synced_at),
                     "cached": True,
                 }
             )
@@ -262,9 +257,7 @@ def sync_notes_from_geocaching(geocache_id: int):
                 "geocache_id": geocache.id,
                 "gc_code": geocache.gc_code,
                 "gc_personal_note": geocache.gc_personal_note,
-                "gc_personal_note_synced_at": geocache.gc_personal_note_synced_at.isoformat()
-                if geocache.gc_personal_note_synced_at
-                else None,
+                "gc_personal_note_synced_at": isoformat_utc(geocache.gc_personal_note_synced_at),
             }
         )
     except Exception as e:  # pragma: no cover
@@ -319,9 +312,7 @@ def sync_note_to_geocaching(note_id: int):
                 "geocache_id": geocache.id,
                 "gc_code": geocache.gc_code,
                 "gc_personal_note": geocache.gc_personal_note,
-                "gc_personal_note_last_pushed_at": geocache.gc_personal_note_last_pushed_at.isoformat()
-                if geocache.gc_personal_note_last_pushed_at
-                else None,
+                "gc_personal_note_last_pushed_at": isoformat_utc(geocache.gc_personal_note_last_pushed_at),
             }
         )
     except Exception as e:  # pragma: no cover
@@ -368,9 +359,7 @@ def sync_personal_note_to_geocaching(geocache_id: int):
                 "geocache_id": geocache.id,
                 "gc_code": geocache.gc_code,
                 "gc_personal_note": geocache.gc_personal_note,
-                "gc_personal_note_last_pushed_at": geocache.gc_personal_note_last_pushed_at.isoformat()
-                if geocache.gc_personal_note_last_pushed_at
-                else None,
+                "gc_personal_note_last_pushed_at": isoformat_utc(geocache.gc_personal_note_last_pushed_at),
             }
         )
     except Exception as e:  # pragma: no cover

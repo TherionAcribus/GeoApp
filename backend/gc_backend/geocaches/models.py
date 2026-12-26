@@ -6,6 +6,7 @@ import re
 from datetime import datetime, timezone
 
 from ..database import db
+from ..utils.dates import isoformat_utc
 
 
 class Geocache(db.Model):
@@ -250,8 +251,8 @@ class Geocache(db.Model):
             'waypoints': [w.to_dict() for w in (self.waypoints or [])],
             'checkers': [c.to_dict() for c in (self.checkers or [])],
             'gc_personal_note': self.gc_personal_note,
-            'gc_personal_note_synced_at': self.gc_personal_note_synced_at.isoformat() if self.gc_personal_note_synced_at else None,
-            'gc_personal_note_last_pushed_at': self.gc_personal_note_last_pushed_at.isoformat() if self.gc_personal_note_last_pushed_at else None,
+            'gc_personal_note_synced_at': isoformat_utc(self.gc_personal_note_synced_at),
+            'gc_personal_note_last_pushed_at': isoformat_utc(self.gc_personal_note_last_pushed_at),
         }
 
 
@@ -1057,8 +1058,8 @@ class Note(db.Model):
             'note_type': self.note_type,
             'source': self.source,
             'source_plugin': self.source_plugin,
-            'created_at': self.created_at.isoformat() if self.created_at else None,
-            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'created_at': isoformat_utc(self.created_at),
+            'updated_at': isoformat_utc(self.updated_at),
         }
 
 
