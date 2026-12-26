@@ -256,6 +256,10 @@ def sync_notes_from_geocaching(geocache_id: int):
         geocache.gc_personal_note_synced_at = datetime.now(timezone.utc)
         db.session.commit()
 
+        # L'archive contient une copie de personal_note : sans resynchronisation
+        # elle resterait à la valeur d'avant l'import.
+        ArchiveService.sync_from_geocache(geocache)
+
         return jsonify(
             {
                 "geocache_id": geocache.id,
@@ -320,6 +324,10 @@ def sync_note_to_geocaching(note_id: int):
         geocache.gc_personal_note_last_pushed_at = datetime.now(timezone.utc)
         db.session.commit()
 
+        # Même raisonnement que pour l'import : l'archive doit refléter la
+        # note qui vient d'être poussée vers GC.com.
+        ArchiveService.sync_from_geocache(geocache)
+
         return jsonify(
             {
                 "geocache_id": geocache.id,
@@ -375,6 +383,10 @@ def sync_personal_note_to_geocaching(geocache_id: int):
         geocache.gc_personal_note = payload_content
         geocache.gc_personal_note_last_pushed_at = datetime.now(timezone.utc)
         db.session.commit()
+
+        # Même raisonnement que pour l'import : l'archive doit refléter la
+        # note qui vient d'être poussée vers GC.com.
+        ArchiveService.sync_from_geocache(geocache)
 
         return jsonify(
             {

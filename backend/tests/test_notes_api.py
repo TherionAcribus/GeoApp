@@ -448,3 +448,51 @@ def test_sync_note_to_geocaching_rejects_overlong_append(client, seeded_geocache
     )
     assert resp.status_code == 400
     assert not calls
+
+
+def test_sync_from_geocaching_syncs_archive(client, seeded_geocache, archive_calls, monkeypatch):
+    """Un import réussi de la note GC.com doit resynchroniser l'archive :
+    elle contient une copie de personal_note qui sinon devient périmée."""
+    class _FakeClient:
+        def get_personal_note(self, gc_code):
+            return 'note importée'
+
+    monkeypatch.setattr('gc_backend.blueprints.notes.GeocachingPersonalNotesClient', lambda: _FakeClient())
+
+    resp = client.post(f'/api/geocaches/{seeded_geocache}/notes/sync-from-geocaching?force=true')
+    assert resp.status_code == 200
+    assert seeded_geocache in archive_calls
+
+
+def test_sync_to_geocaching_syncs_archive(client, seeded_geocache, archive_calls, monkeypatch):
+    class _FakeClient:
+        def update_personal_note(self, gc_code, note):
+            return {'ok': True}
+
+    monkeypatch.setattr('gc_backend.blueprints.notes.GeocachingPersonalNotesClient', lambda: _FakeClient())
+
+    resp = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes/sync-to-geocaching',
+        json={'content': 'note poussée'},
+    )
+    assert resp.status_code == 200
+    assert seeded_geocache in archive_calls
+
+
+def test_sync_note_to_geocaching_syncs_archive(client, seeded_geocache, archive_calls, monkeypatch):
+    class _FakeClient:
+        def update_personal_note(self, gc_code, note):
+            return {'ok': True}
+
+    monkeypatch.setattr('gc_backend.blueprints.notes.GeocachingPersonalNotesClient', lambda: _FakeClient())
+
+    create = client.post(
+        f'/api/geocaches/{seeded_geocache}/notes',
+        json={'content': 'note app', 'note_type': 'user'},
+    )
+    note_id = create.get_json()['note']['id']
+    archive_calls.clear()
+
+    resp = client.post(f'/api/notes/{note_id}/sync-to-geocaching?geocacheId={seeded_geocache}')
+    assert resp.status_code == 200
+    assert seeded_geocache in archive_calls
