@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { GeocacheNotesApiResponse } from './geocache-notes-types';
-import { noteLabel } from './resolution-notes';
+import { noteKind } from './resolution-notes';
+import { renderLogMarkdown } from './log-markdown-renderer';
 import '../../src/browser/style/geocache-details-header.css';
 
 interface GeocacheNotePreviewProps {
@@ -104,18 +105,21 @@ export const GeocacheNotePreview: React.FC<GeocacheNotePreviewProps> = ({
                                         <span className='codicon codicon-cloud' aria-hidden='true' />
                                         Geocaching.com
                                     </div>
-                                    <div className='geoapp-gcd-note-text'>{data.gc_personal_note}</div>
+                                    <div className='geoapp-gcd-note-text'>{renderLogMarkdown(data.gc_personal_note, 'preview-gc')}</div>
                                 </div>
                             ) : undefined}
-                            {data.notes.map(note => (
-                                <div key={note.id} className='geoapp-gcd-note-item'>
-                                    <div className='geoapp-gcd-note-kind'>
-                                        <span className='codicon codicon-edit' aria-hidden='true' />
-                                        {noteLabel(note)}
+                            {data.notes.map(note => {
+                                const kind = noteKind(note);
+                                return (
+                                    <div key={note.id} className='geoapp-gcd-note-item'>
+                                        <div className='geoapp-gcd-note-kind'>
+                                            <span className={`codicon ${kind.icon}`} aria-hidden='true' />
+                                            {kind.label}
+                                        </div>
+                                        <div className='geoapp-gcd-note-text'>{renderLogMarkdown(note.content || '', `preview-note-${note.id}`)}</div>
                                     </div>
-                                    <div className='geoapp-gcd-note-text'>{note.content}</div>
-                                </div>
-                            ))}
+                                );
+                            })}
                             <div>
                                 <button
                                     type='button'

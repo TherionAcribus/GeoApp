@@ -195,14 +195,15 @@
     margin-bottom: 2px;
 }
 
-/* Extrait limité à quelques lignes — le panneau Notes garde le texte complet. */
+/* Extrait limité à quelques lignes — le panneau Notes garde le texte complet.
+   Coupure en hauteur plutôt que -webkit-line-clamp : le Markdown rendu produit
+   des blocs imbriqués (paragraphes, listes, code) que line-clamp ne borne pas
+   correctement. ~4 lignes à 12px avec interligne 1.4. */
 .geoapp-gcd-note-text {
     font-size: 12px;
-    white-space: pre-wrap;
+    line-height: 1.4;
     word-break: break-word;
-    display: -webkit-box;
-    -webkit-line-clamp: 4;
-    -webkit-box-orient: vertical;
+    max-height: 68px;
     overflow: hidden;
 }
 

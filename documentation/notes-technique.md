@@ -34,8 +34,8 @@ backend/gc_backend/services/geocaching_personal_notes.py
 | `geocache-notes-service.ts` | Client HTTP (via `BackendApiClient`). Mappe chaque action sur un endpoint backend. |
 | `geocache-notes-types.ts` | DTO et types partages (`GeocacheNoteDto`, reponses d'API, inputs). |
 | `geocache-notes-markdown-editor.tsx` | `NotesMarkdownEditor` : zone de saisie Markdown autonome (barre d'outils + textarea + apercu). Utilisee par les trois surfaces d'edition (nouvelle note, edition de note, note GC.com). |
-| `resolution-notes.ts` | Vocabulaire du carnet : types et labels (`noteKind`), categories de filtrage (`categoryOf`, `CATEGORIES`), types saisissables (`USER_CREATABLE_TYPES`), statuts d'hypothese (`isHypothesisType`, `statusLabel`), recherche accent-insensible (`noteMatchesQuery`). Pur, sans dependance UI.
-| `geocache-note-preview.tsx` | Apercu depliable des notes sous le header de la fiche : compteur issu des extras (`notes_count`/`has_personal_note`), contenu fetche paresseusement au premier depliage.
+| `resolution-notes.ts` | Vocabulaire du carnet : types et labels (`noteKind`), categories de filtrage (`categoryOf`, `CATEGORIES`), types saisissables (`USER_CREATABLE_TYPES`), statuts d'hypothese (`isHypothesisType`, `statusLabel`), recherche accent-insensible (`noteMatchesQuery`). Pur, sans dependance UI. |
+| `geocache-note-preview.tsx` | Apercu depliable des notes sous le header de la fiche : compteur issu des extras (`notes_count`/`has_personal_note`), contenu fetche paresseusement au premier depliage. Le Markdown est rendu (`renderLogMarkdown`, comme le panneau) avec l'icone propre a chaque type ; l'extrait est coupe en hauteur (`max-height`), line-clamp ne bornant pas les blocs imbriques du rendu. |
 | `geocache-details-notes-controller.ts` | Pendant cote fiche : chargement du compteur de notes et auto-sync GC.com quand la preference est `onDetailsOpen`. |
 
 Separation des responsabilites : **View** (rendu) -> **Widget** (etat + orchestration) -> **Controller** (metier) -> **Service** (HTTP). Le controller et la view ne dependent pas l'un de l'autre.
