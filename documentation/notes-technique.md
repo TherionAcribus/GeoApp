@@ -4,7 +4,7 @@
 
 Le systeme de Notes permet d'attacher du texte libre (au format **Markdown**, cf. section dediee) a une geocache. Il distingue **deux familles** de notes :
 
-1. **Notes applicatives** (locales, stockees en base GeoApp) : notes saisies par l'utilisateur ou ajoutees par des plugins/agents (ex. EarthCoach). Chaque note a un `source` (`user`, `system`, `earthcoach`, ...) et un `note_type` (`user` / `system`).
+1. **Notes applicatives** (locales, stockees en base GeoApp) : notes saisies par l'utilisateur ou ajoutees par des plugins/agents (ex. EarthCoach). Chaque note a un `source` (`user` ou `earthcoach`) et un `note_type` — simple `user`/`system` a l'origine, elles forment depuis le **carnet de resolution** (`clue`, `calculation`, `result`, `hypothesis*`, cf. section dediee).
 2. **Note personnelle Geocaching.com** : la "personal cache note" d'une geocache sur GC.com. Elle est unique par cache, importable (scraping de la page) et reenvoyable (API GC.com). Elle est mise en cache cote GeoApp sur la geocache elle-meme.
 
 La fonctionnalite couvre le CRUD des notes applicatives, l'import de la note GC.com, et le push d'une note applicative vers la note GC.com (avec gestion de conflit).
@@ -34,6 +34,9 @@ backend/gc_backend/services/geocaching_personal_notes.py
 | `geocache-notes-service.ts` | Client HTTP (via `BackendApiClient`). Mappe chaque action sur un endpoint backend. |
 | `geocache-notes-types.ts` | DTO et types partages (`GeocacheNoteDto`, reponses d'API, inputs). |
 | `geocache-notes-markdown-editor.tsx` | `NotesMarkdownEditor` : zone de saisie Markdown autonome (barre d'outils + textarea + apercu). Utilisee par les trois surfaces d'edition (nouvelle note, edition de note, note GC.com). |
+| `resolution-notes.ts` | Vocabulaire du carnet : types et labels (`noteKind`), categories de filtrage (`categoryOf`, `CATEGORIES`), types saisissables (`USER_CREATABLE_TYPES`), statuts d'hypothese (`isHypothesisType`, `statusLabel`), recherche accent-insensible (`noteMatchesQuery`). Pur, sans dependance UI.
+| `geocache-note-preview.tsx` | Apercu depliable des notes sous le header de la fiche : compteur issu des extras (`notes_count`/`has_personal_note`), contenu fetche paresseusement au premier depliage.
+| `geocache-details-notes-controller.ts` | Pendant cote fiche : chargement du compteur de notes et auto-sync GC.com quand la preference est `onDetailsOpen`. |
 
 Separation des responsabilites : **View** (rendu) -> **Widget** (etat + orchestration) -> **Controller** (metier) -> **Service** (HTTP). Le controller et la view ne dependent pas l'un de l'autre.
 
@@ -55,8 +58,8 @@ Separation des responsabilites : **View** (rendu) -> **Widget** (etat + orchestr
 |---|---|---|
 | `id` | Integer (PK) | |
 | `content` | Text (not null) | |
-| `note_type` | String(50) (not null) | `user` ou `system` |
-| `source` | String(50) (not null, def. `user`) | `user`, `system`, `earthcoach`, ... |
+| `note_type` | String(50) (not null) | `user`, `system`, `clue`, `calculation`, `result`, `hypothesis`, `hypothesis_validated`, `hypothesis_rejected` (liste blanche `_ALLOWED_NOTE_TYPES`) |
+| `source` | String(50) (not null, def. `user`) | `user` ou `earthcoach` uniquement (`_ALLOWED_NOTE_SOURCES`) |
 | `source_plugin` | String(100) (nullable) | plugin emetteur eventuel |
 | `created_at` / `updated_at` | DateTime UTC | `updated_at` auto via `onupdate` |
 
@@ -88,11 +91,12 @@ Toutes les routes renvoient du JSON. Les erreurs serveur sont `500 { error }`.
 | DELETE | `/api/notes/<note_id>` | Supprime la note et ses liaisons. |
 | POST | `/api/geocaches/<geocache_id>/notes/sync-from-geocaching` | Importe la note perso GC.com (scraping) et met a jour le cache local. |
 | POST | `/api/notes/<note_id>/sync-to-geocaching?geocacheId=<id>` | Pousse une note `user` vers la note perso GC.com. |
+| POST | `/api/geocaches/<geocache_id>/notes/sync-to-geocaching` | Pousse un contenu arbitraire vers la note perso GC.com, sans passer par une note applicative (edition directe, y compris vide pour effacer). |
 
 ### Details notables
 
-- **Creation** (`POST .../notes`) : `content` requis (sinon `400`). `note_type` defaut `user`, `source` defaut `user`. Apres commit, `ArchiveService.sync_from_geocache(geocache)` met a jour le snapshot d'archive. Reponse `201 { note, geocache_id }`.
-- **Edition** (`PUT /api/notes/<id>`) : refusee si `note.source != 'user'` (`400 Only user notes can be edited`). Resynchronise l'archive de **toutes** les geocaches liees a la note.
+- **Creation** (`POST .../notes`) : `content` requis (sinon `400`). `note_type` defaut `user`, `source` defaut `user` — `note_type` et `source` sont valides contre les listes blanches (`400` sinon). Apres commit, `ArchiveService.sync_from_geocache(geocache)` met a jour le snapshot d'archive. Reponse `201 { note, geocache_id }`.
+- **Edition** (`PUT /api/notes/<id>`) : refusee si `note.source != 'user'` (`400 Only user notes can be edited`). Accepte un **PUT note_type seul** (transition de statut d'hypothese : le contenu n'est pas renvoye ni modifie). Un `note_type` invalide est rejete **avant** toute mutation : pas de modification partielle du contenu. Resynchronise l'archive de **toutes** les geocaches liees a la note.
 - **Suppression** : retire d'abord les lignes `GeocacheNote` (liaisons) puis la `Note`. Reponse `{ deleted: true }`.
 - **Import GC.com** : requiert `gc_code` (sinon `400`). Ecrit `gc_personal_note` + `gc_personal_note_synced_at`, puis resynchronise l'archive. **Echec de lecture GC.com -> `502` sans toucher a la base** (voir plus bas) : une page inaccessible n'est pas une note vide. **Cache de 5 minutes** : sans `?force=true`, un import effectue moins de 5 minutes plus tot renvoie la valeur en base (`cached: true`) sans requete HTTP vers GC.com. La comparaison normalise le fuseau horaire : SQLite rend une date naive (sans fuseau) qu'il faut traiter comme de l'UTC avant toute soustraction avec une date consciente.
 - **Push GC.com** : `source == user` requis. `geocacheId` lu dans la query string ; a defaut, la premiere liaison de la note est utilisee. Le corps peut fournir un `content` final (cas `append`/`replace` resolu cote front) ; sinon le contenu de la note est envoye tel quel. Echec GC.com -> `502`. Succes -> ecrit `gc_personal_note` + `gc_personal_note_last_pushed_at`, puis resynchronise l'archive.
@@ -168,6 +172,33 @@ Le meme principe s'applique a l'outil du chat IA `aide_push_note_to_geocaching` 
 ### Edition directe de la note GC.com
 
 Le bouton « Editer » de la section note GC.com n'ouvre pas l'editeur immediatement : il **force d'abord un import frais** (meme raisonnement que le push — editer, c'est reecrire la note en entier a la sauvegarde, donc partir du cache local risquerait d'ecraser des changements faits sur GC.com ou l'appli mobile). Si la lecture echoue, l'edition est **annulee** avec un message d'erreur : la note en cache n'est pas une base sure d'edition.
+
+## Carnet de resolution
+
+Le panneau s'appelle « Carnet de resolution » : au-dela de la simple note libre, les notes applicatives portent un `note_type` metier qui structure le travail de resolution d'une cache.
+
+### Types de notes
+
+| `note_type` | Label UI | Usage |
+|---|---|---|
+| `user` | Note libre | Texte libre par defaut. |
+| `clue` | Indice | Extrait de description, element de l'enonce. Un extrait ajoute au brouillon (`setGeocache(..., excerpt)`) bascule automatiquement le type a `clue` — mais jamais sur un brouillon deja entame ou un type deja choisi. |
+| `calculation` | Calcul | Etape de calcul (formule, substitution). |
+| `result` | Resultat | Resultat abouti (coordonnees candidates, reponse). |
+| `hypothesis` | Hypothese « En cours » | Piste en cours d'evaluation. |
+| `hypothesis_validated` | Hypothese « Validee » | Transition depuis `hypothesis`. |
+| `hypothesis_rejected` | Hypothese « Ecartee » | Transition depuis `hypothesis`. |
+| `system` | Systeme | Notes techniques/generees (EarthCoach incluse : `source == 'earthcoach'` est affichee et filtree avec les notes systeme, avec le label « EarthCoach »). |
+
+Regles de saisie (`USER_CREATABLE_TYPES`) : l'utilisateur cree `user`, `clue`, `hypothesis`, `calculation`, `result` — jamais `system`, et jamais directement un statut d'hypothese. Edition et push restent reserves aux notes `source == 'user'`.
+
+### Transitions de statut d'hypothese
+
+Les boutons « Valider » / « Ecarter » d'une hypothese en cours — et « Rouvrir » sur une hypothese validee ou ecartee, les transitions sont reversibles — declenchent un `PUT` **note_type seul** (le contenu Markdown n'est pas renvoye). Deux garde-fous cote UI : la transition est verrouillee par note (`pendingHypothesisNoteId`) et interdite pendant que la note est en cours d'edition — l'edition d'une hypothese qui reste classee « Hypothese » preserve son statut (`saveEdit` renvoie le type original, pas `hypothesis` generique).
+
+### Filtres et recherche
+
+La vue propose : un selecteur de **categorie** (toutes/notes libres/indices/hypotheses/calculs/resultats/systeme, avec compteurs — « Systeme » n'apparait que s'il existe de telles notes), un sous-filtre d'**etat** quand la categorie Hypotheses est active (en cours/validees/ecartees), et une **recherche** plein texte insensible a la casse et aux accents (`noteMatchesQuery`) sur le contenu et le label. Une note en cours d'edition reste montee quel que soit le filtre : filtrer ne doit jamais faire perdre une saisie.
 
 ## Markdown
 
