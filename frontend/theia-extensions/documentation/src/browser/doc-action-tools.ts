@@ -57,7 +57,7 @@ import type { TrackableLogSubmission } from 'theia-ide-zones-ext/lib/browser/tra
 import { GeocacheLogEditorTabsManager } from 'theia-ide-zones-ext/lib/browser/geocache-log-editor-tabs-manager';
 import { StorageService, WidgetManager, ApplicationShell } from '@theia/core/lib/browser';
 import { submitOneLog, uploadOneLogImage } from 'theia-ide-zones-ext/lib/browser/log-editor/log-submit-service';
-import type { SubmitLogPayload } from 'theia-ide-zones-ext/lib/browser/log-editor/log-submit-service';
+import type { LogSubmissionPayload as SubmitLogPayload } from 'theia-ide-zones-ext/lib/browser/log-editor/log-submit-service';
 import { fetchGeocachesBatch, fetchUserStats } from 'theia-ide-zones-ext/lib/browser/log-editor/geocache-loader';
 import { resolveAllPatterns, buildPatternsIndex } from 'theia-ide-zones-ext/lib/browser/log-editor/pattern-resolver';
 import type { PatternResolutionContext } from 'theia-ide-zones-ext/lib/browser/log-editor/pattern-resolver';
@@ -2410,21 +2410,26 @@ export class DocActionToolsManager implements FrontendApplicationContribution {
                         }
 
                         let baseContent: string;
-                        let gcPersonalNote: string | null = null;
-                        if (noteId !== undefined || args.append) {
+                        if (noteId !== undefined) {
                             const notesResponse = await this.notesService.getNotes(geocacheId);
-                            gcPersonalNote = notesResponse.gc_personal_note;
-                            if (noteId !== undefined) {
-                                const note = notesResponse.notes.find(n => n.id === noteId);
-                                if (!note) {
-                                    return err(`Note ${noteId} introuvable sur cette géocache — aide_list_notes pour les ids.`);
-                                }
-                                baseContent = note.content;
-                            } else {
-                                baseContent = rawContent!;
+                            const note = notesResponse.notes.find(n => n.id === noteId);
+                            if (!note) {
+                                return err(`Note ${noteId} introuvable sur cette géocache — aide_list_notes pour les ids.`);
                             }
+                            baseContent = note.content;
                         } else {
                             baseContent = rawContent!;
+                        }
+
+                        // Concaténer à la note GC.com exige sa version RÉELLE :
+                        // le cache local peut être périmé (modifications faites
+                        // sur GC.com ou l'appli mobile), d'où un import forcé.
+                        // Un échec d'import interrompt l'envoi plutôt que
+                        // d'écraser à l'aveugle.
+                        let gcPersonalNote: string | null = null;
+                        if (args.append) {
+                            const fresh = await this.notesService.syncFromGeocaching(geocacheId, true);
+                            gcPersonalNote = fresh.gc_personal_note;
                         }
 
                         const finalContent = args.append && gcPersonalNote?.trim()

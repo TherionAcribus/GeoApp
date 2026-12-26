@@ -15,7 +15,6 @@ export type GeocacheNoteSyncConflictDecision = 'append' | 'replace' | 'cancel';
 export interface SyncUserNoteToGeocachingRequest {
     geocacheId: number;
     note: GeocacheNoteDto;
-    gcPersonalNote: string | null;
 }
 
 export interface SyncUserNoteToGeocachingResult {
@@ -82,13 +81,15 @@ export class GeocacheNotesController {
 
         const newText = (request.note.content || '').trim();
         let finalContent = newText;
-        let existingGcNote = (request.gcPersonalNote || '').trim();
-        let syncedFromGeocaching: SyncFromGeocachingResponse | undefined;
 
-        if (!existingGcNote) {
-            syncedFromGeocaching = await this.notesService.syncFromGeocaching(request.geocacheId);
-            existingGcNote = (syncedFromGeocaching.gc_personal_note || '').trim();
-        }
+        // Import forcé avant chaque envoi, même si une note est connue
+        // localement : le cache local peut être périmé (note modifiée sur
+        // GC.com ou depuis l'appli mobile), et « Ajouter » concaténerait à
+        // une version obsolète en écrasant les changements récents. Un échec
+        // d'import interrompt l'envoi — mieux vaut ne rien pousser qu'écraser
+        // à l'aveugle.
+        const syncedFromGeocaching = await this.notesService.syncFromGeocaching(request.geocacheId, true);
+        const existingGcNote = (syncedFromGeocaching.gc_personal_note || '').trim();
 
         if (existingGcNote.length > 0) {
             const decision = await resolveConflict(existingGcNote, newText);

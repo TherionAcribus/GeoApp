@@ -154,12 +154,14 @@ Le widget (`geocache-notes-widget.tsx`) detient notamment :
 
 `GeocacheNotesController.syncUserNoteToGeocaching` :
 1. note `user` requise ;
-2. si aucune note GC.com connue localement, un import prealable est tente pour detecter une note existante ;
-3. si une note GC.com existe deja, l'utilisateur choisit via un dialogue (`ConfirmSaveDialog`) :
+2. **import force** (`force=true`, donc sans le cache 5 minutes) de la note GC.com, **meme si une note est connue localement** : le cache local peut etre perime (note modifiee sur GC.com ou depuis l'appli mobile) et « Ajouter » y concatenerait le texte en ecrasant les changements recents. Un echec d'import **interrompt l'envoi** — mieux vaut ne rien pousser qu'ecraser a l'aveugle ;
+3. si une note GC.com existe (d'apres l'import frais), l'utilisateur choisit via un dialogue (`ConfirmSaveDialog`) :
    - **Remplacer** (`replace`) : envoie le texte de la note ;
    - **Ajouter** (`append`) : concatene `note GC existante` + `\n\n` + `nouveau texte` ;
    - **Annuler** (`cancel`) : aucune ecriture.
 4. le contenu final est envoye via `POST /api/notes/<id>/sync-to-geocaching`.
+
+Le meme principe s'applique a l'outil du chat IA `aide_push_note_to_geocaching` : avec `append=true`, un import force precede la concatenation.
 
 ## Markdown
 

@@ -711,8 +711,7 @@ export class GeocacheNotesWidget extends ReactWidget {
             const result = await this.notesController.syncUserNoteToGeocaching(
                 {
                     geocacheId,
-                    note,
-                    gcPersonalNote: this.gcPersonalNote
+                    note
                 },
                 (existingGcNote, newText) => this.resolveSyncConflict(existingGcNote, newText)
             );
