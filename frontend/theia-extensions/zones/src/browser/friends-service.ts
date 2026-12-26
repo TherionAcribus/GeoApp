@@ -265,6 +265,19 @@ export class FriendsService {
         );
     }
 
+    /**
+     * Nombre exact de caches que l'import téléchargerait — requête COUNT
+     * unique côté serveur. C'est ce que le bouton d'import annonce : inutile
+     * de charger la carte des trouvailles entière pour obtenir ce nombre.
+     */
+    async loadImportableCount(): Promise<{ success: boolean; count: number }> {
+        return this.apiClient.requestJson(
+            '/api/friends/finds/import-count',
+            {},
+            'Échec du comptage des trouvailles à importer.',
+        );
+    }
+
     // -------------------------------------------------- Streaming (NDJSON)
 
     /**

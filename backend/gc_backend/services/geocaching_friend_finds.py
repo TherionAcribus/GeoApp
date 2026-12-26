@@ -1036,6 +1036,29 @@ def list_codes_to_import() -> list[str]:
     return sorted(wanted - known)
 
 
+def count_codes_to_import() -> int:
+    """
+    Nombre de caches que ``/finds/import`` téléchargerait maintenant.
+
+    Le compteur du bouton d'import doit être exactement ce nombre — le
+    libellé annonce « pas encore dans GeoApp », pas « sans coordonnées » :
+    une trouvaille géolocalisée par la déduction mais jamais importée est
+    tout autant téléchargée par l'import. Compter les seules sans
+    coordonnées sous-estimait massivement le volume réel (et court-circuitait
+    la confirmation prévue au-delà de 500).
+    """
+    from sqlalchemy import func
+    from ..database import db
+    from ..geocaches.models import Geocache
+    from ..models import FriendFind
+
+    return (
+        db.session.query(func.count(func.distinct(FriendFind.gc_code)))
+        .filter(FriendFind.gc_code.notin_(db.session.query(Geocache.gc_code)))
+        .scalar() or 0
+    )
+
+
 # ----------------------------------------------- Heuristique logbook vs zone
 
 # Coût d'une cache via le logbook : 1 page HTML (userToken) + 1 appel logs

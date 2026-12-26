@@ -350,7 +350,10 @@ def test_finds_map_uses_deduction_coordinates(app):
     assert (point['gc_code'], point['latitude'], point['name']) == ('GC5', 49.25, 'Cinq')
     # Cache non importée : le frontend lui donnera un id négatif unique.
     assert point['geocache_id'] == 0
-    assert payload['importable'] == 0
+    # Géolocalisée ne veut pas dire importée : l'import la téléchargerait,
+    # le compteur la compte (le libellé du bouton annonce « pas encore dans
+    # GeoApp », pas « sans coordonnées »).
+    assert payload['importable'] == 1
 
 
 def test_finds_map_falls_back_on_the_imported_geocache(app):
@@ -371,6 +374,38 @@ def test_finds_map_counts_what_an_import_would_fix(app):
     assert payload['total'] == 0
     assert payload['without_coordinates'] == 1
     assert payload['importable'] == 1
+
+
+def test_importable_matches_exactly_what_the_import_downloads(app):
+    """Le compteur du bouton et le volume réel de l'import doivent coïncider :
+    trouvailles géolocalisées ou non, hors celles déjà dans GeoApp."""
+    summaries = {'GC5': CacheSummary('GC5', latitude=49.25, longitude=6.15)}
+    # GC1 : déjà dans GeoApp (fixture) — exclue.
+    # GC5 : géolocalisée, non importée — comptée.
+    # GC404 : sans coordonnées, non importée — comptée.
+    store_finds('ami1', ['GC1', 'GC5', 'GC404'], summaries=summaries)
+
+    assert list_codes_to_import() == ['GC404', 'GC5']
+
+    payload = app.test_client().get('/api/friends/finds/map').get_json()
+    assert payload['importable'] == 2
+
+
+def test_importable_ignores_the_friend_filter(app):
+    """L'import est global : le compteur ne suit pas le filtre de la carte."""
+    store_finds('ami1', ['GC404'])
+    store_finds('ami2', ['GC405'])
+
+    payload = app.test_client().get('/api/friends/finds/map?friend=ami1').get_json()
+    assert payload['importable'] == 2
+
+
+def test_import_count_endpoint_is_cheap_and_exact(app):
+    store_finds('ami1', ['GC1', 'GC5', 'GC404'])
+
+    payload = app.test_client().get('/api/friends/finds/import-count').get_json()
+    assert payload['success'] is True
+    assert payload['count'] == 2  # GC5 et GC404, GC1 étant déjà dans GeoApp
 
 
 def test_finds_map_groups_friends_and_filters_by_friend(app):

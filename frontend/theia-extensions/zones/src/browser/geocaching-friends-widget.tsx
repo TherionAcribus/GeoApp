@@ -457,27 +457,20 @@ export class GeocachingFriendsWidget extends ReactWidget {
      * Trouvailles déduites par zone. Seul le filtre « ami » s'y applique : cette
      * table n'a ni type de log ni date, la filtrer par type n'aurait aucun sens.
      */
-    protected async fetchFindPoints(silent: boolean = false): Promise<FriendFindsMapResponse | undefined> {
+    protected async fetchFindPoints(): Promise<FriendFindsMapResponse | undefined> {
         const params = new URLSearchParams();
         if (this.authorFilter) {
             params.set('friend', this.authorFilter);
         }
 
         return this.fetchMapJson<FriendFindsMapResponse>(
-            `/api/friends/finds/map?${params.toString()}`,
-            silent
+            `/api/friends/finds/map?${params.toString()}`
         );
     }
 
-    /**
-     * Appel JSON commun aux deux sources, avec le garde-fou « route absente ».
-     *
-     * `silent` : ne rien afficher en cas d'échec — utilisé par le simple comptage
-     * des trouvailles à importer, qui ne doit pas polluer l'interface.
-     */
+    /** Appel JSON commun aux deux sources, avec le garde-fou « route absente ». */
     protected async fetchMapJson<T extends { success: boolean; error_message?: string }>(
-        path: string,
-        silent: boolean = false
+        path: string
     ): Promise<T | undefined> {
         try {
             const result = await this.apiClient.requestJson<T>(
@@ -486,16 +479,12 @@ export class GeocachingFriendsWidget extends ReactWidget {
                 'Impossible de charger la carte des amis.',
             );
             if (!result.success) {
-                if (!silent) {
-                    this.mapMessage = result.error_message || 'Impossible de charger la carte des amis.';
-                }
+                this.mapMessage = result.error_message || 'Impossible de charger la carte des amis.';
                 return undefined;
             }
             return result;
         } catch (err) {
-            if (!silent) {
-                this.mapMessage = getErrorMessage(err, 'Impossible de charger la carte des amis.');
-            }
+            this.mapMessage = getErrorMessage(err, 'Impossible de charger la carte des amis.');
             return undefined;
         }
     }
@@ -507,20 +496,20 @@ export class GeocachingFriendsWidget extends ReactWidget {
     // niveau de contrôle.
 
     /**
-     * Met à jour le nombre de trouvailles non localisables, indépendamment de la
+     * Met à jour le nombre de trouvailles à importer, indépendamment de la
      * carte.
      *
      * Sans ça, le bouton d'import n'apparaissait qu'après avoir basculé le
      * sélecteur sur « Toutes les trouvailles » : la seule porte d'entrée de
-     * l'import était cachée derrière un réglage d'affichage.
+     * l'import était cachée derrière un réglage d'affichage. Requête COUNT
+     * dédiée : charger la carte entière pour un nombre interrogeait la base
+     * sur des milliers de lignes sans rapport.
      */
     protected async refreshImportableCount(): Promise<void> {
         try {
-            const result = await this.fetchFindPoints(true);
-            if (result) {
-                this.importableCount = result.importable || 0;
-                this.update();
-            }
+            const result = await this.friendsService.loadImportableCount();
+            this.importableCount = result.count || 0;
+            this.update();
         } catch (err) {
             console.error('[FriendActivity] Unable to count importable finds:', err);
         }

@@ -56,6 +56,7 @@ from ..services.geocaching_friend_finds import (
     ZoneBox,
     get_friend_finds_client,
     get_or_create_friends_zone,
+    count_codes_to_import,
     list_codes_to_import,
     mark_notifications_seen,
     query_friend_summary,
@@ -1175,7 +1176,6 @@ def finds_map():
 
     points: dict[str, dict] = {}
     without_coordinates = 0
-    missing_codes: set[str] = set()
 
     for find, geocache in query.all():
         latitude = find.latitude if find.latitude is not None else (
@@ -1187,7 +1187,6 @@ def finds_map():
 
         if latitude is None or longitude is None:
             without_coordinates += 1
-            missing_codes.add(find.gc_code)
             continue
 
         point = points.get(find.gc_code)
@@ -1215,10 +1214,25 @@ def finds_map():
         "points": list(points.values()),
         "total": len(points),
         "without_coordinates": without_coordinates,
-        # Le nombre de **caches** non plaçables, pas de lignes : c'est ce qu'un
-        # import aurait à télécharger.
-        "importable": len(missing_codes),
+        # Ce que `/finds/import` téléchargerait : toutes les trouvailles
+        # absentes de GeoApp, géolocalisées ou non — et **sans** le filtre
+        # « friend » de la carte, puisque l'import ne le connaît pas. Compter
+        # les seules sans coordonnées sous-estimait le volume réel au point
+        # que la confirmation prévue au-delà de 500 caches ne se déclenchait
+        # jamais.
+        "importable": count_codes_to_import(),
     })
+
+
+@bp.get("/finds/import-count")
+def finds_import_count():
+    """
+    Nombre exact de caches que `/finds/import` téléchargerait.
+
+    Lecture purement locale, requête COUNT unique : le compteur du bouton
+    d'import se rafraîchit sans charger la carte des trouvailles entière.
+    """
+    return jsonify({"success": True, "count": count_codes_to_import()})
 
 
 @bp.post("/finds/import")
