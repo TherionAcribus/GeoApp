@@ -150,8 +150,13 @@ def app():
         db.drop_all()
 
 
-def test_scan_logbook_stores_friend_finds(app, monkeypatch):
-    """Le scan logbook enregistre les Found d'amis dans FriendFind."""
+def test_scan_logbook_detects_friend_finds(app, monkeypatch):
+    """
+    Le scan logbook détecte les Found d'amis — sans les persister : la
+    persistance appartient à l'orchestrateur (blueprint), qui applique
+    `replace_scope` et la couverture. Enregistrer ici en plus faisait que la
+    passe de l'orchestrateur ne comptait que des « déjà connues ».
+    """
     fake = _FakeLogsClient({
         'GC1': [('ami1', 'Found'), ('ami2', 'Found'), ('stranger', 'Found')],
         'GC2': [('ami1', 'Found'), ('ami2', "Didn't find it")],
@@ -170,17 +175,11 @@ def test_scan_logbook_stores_friend_finds(app, monkeypatch):
     # ami1 a trouvé GC1 et GC2, ami2 n'a trouvé que GC1 (DNF sur GC2).
     assert set(result['friend_finds']['ami1']) == {'GC1', 'GC2'}
     assert set(result['friend_finds']['ami2']) == {'GC1'}
+    # stranger n'est pas un ami : pas de détection.
+    assert 'stranger' not in result['friend_finds']
 
-    # Les trouvailles sont en base avec source='cache_logs'.
-    rows = {(r.friend_username, r.gc_code) for r in FriendFind.query.all()}
-    assert ('ami1', 'GC1') in rows
-    assert ('ami1', 'GC2') in rows
-    assert ('ami2', 'GC1') in rows
-    # stranger n'est pas un ami : pas de FriendFind.
-    assert not any(r.friend_username == 'stranger' for r in FriendFind.query.all())
-
-    for row in FriendFind.query.all():
-        assert 'cache_logs' in row.source
+    # Rien en base : la persistance est du ressort de l'orchestrateur.
+    assert FriendFind.query.count() == 0
 
 
 def test_scan_logbook_empty_zone(app, monkeypatch):

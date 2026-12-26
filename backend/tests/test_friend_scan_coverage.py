@@ -26,6 +26,7 @@ from gc_backend.models import FriendFind, FriendScanCoverage, Zone
 from gc_backend.services.geocaching_friend_finds import (
     GeocachingFriendFindsClient,
     fresh_coverage_codes,
+    store_finds,
 )
 
 
@@ -370,4 +371,94 @@ def test_stale_find_removed_on_rescan(app, monkeypatch):
     monkeypatch.setattr(finds_module, '_client', _client(session))
 
     _run_scan(client, {'zone_id': app.zone_id, 'force_all': True})
+    assert FriendFind.query.count() == 0
+
+
+# --------------------------------------- Bug 5 : purge dans le scan logbook
+
+def _run_logbook(app, monkeypatch, scan_result, to_scan, all_friends, gc_codes=None):
+    """Exécute un scan logbook simulé et consomme le générateur."""
+    import gc_backend.blueprints.friends as blueprint
+    from gc_backend.services.geocaching_friend_finds import ZoneBox
+
+    def _fake_scan(*a, **k):
+        if False:
+            yield
+        return scan_result
+
+    monkeypatch.setattr(blueprint, 'iter_finds_via_logbook', _fake_scan)
+    gc_codes = gc_codes or ['GC1', 'GC2']
+    box = ZoneBox(lat_max=49.3, lon_min=6.0, lat_min=49.2, lon_max=6.2)
+    list(blueprint._generate_logbook_scan(
+        app.zone_id, gc_codes, to_scan, 0, box, len(gc_codes), 1, all_friends,
+    ))
+
+
+def test_logbook_scan_removes_stale_finds(app, monkeypatch):
+    """Une trouvaille apprise par logbook dont le log a disparu est retirée
+    au re-scan : la vérification sf=true est autoritaire sur les caches
+    couvertes."""
+    store_finds('ami1', ['GC1'], source='cache_logs')
+
+    _run_logbook(app, monkeypatch, {
+        'scanned': 2,
+        'friend_finds': {},  # plus rien : le log de GC1 a été supprimé
+        'errors': [],
+        'covered': ['GC1', 'GC2'],
+        'rate_limited': False,
+    }, to_scan=['ami1'], all_friends=['ami1'])
+
+    assert FriendFind.query.count() == 0
+
+
+def test_logbook_scan_preserves_finds_on_uncovered_caches(app, monkeypatch):
+    """Une cache en échec n'est pas couverte : la trouvaille qu'elle porte
+    ne doit pas être purgée — le scan ne prouve rien sur elle."""
+    store_finds('ami1', ['GC1', 'GC3'], source='cache_logs')
+
+    _run_logbook(app, monkeypatch, {
+        'scanned': 1,
+        'friend_finds': {},
+        'errors': ['GC3'],  # GC3 non vérifiée
+        'covered': ['GC1'],
+        'rate_limited': False,
+    }, to_scan=['ami1'], all_friends=['ami1'], gc_codes=['GC1', 'GC3'])
+
+    remaining = {row.gc_code for row in FriendFind.query.all()}
+    assert remaining == {'GC3'}  # GC1 purgée, GC3 préservée
+
+
+def test_logbook_purge_keeps_rows_confirmed_by_another_source(app, monkeypatch):
+    """La purge ne retire que la preuve cache_logs : une trouvaille confirmée
+    par le flux d'activité survit, amputée de sa source logbook."""
+    store_finds('ami1', ['GC1'], source='cache_logs')
+    store_finds('ami1', ['GC1'], source='activity')
+
+    _run_logbook(app, monkeypatch, {
+        'scanned': 1,
+        'friend_finds': {},
+        'errors': [],
+        'covered': ['GC1'],
+        'rate_limited': False,
+    }, to_scan=['ami1'], all_friends=['ami1'], gc_codes=['GC1'])
+
+    row = FriendFind.query.filter_by(gc_code='GC1').one()
+    assert row.source == 'activity'
+
+
+def test_logbook_purge_reaches_friends_skipped_as_fresh(app, monkeypatch):
+    """Un ami sauté (couverture fraîche) mais vérifié par sf=true : ses
+    trouvailles cache_logs périmées du périmètre sont purgées aussi, sinon
+    la couverture écrite pour lui contredirait ses données."""
+    store_finds('ami2', ['GC1'], source='cache_logs')
+
+    # ami2 n'est pas dans to_scan (sauté), mais la liste d'amis le couvre.
+    _run_logbook(app, monkeypatch, {
+        'scanned': 1,
+        'friend_finds': {},
+        'errors': [],
+        'covered': ['GC1'],
+        'rate_limited': False,
+    }, to_scan=['ami1'], all_friends=['ami1', 'ami2'], gc_codes=['GC1'])
+
     assert FriendFind.query.count() == 0

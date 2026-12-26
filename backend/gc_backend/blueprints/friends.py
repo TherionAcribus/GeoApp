@@ -483,11 +483,22 @@ def _generate_logbook_scan(
     # Sans enregistrement, les amis couverts qui n'ont rien trouvé resteraient
     # « jamais analysés » et seraient re-scannés à chaque fois — et leurs
     # « non trouvées » affichées comme des inconnues.
+    #
+    # `replace_scope=covered_caches` : la vérification sf=true est autoritaire
+    # sur chaque cache couverte, trouvaille ou non — une trouvaille cache_logs
+    # du périmètre vérifié qui n'apparaît plus est périmée (log supprimé) et
+    # perd sa preuve. Sans ça, seuls les scans zone_search purgeaient, et les
+    # trouvailles apprises par logbook survivaient à tous les re-scans. Le
+    # périmètre est celui des caches **vérifiées** (pas du scan entier) : une
+    # cache en échec ne doit rien purger. L'appel a lieu même sans trouvaille
+    # (``codes`` vide) : c'est justement lui qui purge.
     covered = list(dict.fromkeys([*to_scan, *friend_finds]))
     for index, friend in enumerate(covered, start=1):
         codes = friend_finds.get(friend, [])
         zone_matches = len(set(codes))
-        created, known = store_finds(friend, codes, source='cache_logs') if codes else (0, 0)
+        created, known = store_finds(
+            friend, codes, source='cache_logs', replace_scope=covered_caches
+        )
 
         record_scan(
             friend_username=friend,
@@ -511,6 +522,20 @@ def _generate_logbook_scan(
             'truncated': partial,
             'source': 'cache_logs',
         }) + '\n'
+
+    # Amis vérifiés par sf=true mais hors scan (sautés comme frais, ou hors
+    # sélection) : la couverture écrite plus haut affirme que ces caches sont
+    # vérifiées pour eux aussi — leurs trouvailles cache_logs périmées du
+    # périmètre doivent donc subir la même purge, sinon couverture et
+    # trouvailles se contrediraient.
+    covered_set = set(covered)
+    for friend in coverage_friends:
+        if friend in covered_set:
+            continue
+        store_finds(
+            friend, friend_finds.get(friend, []),
+            source='cache_logs', replace_scope=covered_caches,
+        )
 
     # Bilan final.
     finds_rows = (

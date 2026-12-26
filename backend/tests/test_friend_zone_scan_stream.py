@@ -648,3 +648,44 @@ def test_logbook_scan_streams_cache_progress(app, monkeypatch):
     assert events[-1]['phase'] == 'done'
     first_progress = next(i for i, e in enumerate(events) if e['phase'] == 'progress')
     assert all(i < first_progress for i, e in enumerate(events) if e['phase'] == 'cache')
+
+
+def test_logbook_scan_reports_created_finds_accurately(app, monkeypatch):
+    """
+    Bug : le compte rendu affichait « 0 nouvelle » systématiquement — les
+    trouvailles étaient enregistrées deux fois (dans le service puis dans
+    l'orchestrateur), et la seconde passe ne voyait que des « déjà connues ».
+    """
+    import json
+    import gc_backend.blueprints.friends as blueprint
+
+    def _fake_scan(*a, **k):
+        if False:
+            yield
+        return {
+            'scanned': 2,
+            'friend_finds': {'ami1': ['GC1']},
+            'errors': [],
+            'covered': ['GC1', 'GC2'],
+            'rate_limited': False,
+        }
+
+    monkeypatch.setattr(blueprint, 'iter_finds_via_logbook', _fake_scan)
+
+    lines = list(blueprint._generate_logbook_scan(
+        app.zone_id, ['GC1', 'GC2'], ['ami1'], 0, BOX, 2, 2,
+    ))
+    events = [json.loads(line) for line in lines]
+
+    progress = next(e for e in events if e['phase'] == 'progress' and e['friend'] == 'ami1')
+    # Première analyse : la trouvaille de GC1 est nouvelle, pas « déjà connue ».
+    assert (progress['created'], progress['known']) == (1, 0)
+
+    # Seconde analyse : elle est connue — c'est là, et là seulement, que
+    # « 0 nouvelle » est correct.
+    lines = list(blueprint._generate_logbook_scan(
+        app.zone_id, ['GC1', 'GC2'], ['ami1'], 0, BOX, 2, 2,
+    ))
+    events = [json.loads(line) for line in lines]
+    progress = next(e for e in events if e['phase'] == 'progress' and e['friend'] == 'ami1')
+    assert (progress['created'], progress['known']) == (0, 1)

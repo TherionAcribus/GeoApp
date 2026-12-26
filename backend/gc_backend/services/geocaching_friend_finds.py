@@ -1124,8 +1124,10 @@ def scan_finds_via_logbook(
     Scanne les trouvailles d'amis sur une zone via les logbooks (sf=true).
 
     Pour chaque cache de la zone, récupère les logs d'amis via le filtre
-    ``sf=true`` du logbook de geocaching.com. Les « Found » d'amis sont
-    enregistrés dans ``FriendFind`` avec ``source='cache_logs'``.
+    ``sf=true`` du logbook de geocaching.com et **détecte** les « Found »
+    d'amis. La persistance n'est pas du ressort de cette fonction : elle
+    appartient à l'orchestrateur, seul à connaître le périmètre de
+    remplacement et la couverture à écrire (voir le blueprint).
 
     Contrairement à la recherche par zone (qui itère sur les amis), cette
     méthode itère sur les **caches** : le coût est O(caches), indépendant du
@@ -1237,10 +1239,12 @@ def iter_finds_via_logbook(zone_id: int, gc_codes: list[str]):
 
         yield {'done': index + 1, 'total': total, 'gc_code': gc_code}
 
-    # Persistance : enregistrer les trouvailles par ami.
-    for friend, codes in friend_finds.items():
-        store_finds(friend, codes, source='cache_logs')
-
+    # Pas de persistance ici : elle appartient à l'orchestrateur (le blueprint),
+    # qui seul connaît le périmètre de remplacement (`replace_scope`), la liste
+    # des amis du compte et la couverture à écrire. Enregistrer une première
+    # fois ici faisait que la passe de l'orchestrateur ne voyait que des
+    # trouvailles « déjà connues » — le compte rendu affichait « 0 nouvelle »
+    # systématiquement.
     return {
         'scanned': scanned,
         'friend_finds': friend_finds,
