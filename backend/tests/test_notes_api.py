@@ -314,3 +314,32 @@ def test_sync_from_geocaching_failure_preserves_cached_note(client, app, seeded_
         geocache = db.session.get(Geocache, seeded_geocache)
         assert geocache.gc_personal_note == 'Note prealablement synchronisee'
         assert geocache.gc_personal_note_synced_at is None
+
+
+def test_sync_from_geocaching_uses_cache_within_ttl(client, seeded_geocache, monkeypatch):
+    """Un second import dans les 5 minutes ne refait pas de fetch GC.com :
+    la comparaison de dates doit survivre au rechargement depuis SQLite
+    (datetime naive, sans fuseau)."""
+    fetch_calls = []
+
+    class _FakeClient:
+        def get_personal_note(self, gc_code):
+            fetch_calls.append(gc_code)
+            return 'note gc'
+
+    monkeypatch.setattr('gc_backend.blueprints.notes.GeocachingPersonalNotesClient', lambda: _FakeClient())
+
+    first = client.post(f'/api/geocaches/{seeded_geocache}/notes/sync-from-geocaching')
+    assert first.status_code == 200
+    assert 'cached' not in first.get_json()
+
+    second = client.post(f'/api/geocaches/{seeded_geocache}/notes/sync-from-geocaching')
+    assert second.status_code == 200
+    assert second.get_json()['cached'] is True
+    assert len(fetch_calls) == 1
+
+    # force=true ignore le cache et refetch.
+    third = client.post(f'/api/geocaches/{seeded_geocache}/notes/sync-from-geocaching?force=true')
+    assert third.status_code == 200
+    assert 'cached' not in third.get_json()
+    assert len(fetch_calls) == 2

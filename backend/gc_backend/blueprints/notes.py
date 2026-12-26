@@ -220,10 +220,16 @@ def sync_notes_from_geocaching(geocache_id: int):
         # ouvertures successives du widget.
         force = request.args.get("force", "false").lower() in ("1", "true", "yes")
         cache_ttl_seconds = 300  # 5 minutes
+        synced_at = geocache.gc_personal_note_synced_at
+        if synced_at is not None and synced_at.tzinfo is None:
+            # SQLite ne stocke pas le fuseau : la date relue est naive alors
+            # qu'elle a été écrite en UTC. Sans cette normalisation, la
+            # soustraction avec datetime.now(timezone.utc) lève TypeError.
+            synced_at = synced_at.replace(tzinfo=timezone.utc)
         if (
             not force
-            and geocache.gc_personal_note_synced_at
-            and (datetime.now(timezone.utc) - geocache.gc_personal_note_synced_at).total_seconds() < cache_ttl_seconds
+            and synced_at
+            and (datetime.now(timezone.utc) - synced_at).total_seconds() < cache_ttl_seconds
         ):
             return jsonify(
                 {
