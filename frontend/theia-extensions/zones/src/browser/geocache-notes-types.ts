@@ -91,3 +91,13 @@ export interface RestoreNoteRevisionResponse {
     note: GeocacheNoteDto;
     restored: 'updated' | 'recreated';
 }
+
+/** Rapport d'import par lot (POST /api/notes/import). */
+export interface NotesImportReport {
+    imported_notes: number;
+    skipped_duplicates: number;
+    personal_notes_imported: number;
+    personal_notes_skipped: number;
+    unknown_caches: string[];
+    errors: string[];
+}

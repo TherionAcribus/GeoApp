@@ -14,7 +14,7 @@ from ..services.geocaching_personal_notes import (
     GeocachingPersonalNotesClient,
     PersonalNoteFetchError,
 )
-from ..utils.dates import isoformat_utc
+from ..utils.dates import as_utc, isoformat_utc
 
 bp = Blueprint("notes", __name__)
 logger = logging.getLogger(__name__)
@@ -444,6 +444,135 @@ def export_geocache_notes(geocache_id: int):
         )
     except Exception as e:  # pragma: no cover
         logger.error("Error exporting notes for geocache %s: %s", geocache_id, e)
+        raise
+
+
+def _parse_import_datetime(value) -> datetime | None:
+    """Parse une date ISO d'export ; tolérant — None si illisible."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    # La base stocke des dates naives en UTC : conversion avant suppression du
+    # fuseau, sinon une date à offset (+02:00) garderait son heure locale.
+    return as_utc(parsed).replace(tzinfo=None)
+
+
+@bp.post("/api/notes/import")
+def import_notes():
+    """Import par lot du carnet au format geoapp-carnet-export.
+
+    Sémantique :
+    - caches inconnues ignorées, listées dans le rapport — jamais bloquant ;
+    - doublons exacts (même contenu sur la même cache) ignorés : l'import est rejouable ;
+    - note perso GC.com : ne remplit que les caches sans note locale, jamais d'écrasement ;
+    - dates et épinglage restaurés fidèlement.
+    """
+    try:
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict) or payload.get('format') != 'geoapp-carnet-export':
+            return jsonify({"error": "invalid format: expected geoapp-carnet-export"}), 400
+        version = payload.get('version')
+        if not isinstance(version, int) or version < 1 or version > 1:
+            return jsonify({"error": f"unsupported export version: {version}"}), 400
+        entries = payload.get('geocaches')
+        if not isinstance(entries, list):
+            return jsonify({"error": "geocaches must be a list"}), 400
+
+        report = {
+            'imported_notes': 0,
+            'skipped_duplicates': 0,
+            'personal_notes_imported': 0,
+            'personal_notes_skipped': 0,
+            'unknown_caches': [],
+            'errors': [],
+        }
+        touched_geocaches: dict[int, Geocache] = {}
+
+        for entry in entries:
+            if not isinstance(entry, dict):
+                report['errors'].append('entrée de cache invalide (pas un objet)')
+                continue
+            gc_code = entry.get('gc_code')
+            if not gc_code:
+                report['errors'].append('entrée de cache sans gc_code')
+                continue
+
+            # gc_code n'est unique que par zone : en cas de doublon inter-zones,
+            # la première correspondance est utilisée (cas rare, documenté).
+            geocache = Geocache.query.filter_by(gc_code=gc_code).first()
+            if not geocache:
+                report['unknown_caches'].append(gc_code)
+                continue
+
+            existing_contents = {
+                note.content
+                for note in geocache.notes
+            }
+
+            notes_data = entry.get('notes') or []
+            for index, note_data in enumerate(notes_data):
+                if not isinstance(note_data, dict):
+                    report['errors'].append(f'{gc_code} : note #{index + 1} invalide (pas un objet)')
+                    continue
+                content = (note_data.get('content') or '').strip()
+                if not content:
+                    report['errors'].append(f'{gc_code} : note #{index + 1} sans contenu')
+                    continue
+                note_type = note_data.get('note_type') or 'user'
+                if note_type not in _ALLOWED_NOTE_TYPES:
+                    report['errors'].append(f'{gc_code} : note_type {note_type!r} invalide, note ignorée')
+                    continue
+                if content in existing_contents:
+                    report['skipped_duplicates'] += 1
+                    continue
+
+                note = Note(
+                    content=content,
+                    note_type=note_type,
+                    source=note_data.get('source') or 'user',
+                    source_plugin=note_data.get('source_plugin'),
+                )
+                created_at = _parse_import_datetime(note_data.get('created_at'))
+                if created_at:
+                    note.created_at = created_at
+                updated_at = _parse_import_datetime(note_data.get('updated_at'))
+                if updated_at:
+                    note.updated_at = updated_at
+                db.session.add(note)
+                db.session.flush()
+
+                assoc = GeocacheNote(geocache_id=geocache.id, note_id=note.id)
+                if note_data.get('pinned'):
+                    assoc.pinned_at = datetime.now(timezone.utc).replace(tzinfo=None)
+                db.session.add(assoc)
+                existing_contents.add(content)
+                report['imported_notes'] += 1
+
+            personal_note = entry.get('gc_personal_note')
+            if personal_note and isinstance(personal_note, str):
+                if geocache.gc_personal_note:
+                    report['personal_notes_skipped'] += 1
+                else:
+                    geocache.gc_personal_note = personal_note
+                    report['personal_notes_imported'] += 1
+
+            touched_geocaches[geocache.id] = geocache
+
+        db.session.commit()
+
+        for geocache in touched_geocaches.values():
+            try:
+                ArchiveService.sync_from_geocache(geocache)
+            except Exception as sync_error:  # pragma: no cover
+                logger.warning("Archive sync failed after import for %s: %s", geocache.gc_code, sync_error)
+
+        return jsonify(report)
+    except Exception as e:  # pragma: no cover
+        db.session.rollback()
+        logger.error("Error importing notes: %s", e)
         raise
 
 

@@ -147,6 +147,9 @@ export class GeocacheNotesWidget extends ReactWidget {
     protected readonly handleExportAllNotes = (): void => {
         void this.exportAllNotes();
     };
+    protected readonly handleImportNotes = (): void => {
+        this.pickAndImportNotes();
+    };
     protected readonly handleSyncNoteToGeocaching = (note: GeocacheNoteDto): void => {
         void this.syncNoteToGeocaching(note);
     };
@@ -939,6 +942,64 @@ export class GeocacheNotesWidget extends ReactWidget {
         await this.downloadExport(this.notesController.exportAllNotes(), 'carnet-global.json');
     }
 
+    /** Ouvre un sélecteur de fichier puis importe le JSON choisi. L'import est
+     * strictement additif (jamais d'écrasement — doublons ignorés, note GC.com
+     * non vidée préservée) : pas de dialogue de confirmation. */
+    protected pickAndImportNotes(): void {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.json,application/json';
+        input.onchange = () => {
+            const file = input.files?.[0];
+            if (file) {
+                void this.performImport(file);
+            }
+        };
+        input.click();
+    }
+
+    protected async performImport(file: File): Promise<void> {
+        try {
+            const text = await file.text();
+            let payload: unknown;
+            try {
+                payload = JSON.parse(text);
+            } catch {
+                this.messages.error('Import impossible : le fichier n\'est pas un JSON valide.');
+                return;
+            }
+            const report = await this.notesController.importNotes(payload);
+
+            // Des notes ont pu être ajoutées à n'importe quelle cache :
+            // rechargement de la cache courante comme du carnet global.
+            await Promise.all([this.loadNotes(), this.loadGlobalNotes()]);
+
+            const parts = [`${report.imported_notes} note(s) importée(s)`];
+            if (report.skipped_duplicates) {
+                parts.push(`${report.skipped_duplicates} doublon(s) ignoré(s)`);
+            }
+            if (report.personal_notes_imported) {
+                parts.push(`${report.personal_notes_imported} note(s) GC.com restaurée(s)`);
+            }
+            const warnings: string[] = [];
+            if (report.unknown_caches.length) {
+                warnings.push(`caches inconnues : ${report.unknown_caches.join(', ')}`);
+            }
+            if (report.errors.length) {
+                warnings.push(`${report.errors.length} note(s) en erreur (${report.errors[0]}${report.errors.length > 1 ? ', …' : ''})`);
+            }
+            const summary = parts.join(', ');
+            if (warnings.length) {
+                this.messages.warn(`Import terminé avec réserves — ${summary}. ${warnings.join(' ; ')}`);
+            } else {
+                this.messages.info(`Import terminé — ${summary}.`);
+            }
+        } catch (error) {
+            console.error('[GeocacheNotesWidget] Import failed:', error);
+            this.messages.error(getErrorMessage(error, 'Échec de l\'import du carnet'));
+        }
+    }
+
     /** Épingle/désépingle : le tri étant backend (épinglées en tête), on
      * recharge la liste plutôt que de le reproduire côté client. */
     protected async togglePinNote(note: GeocacheNoteDto): Promise<void> {
@@ -1223,6 +1284,7 @@ export class GeocacheNotesWidget extends ReactWidget {
                 onDeleteNote={this.handleDeleteNote}
                 onExportNotes={this.handleExportNotes}
                 onExportAllNotes={this.handleExportAllNotes}
+                onImportNotes={this.handleImportNotes}
                 onTogglePinNote={this.handleTogglePinNote}
                 onSyncNoteToGeocaching={this.handleSyncNoteToGeocaching}
                 onEditingContentChange={this.handleEditingContentChange}

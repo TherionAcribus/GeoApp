@@ -101,6 +101,7 @@ Toutes les routes renvoient du JSON. Les erreurs serveur sont `500 { error }`.
 | POST | `/api/geocaches/<geocache_id>/notes/sync-from-geocaching` | Importe la note perso GC.com (scraping) et met a jour le cache local. |
 | GET | `/api/geocaches/<geocache_id>/notes/export` | Export JSON du carnet de la cache (piece jointe `carnet-<GC_CODE>-<date>.json`). |
 | GET | `/api/notes/export` | Export JSON global : toutes les caches ayant des notes ou une note perso GC.com. |
+| POST | `/api/notes/import` | Import par lot au format `geoapp-carnet-export` — additif, jamais destructeur. Renvoie le rapport d'import. |
 | POST | `/api/notes/<note_id>/sync-to-geocaching?geocacheId=<id>` | Pousse une note `user` vers la note perso GC.com. |
 | POST | `/api/geocaches/<geocache_id>/notes/sync-to-geocaching` | Pousse un contenu arbitraire vers la note perso GC.com, sans passer par une note applicative (edition directe, y compris vide pour effacer). |
 | GET | `/api/geocaches/<geocache_id>/notes/history` | Liste les versions restaurables (note GC.com + notes du carnet), triees de la plus recente a la plus ancienne. |
@@ -299,7 +300,7 @@ Export de sauvegarde du carnet, pense pour la reimportation future : un seul for
       "notes": [
         {
           "content": "...",
-          "note_type": "clue|hypothesis_confirmed|hypothesis_rejected|hypothesis_unverified|todo|user",
+          "note_type": "user|system|clue|calculation|result|hypothesis|hypothesis_validated|hypothesis_rejected",
           "source": "user|mystery_ai|...",
           "source_plugin": "... ou null",
           "created_at": "<ISO UTC>",
@@ -326,6 +327,39 @@ Choix du format :
 ### Telechargement
 
 Le frontend suit le pattern de l'export GPX : `Response.blob()`, nom de fichier extrait du `Content-Disposition`, URL d'objet temporaire, lien clique puis revoque. Notification de succes avec le nom du fichier.
+
+## Import par lot
+
+`POST /api/notes/import` consomme le format `geoapp-carnet-export` (export d'une cache ou global — meme format). Strictement **additif** : rien n'est jamais ecrase ni supprime, donc pas de dialogue de confirmation cote frontend.
+
+### Semantique
+
+- **Doublons exacts ignores** : une note de meme contenu deja presente sur la meme cache n'est pas recreee — l'import est **rejouable** sans duplication. La dedup est par cache : deux caches differentes peuvent legitimement porter la meme note.
+- **Note perso GC.com jamais ecrasee** : elle ne remplit que les caches dont la note locale est vide ou absente (le fichier peut etre plus ancien que l'etat local).
+- **Caches inconnues ignorees + rapportees** : elles ne bloquent pas l'import du reste. Elles ne peuvent pas etre creees proprement — une cache doit appartenir a une zone.
+- **Correspondance par `gc_code`** : le code n'etant unique que par zone, une cache dupliquee dans plusieurs zones est importee sur la premiere correspondance (cas rare, accepte).
+- **Fidelite** : `created_at`/`updated_at` restaurees (conversion UTC avant suppression du fuseau — les dates sont naives en base), epinglage restaure (`pinned_at` = date d'import, l'ordre relatif entre epinglees n'a pas de sens a preserver).
+- **Notes invalides** (`note_type` hors liste blanche, contenu vide, entree mal formee) : ignorees et comptees dans `errors`, sans bloquer les autres.
+- `version` inconnue ou `format` incorrect -> `400` — un fichier d'une version future ne doit pas etre importe a moitie.
+
+### Rapport
+
+```
+{
+  "imported_notes": 12,
+  "skipped_duplicates": 3,
+  "personal_notes_imported": 2,
+  "personal_notes_skipped": 1,
+  "unknown_caches": ["GCXXXXX"],
+  "errors": ["GCYYYYY : note_type 'type-inexistant' invalide, note ignorée"]
+}
+```
+
+Le frontend resume en notification : `info` si l'import est propre, `warn` si caches inconnues ou erreurs, avec le detail. Apres import, la cache courante **et** le carnet global sont recharges — des notes ont pu arriver sur n'importe quelle cache.
+
+### UI
+
+Bouton import (icone cloud-upload) dans le carnet global a cote de l'export : selecteur de fichier `.json`, lecture + `JSON.parse` cote client (erreur explicite si le fichier n'est pas du JSON), puis envoi du contenu au backend. L'import est volontairement **dans le carnet global uniquement** : un fichier peut concerner n'importe quelles caches, l'onglet d'une cache seule n'aurait pas de sens comme porte d'entree.
 
 ## Markdown
 

@@ -46,6 +46,7 @@ export interface GeocacheNotesViewProps {
     onSyncFromGeocaching: () => void;
     onExportNotes: () => void;
     onExportAllNotes: () => void;
+    onImportNotes: () => void;
     onNewNoteContentChange: (value: string) => void;
     onNewNoteTypeChange: (value: GeocacheNoteType) => void;
     onCreateNote: () => void;
@@ -639,6 +640,7 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                     onSetCorrectedCoordinates={props.onGlobalSetCorrected}
                     onRefresh={props.onRefreshGlobal}
                     onExport={props.onExportAllNotes}
+                    onImport={props.onImportNotes}
                 />
             ) : !props.geocacheId ? (
                 renderEmptyState()

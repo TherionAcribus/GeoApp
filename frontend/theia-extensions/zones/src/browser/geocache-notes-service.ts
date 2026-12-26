@@ -7,6 +7,7 @@ import {
     GeocacheNotesHistoryResponse,
     GlobalNotesResponse,
     RestoreNoteRevisionResponse,
+    NotesImportReport,
     SyncFromGeocachingResponse,
     SyncNoteToGeocachingResponse,
     UpdateGeocacheNoteInput
@@ -102,6 +103,15 @@ export class GeocacheNotesService {
             '/api/notes/export',
             {},
             'Erreur lors de l\'export du carnet global'
+        );
+    }
+
+    /** Import par lot au format geoapp-carnet-export. */
+    async importNotes(payload: unknown): Promise<NotesImportReport> {
+        return this.apiClient.requestJson<NotesImportReport>(
+            '/api/notes/import',
+            this.apiClient.createJsonInit('POST', payload),
+            'Erreur lors de l\'import du carnet'
         );
     }
 

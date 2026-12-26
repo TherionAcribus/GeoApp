@@ -26,6 +26,7 @@ export interface GlobalNotesViewProps {
     onSetCorrectedCoordinates: (geocacheId: number, coordinate: NoteCoordinate) => void;
     onRefresh: () => void;
     onExport: () => void;
+    onImport: () => void;
 }
 
 const SOLVED_FILTERS: ReadonlyArray<{ id: SolvedFilter; label: string }> = [
@@ -169,6 +170,14 @@ export function GlobalNotesView(props: GlobalNotesViewProps): React.JSX.Element 
                     aria-label='Exporter le carnet global'
                 >
                     <span className='codicon codicon-export' aria-hidden='true' />
+                </button>
+                <button
+                    className='theia-button secondary'
+                    onClick={props.onImport}
+                    title='Importer un carnet JSON (export GeoApp) — ajout sans écrasement'
+                    aria-label='Importer un carnet'
+                >
+                    <span className='codicon codicon-cloud-upload' aria-hidden='true' />
                 </button>
             </div>
 

@@ -10,6 +10,7 @@ import {
     GeocacheNotesApiResponse,
     GeocacheNotesHistoryResponse,
     RestoreNoteRevisionResponse,
+    NotesImportReport,
     SyncFromGeocachingResponse,
     SyncNoteToGeocachingResponse
 } from './geocache-notes-types';
@@ -81,6 +82,10 @@ export class GeocacheNotesController {
 
     async exportAllNotes(): Promise<Response> {
         return this.notesService.exportAllNotes();
+    }
+
+    async importNotes(payload: unknown): Promise<NotesImportReport> {
+        return this.notesService.importNotes(payload);
     }
 
     async syncFromGeocaching(geocacheId: number, force: boolean = false): Promise<SyncFromGeocachingResponse> {
