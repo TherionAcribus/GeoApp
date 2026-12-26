@@ -18,6 +18,10 @@ import {
     SyncNoteToGeocachingResponse
 } from './geocache-notes-types';
 import { isHypothesisType } from './resolution-notes';
+import { GeocachesService } from './geocaches-service';
+import { GeoAppWidgetEventsService } from './geoapp-widget-events-service';
+import { formatDdmCoordinate, NoteCoordinate } from './note-coordinates';
+import { GeocacheWaypoint } from './geocache-details-types';
 
 // Types minimaux pour l'integration avec le module de recherche GeoApp
 // (duck-typed : le SearchService detecte getSearchableContent via typeof check).
@@ -151,10 +155,88 @@ export class GeocacheNotesWidget extends ReactWidget {
     protected readonly handleRestoreHistoryItem = (item: GeocacheNoteHistoryItem): void => {
         void this.restoreHistoryItem(item);
     };
+    protected readonly handleCreateWaypointAtCoordinate = (coordinate: NoteCoordinate): void => {
+        void this.createWaypointAtCoordinate(coordinate);
+    };
+    protected readonly handleSetCorrectedCoordinates = (coordinate: NoteCoordinate): void => {
+        void this.setCorrectedCoordinatesFromNote(coordinate);
+    };
+
+    /** Création bas niveau : pas de notification, pas de message — c'est
+     * l'appelant qui décide du retour utilisateur et des événements. */
+    protected async postWaypointAtCoordinate(geocacheId: number, coordinate: NoteCoordinate): Promise<GeocacheWaypoint | undefined> {
+        const canonical = formatDdmCoordinate(coordinate.latitude, coordinate.longitude);
+        try {
+            return await this.geocachesService.createWaypoint<GeocacheWaypoint>(geocacheId, {
+                name: 'Point (note)',
+                gc_coords: canonical,
+                note: coordinate.raw === canonical
+                    ? undefined
+                    : `Forme écrite dans la note : ${coordinate.raw}`,
+            });
+        } catch (error) {
+            console.error('[GeocacheNotesWidget] Failed to create waypoint from coordinate:', error);
+            this.messages.error(getErrorMessage(error, 'Impossible de créer le waypoint'));
+            return undefined;
+        }
+    }
+
+    /** Crée un waypoint à partir de coordonnées détectées dans une note.
+     * gc_coords est normalisé en DDM canonique : le backend ne parse que ce
+     * format strict (re.fullmatch) — le texte brut détecté (DMS, variantes)
+     * produirait un waypoint sans lat/lon. La forme d'origine reste tracée
+     * dans la note du waypoint. */
+    protected async createWaypointAtCoordinate(coordinate: NoteCoordinate): Promise<void> {
+        const geocacheId = this.geocacheId;
+        if (!geocacheId) {
+            return;
+        }
+        const waypoint = await this.postWaypointAtCoordinate(geocacheId, coordinate);
+        if (!waypoint) {
+            return;
+        }
+        this.widgetEventsService.notifyGeocacheChanged({ geocacheId, reason: 'waypoint-created', source: 'details' });
+        this.messages.info(`Waypoint créé : ${formatDdmCoordinate(coordinate.latitude, coordinate.longitude)}`);
+    }
+
+    /** Définit des coordonnées détectées dans une note comme coordonnées
+     * corrigées : crée d'abord le waypoint (l'endpoint de correction exige un
+     * waypoint — il reste visible dans la liste, ce qui garde la trace). */
+    protected async setCorrectedCoordinatesFromNote(coordinate: NoteCoordinate): Promise<void> {
+        const geocacheId = this.geocacheId;
+        if (!geocacheId) {
+            return;
+        }
+        const dialog = new ConfirmDialog({
+            title: 'Définir comme coordonnées corrigées',
+            msg: `Voulez-vous définir ${formatDdmCoordinate(coordinate.latitude, coordinate.longitude)} comme coordonnées corrigées de la géocache ? ` +
+                'Un waypoint correspondant sera créé.',
+            ok: 'Confirmer',
+            cancel: Dialog.CANCEL
+        });
+        if (!(await dialog.open())) {
+            return;
+        }
+        const waypoint = await this.postWaypointAtCoordinate(geocacheId, coordinate);
+        if (!waypoint || waypoint.id === undefined || geocacheId !== this.geocacheId) {
+            return;
+        }
+        try {
+            await this.geocachesService.setWaypointAsCorrectedCoords(geocacheId, waypoint.id);
+            // Un seul événement : la correction implique la création.
+            this.widgetEventsService.notifyGeocacheChanged({ geocacheId, reason: 'corrected-coordinates-updated', source: 'details' });
+            this.messages.info(`Coordonnées corrigées définies : ${formatDdmCoordinate(coordinate.latitude, coordinate.longitude)}`);
+        } catch (error) {
+            console.error('[GeocacheNotesWidget] Failed to set corrected coordinates:', error);
+            this.messages.error(getErrorMessage(error, 'Impossible de définir les coordonnées corrigées'));
+        }
+    }
 
     constructor(
         @inject(MessageService) protected readonly messages: MessageService,
-        @inject(GeocacheNotesController) protected readonly notesController: GeocacheNotesController
+        @inject(GeocacheNotesController) protected readonly notesController: GeocacheNotesController,
+        @inject(GeocachesService) protected readonly geocachesService: GeocachesService,
+        @inject(GeoAppWidgetEventsService) protected readonly widgetEventsService: GeoAppWidgetEventsService
     ) {
         super();
         this.id = GeocacheNotesWidget.ID;
@@ -999,6 +1081,8 @@ export class GeocacheNotesWidget extends ReactWidget {
                 restoringHistoryId={this.restoringHistoryId}
                 onToggleHistory={this.handleToggleHistory}
                 onRestoreHistoryItem={this.handleRestoreHistoryItem}
+                onCreateWaypointAtCoordinate={this.handleCreateWaypointAtCoordinate}
+                onSetCorrectedCoordinates={this.handleSetCorrectedCoordinates}
             />
         );
     }

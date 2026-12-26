@@ -11,7 +11,8 @@ import {
     noteMatchesQuery
 } from './resolution-notes';
 import { NotesMarkdownEditor } from './geocache-notes-markdown-editor';
-import { renderLogMarkdown } from './log-markdown-renderer';
+import { CoordinateClickHandler, renderLogMarkdown } from './log-markdown-renderer';
+import { NoteCoordinate } from './note-coordinates';
 import { EmptyState, LoadingState } from './state-views';
 import '../../src/browser/style/resolution-notes.css';
 
@@ -59,6 +60,8 @@ export interface GeocacheNotesViewProps {
     restoringHistoryId?: number;
     onToggleHistory: () => void;
     onRestoreHistoryItem: (item: GeocacheNoteHistoryItem) => void;
+    onCreateWaypointAtCoordinate: (coordinate: NoteCoordinate) => void;
+    onSetCorrectedCoordinates: (coordinate: NoteCoordinate) => void;
 }
 
 // Formatting via Intl (toLocaleString) is relatively costly and timestamps are stable
@@ -179,6 +182,7 @@ interface NoteItemProps {
     onCancelEdit: () => void;
     onSaveEdit: () => void;
     onHypothesisStatus: (note: GeocacheNoteDto, next: HypothesisType) => void;
+    onCoordinateClick: CoordinateClickHandler;
 }
 
 const NoteItem = React.memo(function NoteItem(props: NoteItemProps): React.JSX.Element {
@@ -317,7 +321,7 @@ const NoteItem = React.memo(function NoteItem(props: NoteItemProps): React.JSX.E
                 />
             ) : (
                 <div className='geo-carnet__content'>
-                    {renderLogMarkdown(note.content || '', `note-${note.id}`)}
+                    {renderLogMarkdown(note.content || '', `note-${note.id}`, { onCoordinateClick: props.onCoordinateClick })}
                 </div>
             )}
             {isUserNote && isHypothesis && !isEditing ? (
@@ -512,6 +516,17 @@ function HistorySection(props: HistorySectionProps): React.JSX.Element {
 
 export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Element {
     const [categoryFilter, setCategoryFilter] = React.useState<Category | 'all'>('all');
+    const [coordinateMenu, setCoordinateMenu] = React.useState<{ coordinate: NoteCoordinate; x: number; y: number } | undefined>(undefined);
+    const closeCoordinateMenu = React.useCallback(() => setCoordinateMenu(undefined), []);
+    const handleCoordinateClick = React.useCallback<CoordinateClickHandler>((coordinate, event) => {
+        setCoordinateMenu({ coordinate, x: event.clientX, y: event.clientY });
+    }, []);
+    const handleCopyCoordinate = React.useCallback((coordinate: NoteCoordinate) => {
+        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+            void navigator.clipboard.writeText(coordinate.raw).catch(() => undefined);
+        }
+        closeCoordinateMenu();
+    }, [closeCoordinateMenu]);
     const [hypStatusFilter, setHypStatusFilter] = React.useState<HypothesisStatusFilter>('all');
     const [query, setQuery] = React.useState('');
 
@@ -648,6 +663,7 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                                 onCancelEdit={props.onCancelEdit}
                                 onSaveEdit={props.onSaveEdit}
                                 onHypothesisStatus={props.onHypothesisStatus}
+                                onCoordinateClick={handleCoordinateClick}
                             />
                         );
                     })
@@ -725,7 +741,7 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                     <>
                         <div className='geo-carnet__gc-note' data-gc-note='true'>
                             {props.gcPersonalNote && props.gcPersonalNote.trim().length > 0
-                                ? renderLogMarkdown(props.gcPersonalNote, 'gc-note')
+                                ? renderLogMarkdown(props.gcPersonalNote, 'gc-note', { onCoordinateClick: handleCoordinateClick })
                                 : 'Aucune note personnelle trouvée sur Geocaching.com.'}
                         </div>
                         {personalNoteTimestamp ? (
@@ -745,6 +761,54 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                 onToggle={props.onToggleHistory}
                 onRestore={props.onRestoreHistoryItem}
             />
+            {coordinateMenu ? (
+                <CoordinateMenu
+                    coordinate={coordinateMenu.coordinate}
+                    x={coordinateMenu.x}
+                    y={coordinateMenu.y}
+                    onCopy={() => handleCopyCoordinate(coordinateMenu.coordinate)}
+                    onCreateWaypoint={() => { props.onCreateWaypointAtCoordinate(coordinateMenu.coordinate); closeCoordinateMenu(); }}
+                    onSetCorrected={() => { props.onSetCorrectedCoordinates(coordinateMenu.coordinate); closeCoordinateMenu(); }}
+                    onClose={closeCoordinateMenu}
+                />
+            ) : undefined}
         </div>
+    );
+}
+
+/** Menu contextuel des coordonnées cliquables : positionné au point de clic,
+ * refermé par un clic n'importe où ailleurs (overlay transparent). */
+function CoordinateMenu(props: {
+    coordinate: NoteCoordinate;
+    x: number;
+    y: number;
+    onCopy: () => void;
+    onCreateWaypoint: () => void;
+    onSetCorrected: () => void;
+    onClose: () => void;
+}): React.JSX.Element {
+    // Garde le menu dans la fenêtre (largeur ~240px, hauteur ~130px).
+    const left = Math.max(4, Math.min(props.x, window.innerWidth - 244));
+    const top = Math.max(4, Math.min(props.y, window.innerHeight - 134));
+    return (
+        <>
+            <div
+                className='geo-coord-menu-overlay'
+                onClick={props.onClose}
+                onContextMenu={event => { event.preventDefault(); props.onClose(); }}
+            />
+            <div className='geo-coord-menu' style={{ left, top }} role='menu'>
+                <div className='geo-coord-menu__title'>{props.coordinate.raw}</div>
+                <button className='geo-coord-menu__item' role='menuitem' onClick={props.onCopy}>
+                    <span className='codicon codicon-copy' aria-hidden='true' /> Copier
+                </button>
+                <button className='geo-coord-menu__item' role='menuitem' onClick={props.onCreateWaypoint}>
+                    <span className='codicon codicon-location' aria-hidden='true' /> Créer un waypoint
+                </button>
+                <button className='geo-coord-menu__item' role='menuitem' onClick={props.onSetCorrected}>
+                    <span className='codicon codicon-target' aria-hidden='true' /> Définir comme coordonnées corrigées
+                </button>
+            </div>
+        </>
     );
 }

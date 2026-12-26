@@ -11,15 +11,67 @@
 import * as React from 'react';
 
 import { InlineToken, MarkdownBlock, parseMarkdownBlocks, tokenizeInlineMarkdown } from './log-markdown';
+import { findNoteCoordinates, NoteCoordinate } from './note-coordinates';
 
-function renderInlineToken(token: InlineToken, key: string): React.ReactNode {
+export type CoordinateClickHandler = (coordinate: NoteCoordinate, event: React.MouseEvent) => void;
+
+export interface LogMarkdownRenderOptions {
+    /**
+     * Quand il est fourni, les coordonnées GPS (DDM/DMS avec cardinales)
+     * détectées dans le texte deviennent cliquables. Absent : rendu inchangé.
+     */
+    onCoordinateClick?: CoordinateClickHandler;
+}
+
+/** Découpe un texte en fragments, les coordonnées devenant des liens cliquables. */
+function linkifyCoordinates(text: string, key: string, onClick: CoordinateClickHandler): React.ReactNode {
+    const matches = findNoteCoordinates(text);
+    if (matches.length === 0) {
+        return text;
+    }
+    const nodes: React.ReactNode[] = [];
+    let cursor = 0;
+    matches.forEach((match, index) => {
+        if (match.start > cursor) {
+            nodes.push(text.slice(cursor, match.start));
+        }
+        nodes.push(
+            <span
+                key={`${key}-coord-${index}`}
+                className='geoapp-note-coordinate'
+                title='Coordonnées — cliquer pour les actions'
+                style={{
+                    color: 'var(--theia-textLink-foreground)',
+                    textDecoration: 'underline dotted',
+                    cursor: 'pointer',
+                }}
+                onClick={event => {
+                    event.stopPropagation();
+                    onClick(match, event);
+                }}
+            >
+                {match.raw}
+            </span>
+        );
+        cursor = match.end;
+    });
+    if (cursor < text.length) {
+        nodes.push(text.slice(cursor));
+    }
+    return nodes;
+}
+
+function renderInlineToken(token: InlineToken, key: string, options?: LogMarkdownRenderOptions): React.ReactNode {
+    const linkify = (content: string): React.ReactNode =>
+        options?.onCoordinateClick ? linkifyCoordinates(content, key, options.onCoordinateClick) : content;
     switch (token.kind) {
         case 'code':
+            // Le code inline reste verbatim : pas de détection dans le code.
             return <code key={key}>{token.content}</code>;
         case 'bold':
-            return <strong key={key}>{token.content}</strong>;
+            return <strong key={key}>{linkify(token.content)}</strong>;
         case 'italic':
-            return <em key={key}>{token.content}</em>;
+            return <em key={key}>{linkify(token.content)}</em>;
         case 'link':
             return token.safeUrl ? (
                 <a
@@ -35,16 +87,16 @@ function renderInlineToken(token: InlineToken, key: string): React.ReactNode {
                 <React.Fragment key={key}>{token.label} ({token.url})</React.Fragment>
             );
         default:
-            return <React.Fragment key={key}>{token.content}</React.Fragment>;
+            return <React.Fragment key={key}>{linkify(token.content)}</React.Fragment>;
     }
 }
 
 /** Rend une ligne de Markdown inline (gras, italique, code, liens). */
-export function renderInlineLogMarkdown(text: string, keyPrefix: string): React.ReactNode[] {
-    return tokenizeInlineMarkdown(text).map((token, index) => renderInlineToken(token, `${keyPrefix}-${index}`));
+export function renderInlineLogMarkdown(text: string, keyPrefix: string, options?: LogMarkdownRenderOptions): React.ReactNode[] {
+    return tokenizeInlineMarkdown(text).map((token, index) => renderInlineToken(token, `${keyPrefix}-${index}`, options));
 }
 
-function renderBlock(block: MarkdownBlock, key: string): React.ReactNode {
+function renderBlock(block: MarkdownBlock, key: string, options?: LogMarkdownRenderOptions): React.ReactNode {
     switch (block.kind) {
         case 'code':
             return (
@@ -67,7 +119,7 @@ function renderBlock(block: MarkdownBlock, key: string): React.ReactNode {
             const Tag = (block.level === 1 ? 'h1' : block.level === 2 ? 'h2' : 'h3') as any;
             return (
                 <Tag key={key} style={{ margin: '10px 0 6px 0' }}>
-                    {renderInlineLogMarkdown(block.content, `${key}-in`)}
+                    {renderInlineLogMarkdown(block.content, `${key}-in`, options)}
                 </Tag>
             );
         }
@@ -82,7 +134,7 @@ function renderBlock(block: MarkdownBlock, key: string): React.ReactNode {
                         opacity: 0.9,
                     }}
                 >
-                    {renderBlocks(block.blocks, `${key}-inner`)}
+                    {renderBlocks(block.blocks, `${key}-inner`, options)}
                 </blockquote>
             );
         case 'list':
@@ -90,7 +142,7 @@ function renderBlock(block: MarkdownBlock, key: string): React.ReactNode {
                 <ul key={key} style={{ margin: '6px 0 6px 20px' }}>
                     {block.items.map((item, index) => (
                         <li key={`${key}-li-${index}`}>
-                            {renderInlineLogMarkdown(item, `${key}-li-in-${index}`)}
+                            {renderInlineLogMarkdown(item, `${key}-li-in-${index}`, options)}
                         </li>
                     ))}
                 </ul>
@@ -100,7 +152,7 @@ function renderBlock(block: MarkdownBlock, key: string): React.ReactNode {
                 <p key={key} style={{ margin: '6px 0', whiteSpace: 'pre-wrap' }}>
                     {block.lines.map((line, index) => (
                         <React.Fragment key={`${key}-l-${index}`}>
-                            {renderInlineLogMarkdown(line, `${key}-l-in-${index}`)}
+                            {renderInlineLogMarkdown(line, `${key}-l-in-${index}`, options)}
                             {index < block.lines.length - 1 ? <br /> : null}
                         </React.Fragment>
                     ))}
@@ -109,15 +161,15 @@ function renderBlock(block: MarkdownBlock, key: string): React.ReactNode {
     }
 }
 
-function renderBlocks(blocks: MarkdownBlock[], keyPrefix: string): React.ReactNode {
+function renderBlocks(blocks: MarkdownBlock[], keyPrefix: string, options?: LogMarkdownRenderOptions): React.ReactNode {
     return (
         <div style={{ display: 'grid', gap: 4 }}>
-            {blocks.map((block, index) => renderBlock(block, `${keyPrefix}-b-${index}`))}
+            {blocks.map((block, index) => renderBlock(block, `${keyPrefix}-b-${index}`, options))}
         </div>
     );
 }
 
 /** Rend un texte de log Markdown complet (titres, listes, citations, code, emphases). */
-export function renderLogMarkdown(text: string, keyPrefix: string): React.ReactNode {
-    return renderBlocks(parseMarkdownBlocks(text), keyPrefix);
+export function renderLogMarkdown(text: string, keyPrefix: string, options?: LogMarkdownRenderOptions): React.ReactNode {
+    return renderBlocks(parseMarkdownBlocks(text), keyPrefix, options);
 }

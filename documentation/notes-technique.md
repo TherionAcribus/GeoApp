@@ -37,6 +37,7 @@ backend/gc_backend/services/geocaching_personal_notes.py
 | `resolution-notes.ts` | Vocabulaire du carnet : types et labels (`noteKind`), categories de filtrage (`categoryOf`, `CATEGORIES`), types saisissables (`USER_CREATABLE_TYPES`), statuts d'hypothese (`isHypothesisType`, `statusLabel`), recherche accent-insensible (`noteMatchesQuery`). Pur, sans dependance UI. |
 | `geocache-note-preview.tsx` | Apercu depliable des notes sous le header de la fiche : compteur issu des extras (`notes_count`/`has_personal_note`), contenu fetche paresseusement au premier depliage. Le Markdown est rendu (`renderLogMarkdown`, comme le panneau) avec l'icone propre a chaque type ; l'extrait est coupe en hauteur (`max-height`), line-clamp ne bornant pas les blocs imbriques du rendu. |
 | `geocache-details-notes-controller.ts` | Pendant cote fiche : chargement du compteur de notes et auto-sync GC.com quand la preference est `onDetailsOpen`. |
+| `note-coordinates.ts` | Detection et formatage de coordonnees GPS dans le texte des notes (DDM/DMS cardinaux), pur et teste. Voir « Coordonnees cliquables ». |
 
 Separation des responsabilites : **View** (rendu) -> **Widget** (etat + orchestration) -> **Controller** (metier) -> **Service** (HTTP). Le controller et la view ne dependent pas l'un de l'autre.
 
@@ -204,6 +205,15 @@ Les boutons « Valider » / « Ecarter » d'une hypothese en cours — et « Rou
 ### Filtres et recherche
 
 La vue propose : un selecteur de **categorie** (toutes/notes libres/indices/hypotheses/calculs/resultats/systeme, avec compteurs — « Systeme » n'apparait que s'il existe de telles notes), un sous-filtre d'**etat** quand la categorie Hypotheses est active (en cours/validees/ecartees), et une **recherche** plein texte insensible a la casse et aux accents (`noteMatchesQuery`) sur le contenu et le label. Une note en cours d'edition reste montee quel que soit le filtre : filtrer ne doit jamais faire perdre une saisie.
+
+### Coordonnees cliquables
+
+Les coordonnees GPS ecrites dans les notes (contenu des notes du carnet **et** note GC.com) sont detectees au rendu et deviennent cliquables (soulignement pointille). Un clic ouvre un menu contextuel positionne au point de clic : **Copier**, **Creer un waypoint**, **Definir comme coordonnees corrigees**.
+
+- **Detection** : `note-coordinates.ts` (`findNoteCoordinates`), module pur teste (`tests/note-coordinates.test.ts`). Volontairement limitee aux formats a signature explicite — DDM et DMS **avec directions cardinales** (`N 48° 51.123 E 2° 20.456`, `N 48° 51' 23" E 2° 20' 15"`, variantes `:`/`=`/`º`/virgule decimale). Les formats numeriques purs sont exclus : dans un carnet plein de calculs, ils produiraient des faux positifs partout. Validation des bornes (minutes et secondes < 60, latitude <= 90, longitude <= 180). La detection est synchrone et cote frontend — pas d'aller-retour reseau par note pour le rendu.
+- **Integration au rendu** : `renderLogMarkdown` accepte un troisieme parametre optionnel `{ onCoordinateClick }` ; sans lui le rendu est inchange (les logs ne sont pas affectes). Les tokens `text`/`bold`/`italic` sont decoupes autour des coordonnees ; le `code` inline reste verbatim.
+- **Normalisation canonique** : les actions n'envoient pas le texte brut detecte mais `formatDdmCoordinate(lat, lon)` — le backend ne parse les waypoints qu'en DDM strict (`re.fullmatch` dans `_parse_waypoint_position`) ou decimal, donc une forme DMS produirait un waypoint sans lat/lon. La forme ecrite d'origine est conservee dans la note du waypoint quand elle differe.
+- **Creer un waypoint** : direct, sans confirmation (ecriture locale legere), nomme « Point (note) ». **Definir comme coordonnees corrigees** : confirmation, puis creation du waypoint + `set-corrected-coords` — l'endpoint de correction exige un waypoint, qui reste visible et garde la trace. Un seul evenement `corrected-coordinates-updated` est emis (la creation est implicite).
 
 ## Persistance du brouillon
 
