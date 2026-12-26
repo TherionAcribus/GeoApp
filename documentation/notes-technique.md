@@ -167,6 +167,8 @@ Le widget (`geocache-notes-widget.tsx`) detient notamment :
    - **Annuler** (`cancel`) : aucune ecriture.
 4. le contenu final est envoye via `POST /api/notes/<id>/sync-to-geocaching`.
 
+**Conversion Markdown -> texte brut** : GC.com n'interprete pas le Markdown (ni le site ni l'app officielle). Tout contenu envoye est donc aplati au prealable par `markdownToPlainText` (`log-markdown.ts`) — emphases et code sans leurs delimiteurs, liens en « label (url) », titres en simples lignes, puces conservees, citations prefixees de « > », blocs separes par une ligne vide. La conversion s'applique au **nouveau texte uniquement, avant le dialogue de conflit** (ce qui est affiche est exactement ce qui partira) : la note GC.com existante n'est jamais reconvertie, ses asterisques litteraux (multiplications, coordonnees) sont preserves verbatim lors d'un « Ajouter ». Meme conversion pour l'edition directe (`syncPersonalNoteToGeocaching`) et pour l'outil du chat IA. Un texte sans Markdown ressort a l'identique, la conversion est sans risque pour les contenus deja plats.
+
 Le meme principe s'applique a l'outil du chat IA `aide_push_note_to_geocaching` : avec `append=true`, un import force precede la concatenation.
 
 ### Edition directe de la note GC.com

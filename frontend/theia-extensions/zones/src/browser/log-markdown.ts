@@ -431,3 +431,50 @@ export function parseMarkdownBlocks(text: string): MarkdownBlock[] {
 
     return blocks;
 }
+
+/** Aplatit les tokens inline d'une ligne : emphases et code sans leurs délimiteurs, liens en « label (url) ». */
+function flattenInlineMarkdown(text: string): string {
+    return tokenizeInlineMarkdown(text).map(token => {
+        if (token.kind === 'link') {
+            const url = (token.url || '').trim();
+            // Lien dont le label est l'URL elle-même : inutile de la répéter.
+            return !url || token.label === url ? token.label || url : `${token.label} (${url})`;
+        }
+        return token.content;
+    }).join('');
+}
+
+function blockToPlainText(block: MarkdownBlock): string {
+    switch (block.kind) {
+        case 'code':
+            return block.content;
+        case 'heading':
+            return flattenInlineMarkdown(block.content);
+        case 'list':
+            return block.items.map(item => `- ${flattenInlineMarkdown(item)}`).join('\n');
+        case 'quote':
+            return blocksToPlainText(block.blocks).split('\n').map(line => line ? `> ${line}` : line).join('\n');
+        case 'paragraph':
+            return block.lines.map(flattenInlineMarkdown).join('\n');
+    }
+}
+
+function blocksToPlainText(blocks: MarkdownBlock[]): string {
+    // Une ligne vide entre les blocs, comme dans le rendu visuel de l'aperçu.
+    return blocks.map(blockToPlainText).filter(text => text.length > 0).join('\n\n');
+}
+
+/**
+ * Aplatit un texte Markdown en texte brut lisible, pour les surfaces qui ne
+ * rendent pas le Markdown — la note personnelle Geocaching.com en premier lieu,
+ * qui ne l'interprète ni sur le site ni dans l'application officielle.
+ *
+ * Le résultat reflète ce que l'utilisateur voit dans l'aperçu : emphases et
+ * code sans leurs délimiteurs, liens en « label (url) », titres en simples
+ * lignes, listes à puces conservées (lisibles en texte brut), citations
+ * préfixées de « > ». Un texte sans Markdown ressort à l'identique, ce qui
+ * rend la conversion sans risque pour les contenus déjà plats.
+ */
+export function markdownToPlainText(text: string): string {
+    return blocksToPlainText(parseMarkdownBlocks(text));
+}

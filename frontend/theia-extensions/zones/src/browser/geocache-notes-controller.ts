@@ -1,6 +1,7 @@
 import { inject, injectable } from '@theia/core/shared/inversify';
 import { GcPersonalNoteAutoSyncMode, GeocacheDetailsPreferencesController } from './geocache-details-preferences-controller';
 import { GeocacheNotesService } from './geocache-notes-service';
+import { markdownToPlainText } from './log-markdown';
 import {
     GeocacheNoteDto,
     GeocacheNoteType,
@@ -68,7 +69,10 @@ export class GeocacheNotesController {
     }
 
     async syncPersonalNoteToGeocaching(geocacheId: number, content: string): Promise<SyncNoteToGeocachingResponse> {
-        return this.notesService.syncPersonalNoteToGeocaching(geocacheId, content);
+        // GC.com n'interprète pas le Markdown : tout ce qui part là-bas est
+        // aplati en texte brut. Le contenu vient ici entièrement de l'éditeur
+        // (édition directe), la conversion porte donc sur l'ensemble.
+        return this.notesService.syncPersonalNoteToGeocaching(geocacheId, markdownToPlainText(content));
     }
 
     async syncUserNoteToGeocaching(
@@ -79,7 +83,13 @@ export class GeocacheNotesController {
             return { cancelled: true };
         }
 
-        const newText = (request.note.content || '').trim();
+        // La note du carnet est en Markdown, GC.com ne l'interprète pas :
+        // le nouveau texte est aplati en texte brut AVANT le dialogue de
+        // conflit, pour que ce qui est affiché (et concaténé) soit exactement
+        // ce qui partira. La conversion ne porte que sur le nouveau texte —
+        // jamais sur la note GC.com existante, dont les éventuels asterisques
+        // littéraux (calculs, coordonnées) doivent être préservés tels quels.
+        const newText = markdownToPlainText(request.note.content || '').trim();
         let finalContent = newText;
 
         // Import forcé avant chaque envoi, même si une note est connue

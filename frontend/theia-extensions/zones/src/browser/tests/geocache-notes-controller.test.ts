@@ -151,12 +151,49 @@ async function testNonUserNoteNeverPushed(): Promise<void> {
     assert.equal(state.syncFromCalls.length, 0, 'même pas d\'import pour une note non-user');
 }
 
+async function testMarkdownFlattenedBeforePush(): Promise<void> {
+    const state: FakeServiceState = { gcNote: '', syncFromCalls: [], syncToCalls: [] };
+    const controller = makeController(state);
+
+    await controller.syncUserNoteToGeocaching(
+        { geocacheId: 42, note: makeNote('**N 48° 51.ABC**\nvoir [le checker](https://example.com/c)\n- étape 1\n- étape 2'), },
+        noConflict
+    );
+
+    assert.equal(
+        state.syncToCalls[0]?.content,
+        'N 48° 51.ABC\nvoir le checker (https://example.com/c)\n\n- étape 1\n- étape 2',
+        'le Markdown est aplati en texte brut : emphases sans marqueurs, lien déplié, puces conservées'
+    );
+}
+
+async function testAppendKeepsExistingGcNoteVerbatim(): Promise<void> {
+    // La note existante sur GC.com peut contenir des asterisques littéraux
+    // (multiplications, coordonnées) : la conversion ne doit JAMAIS la retoucher,
+    // seul le nouveau texte est aplati.
+    const state: FakeServiceState = { gcNote: 'A = 3 *x* 5 et **tel quel**', syncFromCalls: [], syncToCalls: [] };
+    const controller = makeController(state);
+
+    await controller.syncUserNoteToGeocaching(
+        { geocacheId: 42, note: makeNote('**gras** nouveau'), },
+        async () => 'append'
+    );
+
+    assert.equal(
+        state.syncToCalls[0]?.content,
+        'A = 3 *x* 5 et **tel quel**\n\ngras nouveau',
+        'la note GC.com existante est concaténée verbatim, seul le nouveau texte est aplati'
+    );
+}
+
 async function main(): Promise<void> {
     await testFreshImportEvenWhenLocalCacheExists();
     await testImportFailureAbortsPush();
     await testNoConflictWhenGcNoteEmpty();
     await testNoteDeletedOnGcComNoLongerConflicts();
     await testNonUserNoteNeverPushed();
+    await testMarkdownFlattenedBeforePush();
+    await testAppendKeepsExistingGcNoteVerbatim();
     console.log('geocache-notes-controller: OK');
 }
 

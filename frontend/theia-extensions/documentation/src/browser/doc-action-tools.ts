@@ -21,6 +21,7 @@ import { ZonesService } from 'theia-ide-zones-ext/lib/browser/zones-service';
 import type { ZoneDto } from 'theia-ide-zones-ext/lib/browser/zones-service';
 import { GeocachesService } from 'theia-ide-zones-ext/lib/browser/geocaches-service';
 import { GeocacheNotesService } from 'theia-ide-zones-ext/lib/browser/geocache-notes-service';
+import { markdownToPlainText } from 'theia-ide-zones-ext/lib/browser/log-markdown';
 import { GeocacheTabsManager } from 'theia-ide-zones-ext/lib/browser/geocache-tabs-manager';
 import { ZoneTabsManager } from 'theia-ide-zones-ext/lib/browser/zone-tabs-manager';
 import { GeoAppWidgetEventsService } from 'theia-ide-zones-ext/lib/browser/geoapp-widget-events-service';
@@ -2389,7 +2390,8 @@ export class DocActionToolsManager implements FrontendApplicationContribution {
                 description: 'Envoie du contenu vers la note personnelle Geocaching.com d\'une géocache (accès réseau). ' +
                     'note_id = pousser une note applicative (ids via aide_list_notes) ; content = texte arbitraire ' +
                     '(ex: coordonnées résolues). Par défaut la note perso GC.com est REMPLACÉE ; append=true l\'ajoute à la suite. ' +
-                    'La note perso GC.com est limitée à 2500 caractères : au-delà l\'envoi est refusé.',
+                    'La note perso GC.com est limitée à 2500 caractères : au-delà l\'envoi est refusé. ' +
+                    'GC.com n\'interprète pas le Markdown : le contenu est automatiquement aplati en texte brut à l\'envoi.',
                 providerName: DocActionToolsManager.PROVIDER_NAME,
                 parameters: buildParams({
                     geocache_id: { type: 'number', description: 'ID de la géocache (ou utiliser gc_code).', required: false },
@@ -2433,9 +2435,13 @@ export class DocActionToolsManager implements FrontendApplicationContribution {
                             gcPersonalNote = fresh.gc_personal_note;
                         }
 
+                        // GC.com n'interprète pas le Markdown : le nouveau
+                        // contenu est aplati en texte brut — mais pas la note
+                        // GC.com existante, préservée telle quelle.
+                        const newContent = markdownToPlainText(baseContent);
                         const finalContent = args.append && gcPersonalNote?.trim()
-                            ? `${gcPersonalNote}\n\n${baseContent}`
-                            : baseContent;
+                            ? `${gcPersonalNote}\n\n${newContent}`
+                            : newContent;
 
                         const result = noteId !== undefined
                             ? await this.notesService.syncToGeocaching(noteId, geocacheId, finalContent)

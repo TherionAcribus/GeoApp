@@ -1,5 +1,6 @@
 import * as assert from 'assert/strict';
 import {
+    markdownToPlainText,
     findFormatAtCaret,
     findUnrenderedEmphasis,
     InlineToken,
@@ -267,6 +268,45 @@ function testEmptyText(): void {
     assert.deepEqual(parseMarkdownBlocks(''), []);
 }
 
+function testMarkdownToPlainTextInline(): void {
+    assert.equal(markdownToPlainText('Merci **pour la balade** !'), 'Merci pour la balade !');
+    assert.equal(markdownToPlainText('une *belle* cache'), 'une belle cache');
+    assert.equal(markdownToPlainText('le code `ABC` ici'), 'le code ABC ici');
+}
+
+function testMarkdownToPlainTextLinks(): void {
+    assert.equal(
+        markdownToPlainText('voir [le checker](https://example.com/chk) ici'),
+        'voir le checker (https://example.com/chk) ici'
+    );
+    // Lien brut : pas de repetition « url (url) ».
+    assert.equal(
+        markdownToPlainText('[https://example.com](https://example.com)'),
+        'https://example.com'
+    );
+}
+
+function testMarkdownToPlainTextBlocks(): void {
+    // Les blocs sont séparés par une ligne vide, comme dans le rendu visuel.
+    assert.equal(markdownToPlainText('# Titre\nsuite'), 'Titre\n\nsuite');
+    assert.equal(markdownToPlainText('- un\n- deux'), '- un\n- deux');
+    assert.equal(markdownToPlainText('```\nligne de code\n```'), 'ligne de code');
+    assert.equal(markdownToPlainText('> citation'), '> citation');
+}
+
+function testMarkdownToPlainTextPlainIsUnchanged(): void {
+    // Le texte brut sans Markdown ressort a l'identique — y compris les calculs
+    // avec asterisques qui ne forment pas une emphase valide.
+    assert.equal(markdownToPlainText('N 48° 51.123 E 2° 20.456'), 'N 48° 51.123 E 2° 20.456');
+    assert.equal(markdownToPlainText('A = 3 * 5 + 2'), 'A = 3 * 5 + 2');
+    const multiline = 'premiere ligne\n\ndeuxieme paragraphe';
+    assert.equal(markdownToPlainText(multiline), multiline);
+}
+
+testMarkdownToPlainTextInline();
+testMarkdownToPlainTextLinks();
+testMarkdownToPlainTextBlocks();
+testMarkdownToPlainTextPlainIsUnchanged();
 testBoldAndItalic();
 testEmphasisRequiresDelimitersGluedToText();
 testUnterminatedEmphasisStaysLiteral();
