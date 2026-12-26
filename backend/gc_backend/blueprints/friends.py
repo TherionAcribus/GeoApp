@@ -70,6 +70,7 @@ from ..services.geocaching_friend_finds import (
     filter_friends_to_scan,
     store_finds,
     zone_boxes_from_coordinates,
+    LOGBOOK_COST_PER_CACHE,
     should_use_logbook,
     iter_finds_via_logbook,
 )
@@ -1034,6 +1035,16 @@ def estimate_zone_finds(zone_id: int):
     if nb_friends > 0 and should_use_logbook(zone_caches, nb_friends, total_searched):
         recommended_strategy = 'logbook'
 
+    # Durée prévisible pour **tous** les amis, selon la stratégie que le scan
+    # choisira réellement : le zone_search se paie par ami, le logbook par
+    # cache — multiplier le coût par ami dans les deux cas surestime
+    # massivement les zones où le logbook gagne (qui sont justement celles où
+    # cette estimation sert).
+    if recommended_strategy == 'logbook':
+        estimated_seconds = round(zone_caches * LOGBOOK_COST_PER_CACHE * client.MIN_INTERVAL_SECONDS)
+    else:
+        estimated_seconds = round(pages * client.MIN_INTERVAL_SECONDS * max(nb_friends, 1))
+
     return jsonify({
         "success": True,
         "zone_id": zone_id,
@@ -1045,6 +1056,7 @@ def estimate_zone_finds(zone_id: int):
         "seconds_per_friend": round(pages * client.MIN_INTERVAL_SECONDS),
         "recommended_strategy": recommended_strategy,
         "nb_friends": nb_friends,
+        "estimated_seconds": estimated_seconds,
     })
 
 

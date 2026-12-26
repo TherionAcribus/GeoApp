@@ -1748,7 +1748,11 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
                 const estimate = await this.friendsService.estimateZoneScan(this.zoneId);
 
                 if (estimate?.success && estimate.searched_caches > 10 * Math.max(estimate.zone_caches, 1)) {
-                    const minutes = Math.ceil((estimate.seconds_per_friend * 16) / 60);
+                    // Durée calculée côté serveur : vrai nombre d'amis et
+                    // stratégie réelle — un « × 16 » en dur multipliait le coût
+                    // par ami même quand le scan choisit le logbook, dont le
+                    // coût est par cache.
+                    const minutes = Math.ceil(estimate.estimated_seconds / 60);
                     const confirmed = await new ConfirmDialog({
                         title: 'Analyse longue',
                         msg: `Les caches de cette zone sont dispersées : il faut balayer ${estimate.searched_caches} `
@@ -1883,6 +1887,12 @@ export class ZoneGeocachesWidget extends ReactWidget implements StatefulWidget {
                 cacheErrors,
                 at: new Date().toISOString(),
             });
+            // Sans ce retour, l'exécution enchaînait sur le compte rendu de
+            // succès ci-dessous : le résumé « interrompue »/« erreur » était
+            // aussitôt écrasé (cancelled repassait à false) et un toast de
+            // succès s'affichait par-dessus. Le `finally` s'exécute avant le
+            // retour : le nettoyage est assuré.
+            return;
         } finally {
             this.friendFindsProgress = null;
             this.analyzeAbortController = undefined;

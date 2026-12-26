@@ -388,6 +388,45 @@ def test_stream_chooses_logbook_when_cheaper(app, monkeypatch):
     assert done['caches_scanned'] == 2
 
 
+def test_estimate_endpoint_reports_strategy_aware_seconds(app, monkeypatch):
+    """
+    `estimated_seconds` doit suivre la stratégie réelle et le vrai nombre
+    d'amis : en logbook, le coût est par cache — le multiplier par le nombre
+    d'amis (le « × 16 » du frontend) surestimait massivement la durée.
+    """
+    import gc_backend.blueprints.friends as blueprint
+    import gc_backend.services.geocaching_friend_finds as finds_module
+    import gc_backend.services.geocaching_friends as friends_module
+
+    monkeypatch.setattr(blueprint, 'get_auth_service', lambda: _LoggedInAuth())
+
+    def _patch(total, nb_friends):
+        session = _FakeSearchSession(total=total)
+        from gc_backend.services.geocaching_friend_finds import GeocachingFriendFindsClient
+        monkeypatch.setattr(finds_module, '_client', GeocachingFriendFindsClient(
+            session=session, min_interval=0, retry_delays=(), sleep=lambda _s: None
+        ))
+        monkeypatch.setattr(friends_module, 'get_friends_client',
+                            lambda: _FakeFriendsClient([f'ami{i}' for i in range(nb_friends)]))
+
+    client = app.test_client()
+    from gc_backend.services.geocaching_friend_finds import GeocachingFriendFindsClient
+    interval = GeocachingFriendFindsClient.MIN_INTERVAL_SECONDS
+
+    # Logbook : 2 caches × 3 requêtes — indépendant des 16 amis.
+    _patch(total=1400, nb_friends=16)
+
+    payload = client.get(f'/api/friends/finds/zone/{app.zone_id}/estimate').get_json()
+    assert payload['recommended_strategy'] == 'logbook'
+    assert payload['estimated_seconds'] == round(2 * 3 * interval)
+
+    # Zone search : pages × amis — le vrai nombre d'amis, pas 16 en dur.
+    _patch(total=4, nb_friends=2)
+    payload = client.get(f'/api/friends/finds/zone/{app.zone_id}/estimate').get_json()
+    assert payload['recommended_strategy'] == 'zone_search'
+    assert payload['estimated_seconds'] == round(1 * interval * 2)
+
+
 def test_stream_chooses_zone_search_when_cheaper(app, monkeypatch):
     """Zone avec 2 caches et 2 amis, balayage 4 → zone search (6 > 2)."""
     import gc_backend.blueprints.friends as blueprint

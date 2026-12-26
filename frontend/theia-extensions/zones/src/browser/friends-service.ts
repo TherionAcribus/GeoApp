@@ -379,6 +379,8 @@ export class FriendsService {
         seconds_per_friend: number;
         recommended_strategy: 'zone_search' | 'logbook';
         nb_friends: number;
+        /** Durée prévisible pour tous les amis, selon la stratégie réelle. */
+        estimated_seconds: number;
     }> {
         return this.apiClient.requestJson(
             `/api/friends/finds/zone/${zoneId}/estimate`,
