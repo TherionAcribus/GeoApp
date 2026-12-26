@@ -74,7 +74,7 @@ export class GeocacheNotesWidget extends ReactWidget {
         void this.syncFromGeocaching(false, true);
     };
     protected readonly handleStartEditGcNote = (): void => {
-        this.startEditGcNote();
+        void this.startEditGcNote();
     };
     protected readonly handleCancelEditGcNote = (): void => {
         this.cancelEditGcNote();
@@ -553,10 +553,11 @@ export class GeocacheNotesWidget extends ReactWidget {
         }
     }
 
-    protected async syncFromGeocaching(silent: boolean = false, force: boolean = false): Promise<void> {
+    /** @returns true si la note fraîche a été appliquée à l'état du widget. */
+    protected async syncFromGeocaching(silent: boolean = false, force: boolean = false): Promise<boolean> {
         const geocacheId = this.geocacheId;
         if (!geocacheId || this.isSyncingFromGc) {
-            return;
+            return false;
         }
 
         this.isSyncingFromGc = true;
@@ -565,17 +566,19 @@ export class GeocacheNotesWidget extends ReactWidget {
         try {
             const data = await this.notesController.syncFromGeocaching(geocacheId, force);
             if (geocacheId !== this.geocacheId) {
-                return;
+                return false;
             }
             this.applyGcPersonalNoteState(data);
             if (!silent) {
                 this.messages.info('Note Geocaching.com synchronisée');
             }
+            return true;
         } catch (error) {
             console.error('[GeocacheNotesWidget] Failed to sync from Geocaching.com:', error);
             if (!silent) {
                 this.messages.error(getErrorMessage(error, 'Impossible de synchroniser la note Geocaching.com'));
             }
+            return false;
         } finally {
             if (geocacheId === this.geocacheId) {
                 this.isSyncingFromGc = false;
@@ -584,8 +587,25 @@ export class GeocacheNotesWidget extends ReactWidget {
         }
     }
 
-    protected startEditGcNote(): void {
-        if (!this.geocacheId) {
+    protected async startEditGcNote(): Promise<void> {
+        const generation = this.stateGeneration;
+        if (!this.geocacheId || this.isSyncingFromGc) {
+            return;
+        }
+        // Éditer la note GC.com, c'est la réécrire en entier à la sauvegarde :
+        // partir du cache local risquerait d'écraser des changements faits sur
+        // GC.com ou l'appli mobile. On force donc un import frais avant
+        // d'ouvrir l'éditeur, et on renonce si la lecture échoue — la note en
+        // cache n'est pas une base sûre d'édition.
+        const synced = await this.syncFromGeocaching(true, true);
+        if (generation !== this.stateGeneration) {
+            return;
+        }
+        if (!synced) {
+            this.messages.error(
+                'Impossible de lire la note actuelle sur Geocaching.com : '
+                + 'l\'édition est annulée pour ne pas risquer d\'écraser une version plus récente.'
+            );
             return;
         }
         this.isEditingGcNote = true;

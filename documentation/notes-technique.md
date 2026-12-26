@@ -163,6 +163,10 @@ Le widget (`geocache-notes-widget.tsx`) detient notamment :
 
 Le meme principe s'applique a l'outil du chat IA `aide_push_note_to_geocaching` : avec `append=true`, un import force precede la concatenation.
 
+### Edition directe de la note GC.com
+
+Le bouton « Editer » de la section note GC.com n'ouvre pas l'editeur immediatement : il **force d'abord un import frais** (meme raisonnement que le push — editer, c'est reecrire la note en entier a la sauvegarde, donc partir du cache local risquerait d'ecraser des changements faits sur GC.com ou l'appli mobile). Si la lecture echoue, l'edition est **annulee** avec un message d'erreur : la note en cache n'est pas une base sure d'edition.
+
 ## Markdown
 
 Depuis aout 2026, les notes sont saisies et affichees en **Markdown** (auparavant : texte brut).
