@@ -5,6 +5,7 @@ import {
     GeocacheNoteDto,
     GeocacheNotesApiResponse,
     GeocacheNotesHistoryResponse,
+    GlobalNotesResponse,
     RestoreNoteRevisionResponse,
     SyncFromGeocachingResponse,
     SyncNoteToGeocachingResponse,
@@ -28,6 +29,14 @@ export class GeocacheNotesService {
             return;
         }
         window.dispatchEvent(new CustomEvent(this.onNotesUpdatedEventName, { detail: { geocacheId } }));
+    }
+
+    async listAllNotes(): Promise<GlobalNotesResponse> {
+        return this.apiClient.requestJson<GlobalNotesResponse>(
+            '/api/notes',
+            {},
+            'Erreur lors du chargement du carnet global'
+        );
     }
 
     async getNotes(geocacheId: number): Promise<GeocacheNotesApiResponse> {

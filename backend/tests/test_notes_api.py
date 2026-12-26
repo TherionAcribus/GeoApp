@@ -713,3 +713,52 @@ def test_restore_gc_revision_pushes_back(client, app, seeded_geocache, monkeypat
     history = client.get(f'/api/geocaches/{seeded_geocache}/notes/history').get_json()['items']
     gc_contents = [item['content'] for item in history if item['kind'] == 'gc_note']
     assert 'version actuelle' in gc_contents
+
+
+@pytest.fixture
+def two_caches_with_notes(app, client):
+    """Deux zones, deux caches, des notes dans chacune — le terrain du carnet global."""
+    with app.app_context():
+        zone_a = Zone(name='Zone Alpha')
+        zone_b = Zone(name='Zone Beta')
+        db.session.add_all([zone_a, zone_b])
+        db.session.flush()
+        gc_a = Geocache(gc_code='GCAAAA1', name='Cache Alpha', type='Mystery',
+                        difficulty=3.0, terrain=2.0, zone_id=zone_a.id, solved='in_progress')
+        gc_b = Geocache(gc_code='GCBBBB1', name='Cache Beta', type='Traditional Cache',
+                        difficulty=1.5, terrain=1.5, zone_id=zone_b.id, solved='solved')
+        db.session.add_all([gc_a, gc_b])
+        db.session.commit()
+        ids = (gc_a.id, gc_b.id)
+    gc_a_id, gc_b_id = ids
+    client.post(f'/api/geocaches/{gc_a_id}/notes', json={'content': 'Hypothese alpha', 'note_type': 'hypothesis', 'source': 'user'})
+    client.post(f'/api/geocaches/{gc_a_id}/notes', json={'content': 'Indice alpha', 'note_type': 'clue', 'source': 'user'})
+    client.post(f'/api/geocaches/{gc_b_id}/notes', json={'content': 'Resultat beta', 'note_type': 'result', 'source': 'user'})
+    return {'gc_a': gc_a_id, 'gc_b': gc_b_id}
+
+
+def test_list_all_notes_aggregates_everything(client, two_caches_with_notes):
+    resp = client.get('/api/notes')
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert len(data['notes']) == 3
+    # Chaque note porte le contexte de sa cache.
+    by_content = {n['content']: n for n in data['notes']}
+    hyp = by_content['Hypothese alpha']
+    assert hyp['geocache']['gc_code'] == 'GCAAAA1'
+    assert hyp['geocache']['name'] == 'Cache Alpha'
+    assert hyp['geocache']['solved'] == 'in_progress'
+    assert hyp['geocache']['zone_name'] == 'Zone Alpha'
+    assert by_content['Resultat beta']['geocache']['zone_name'] == 'Zone Beta'
+
+
+def test_list_all_notes_ordered_by_updated_desc(client, two_caches_with_notes):
+    data = client.get('/api/notes').get_json()
+    updated = [n['updated_at'] for n in data['notes']]
+    assert updated == sorted(updated, reverse=True)
+
+
+def test_list_all_notes_empty(client):
+    resp = client.get('/api/notes')
+    assert resp.status_code == 200
+    assert resp.get_json() == {'notes': []}

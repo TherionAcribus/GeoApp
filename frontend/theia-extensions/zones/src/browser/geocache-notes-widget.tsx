@@ -12,6 +12,7 @@ import {
     GeocacheNoteDto,
     GeocacheNoteHistoryItem,
     GeocacheNotesApiResponse,
+    GlobalNoteDto,
     GeocacheNoteType,
     HypothesisType,
     SyncFromGeocachingResponse,
@@ -22,6 +23,7 @@ import { GeocachesService } from './geocaches-service';
 import { GeoAppWidgetEventsService } from './geoapp-widget-events-service';
 import { formatDdmCoordinate, NoteCoordinate } from './note-coordinates';
 import { GeocacheWaypoint } from './geocache-details-types';
+import { GeocacheTabsManager } from './geocache-tabs-manager';
 
 // Types minimaux pour l'integration avec le module de recherche GeoApp
 // (duck-typed : le SearchService detecte getSearchableContent via typeof check).
@@ -92,6 +94,13 @@ export class GeocacheNotesWidget extends ReactWidget {
     protected isLoadingHistory = false;
     protected restoringHistoryId?: number;
 
+    // Carnet global : onglet « Toutes les caches ». Recharge a chaque activation
+    // de l'onglet et quand une mutation de notes est signalee pendant qu'il est visible.
+    protected activeTab: 'current' | 'global' = 'current';
+    protected globalNotes: GlobalNoteDto[] = [];
+    protected isLoadingGlobal = false;
+    protected globalLoadToken = 0;
+
     protected loadRequestToken = 0;
 
     // Stable callback references so memoized children (NoteItem) can bail out of re-renders.
@@ -156,10 +165,39 @@ export class GeocacheNotesWidget extends ReactWidget {
         void this.restoreHistoryItem(item);
     };
     protected readonly handleCreateWaypointAtCoordinate = (coordinate: NoteCoordinate): void => {
-        void this.createWaypointAtCoordinate(coordinate);
+        if (this.geocacheId) {
+            void this.createWaypointAtGeocache(this.geocacheId, coordinate);
+        }
     };
     protected readonly handleSetCorrectedCoordinates = (coordinate: NoteCoordinate): void => {
-        void this.setCorrectedCoordinatesFromNote(coordinate);
+        if (this.geocacheId) {
+            void this.setCorrectedCoordinatesFromNote(this.geocacheId, coordinate);
+        }
+    };
+    protected readonly handleTabChange = (tab: 'current' | 'global'): void => {
+        if (tab === this.activeTab) {
+            return;
+        }
+        this.activeTab = tab;
+        this.update();
+        if (tab === 'global') {
+            // Recharge a chaque activation : les notes des autres caches ont pu
+            // changer pendant que l'onglet etait invisible (chat IA, autre cache).
+            void this.loadGlobalNotes();
+        }
+    };
+    protected readonly handleRefreshGlobal = (): void => {
+        void this.loadGlobalNotes();
+    };
+    protected readonly handleOpenGeocache = (geocacheId: number, name: string): void => {
+        this.geocacheTabsManager.openGeocacheDetails({ geocacheId, name })
+            .catch(e => console.error('[GeocacheNotesWidget] openGeocacheDetails failed:', e));
+    };
+    protected readonly handleGlobalCreateWaypoint = (geocacheId: number, coordinate: NoteCoordinate): void => {
+        void this.createWaypointAtGeocache(geocacheId, coordinate);
+    };
+    protected readonly handleGlobalSetCorrected = (geocacheId: number, coordinate: NoteCoordinate): void => {
+        void this.setCorrectedCoordinatesFromNote(geocacheId, coordinate);
     };
 
     /** Création bas niveau : pas de notification, pas de message — c'est
@@ -186,11 +224,7 @@ export class GeocacheNotesWidget extends ReactWidget {
      * format strict (re.fullmatch) — le texte brut détecté (DMS, variantes)
      * produirait un waypoint sans lat/lon. La forme d'origine reste tracée
      * dans la note du waypoint. */
-    protected async createWaypointAtCoordinate(coordinate: NoteCoordinate): Promise<void> {
-        const geocacheId = this.geocacheId;
-        if (!geocacheId) {
-            return;
-        }
+    protected async createWaypointAtGeocache(geocacheId: number, coordinate: NoteCoordinate): Promise<void> {
         const waypoint = await this.postWaypointAtCoordinate(geocacheId, coordinate);
         if (!waypoint) {
             return;
@@ -202,11 +236,7 @@ export class GeocacheNotesWidget extends ReactWidget {
     /** Définit des coordonnées détectées dans une note comme coordonnées
      * corrigées : crée d'abord le waypoint (l'endpoint de correction exige un
      * waypoint — il reste visible dans la liste, ce qui garde la trace). */
-    protected async setCorrectedCoordinatesFromNote(coordinate: NoteCoordinate): Promise<void> {
-        const geocacheId = this.geocacheId;
-        if (!geocacheId) {
-            return;
-        }
+    protected async setCorrectedCoordinatesFromNote(geocacheId: number, coordinate: NoteCoordinate): Promise<void> {
         const dialog = new ConfirmDialog({
             title: 'Définir comme coordonnées corrigées',
             msg: `Voulez-vous définir ${formatDdmCoordinate(coordinate.latitude, coordinate.longitude)} comme coordonnées corrigées de la géocache ? ` +
@@ -218,7 +248,7 @@ export class GeocacheNotesWidget extends ReactWidget {
             return;
         }
         const waypoint = await this.postWaypointAtCoordinate(geocacheId, coordinate);
-        if (!waypoint || waypoint.id === undefined || geocacheId !== this.geocacheId) {
+        if (!waypoint || waypoint.id === undefined) {
             return;
         }
         try {
@@ -236,7 +266,8 @@ export class GeocacheNotesWidget extends ReactWidget {
         @inject(MessageService) protected readonly messages: MessageService,
         @inject(GeocacheNotesController) protected readonly notesController: GeocacheNotesController,
         @inject(GeocachesService) protected readonly geocachesService: GeocachesService,
-        @inject(GeoAppWidgetEventsService) protected readonly widgetEventsService: GeoAppWidgetEventsService
+        @inject(GeoAppWidgetEventsService) protected readonly widgetEventsService: GeoAppWidgetEventsService,
+        @inject(GeocacheTabsManager) protected readonly geocacheTabsManager: GeocacheTabsManager
     ) {
         super();
         this.id = GeocacheNotesWidget.ID;
@@ -245,6 +276,16 @@ export class GeocacheNotesWidget extends ReactWidget {
         this.title.closable = true;
         this.title.iconClass = 'fa fa-sticky-note';
         this.addClass('theia-geocache-notes-widget');
+        if (typeof window !== 'undefined') {
+            window.addEventListener('geoapp-geocache-notes-updated', this.handleNotesUpdatedEvent);
+        }
+    }
+
+    protected override onBeforeDetach(msg: any): void {
+        if (typeof window !== 'undefined') {
+            window.removeEventListener('geoapp-geocache-notes-updated', this.handleNotesUpdatedEvent);
+        }
+        super.onBeforeDetach(msg);
     }
 
     protected static readonly DRAFT_TTL_MS = 7 * 24 * 3600 * 1000;
@@ -442,6 +483,40 @@ export class GeocacheNotesWidget extends ReactWidget {
         this.editingType = value;
         this.update();
     }
+
+    /** Charge le carnet global. Le token invalide tout chargement en vol :
+     * le dernier appel gagne (meme logique que loadNotes). */
+    protected async loadGlobalNotes(): Promise<void> {
+        const requestToken = ++this.globalLoadToken;
+        this.isLoadingGlobal = true;
+        this.update();
+        try {
+            const data = await this.notesController.listAllNotes();
+            if (requestToken !== this.globalLoadToken) {
+                return;
+            }
+            this.globalNotes = data.notes;
+        } catch (error) {
+            if (requestToken !== this.globalLoadToken) {
+                return;
+            }
+            console.error('[GeocacheNotesWidget] Failed to load global notes:', error);
+            this.messages.error(getErrorMessage(error, 'Impossible de charger le carnet global'));
+        } finally {
+            if (requestToken === this.globalLoadToken) {
+                this.isLoadingGlobal = false;
+                this.update();
+            }
+        }
+    }
+
+    /** Une mutation de notes (chat IA, autre surface) pendant que l'onglet
+     * global est visible : on recharge pour rester a jour. */
+    protected readonly handleNotesUpdatedEvent = (): void => {
+        if (this.activeTab === 'global') {
+            void this.loadGlobalNotes();
+        }
+    };
 
     protected async loadNotes(): Promise<void> {
         const geocacheId = this.geocacheId;
@@ -1083,6 +1158,14 @@ export class GeocacheNotesWidget extends ReactWidget {
                 onRestoreHistoryItem={this.handleRestoreHistoryItem}
                 onCreateWaypointAtCoordinate={this.handleCreateWaypointAtCoordinate}
                 onSetCorrectedCoordinates={this.handleSetCorrectedCoordinates}
+                activeTab={this.activeTab}
+                onTabChange={this.handleTabChange}
+                globalNotes={this.globalNotes}
+                isLoadingGlobal={this.isLoadingGlobal}
+                onOpenGeocache={this.handleOpenGeocache}
+                onGlobalCreateWaypoint={this.handleGlobalCreateWaypoint}
+                onGlobalSetCorrected={this.handleGlobalSetCorrected}
+                onRefreshGlobal={this.handleRefreshGlobal}
             />
         );
     }

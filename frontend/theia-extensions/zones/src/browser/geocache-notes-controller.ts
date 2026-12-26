@@ -6,6 +6,7 @@ import {
     GeocacheNoteDto,
     GeocacheNoteType,
     HypothesisType,
+    GlobalNotesResponse,
     GeocacheNotesApiResponse,
     GeocacheNotesHistoryResponse,
     RestoreNoteRevisionResponse,
@@ -35,6 +36,10 @@ export class GeocacheNotesController {
 
     getGcPersonalNoteAutoSyncMode(): GcPersonalNoteAutoSyncMode {
         return this.preferencesController.getGcPersonalNoteAutoSyncMode();
+    }
+
+    async listAllNotes(): Promise<GlobalNotesResponse> {
+        return this.notesService.listAllNotes();
     }
 
     async loadNotes(geocacheId: number): Promise<GeocacheNotesApiResponse> {

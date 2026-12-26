@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { GC_PERSONAL_NOTE_MAX_CHARS, GeocacheNoteDto, GeocacheNoteHistoryItem, GeocacheNoteType, HypothesisType } from './geocache-notes-types';
+import { GC_PERSONAL_NOTE_MAX_CHARS, GeocacheNoteDto, GeocacheNoteHistoryItem, GeocacheNoteType, GlobalNoteDto, HypothesisType } from './geocache-notes-types';
 import {
     CATEGORIES,
     Category,
@@ -13,6 +13,8 @@ import {
 import { NotesMarkdownEditor } from './geocache-notes-markdown-editor';
 import { CoordinateClickHandler, renderLogMarkdown } from './log-markdown-renderer';
 import { NoteCoordinate } from './note-coordinates';
+import { CoordinateMenu } from './note-coordinate-menu';
+import { GlobalNotesView } from './geocache-global-notes-view';
 import { EmptyState, LoadingState } from './state-views';
 import '../../src/browser/style/resolution-notes.css';
 
@@ -62,6 +64,14 @@ export interface GeocacheNotesViewProps {
     onRestoreHistoryItem: (item: GeocacheNoteHistoryItem) => void;
     onCreateWaypointAtCoordinate: (coordinate: NoteCoordinate) => void;
     onSetCorrectedCoordinates: (coordinate: NoteCoordinate) => void;
+    activeTab: 'current' | 'global';
+    onTabChange: (tab: 'current' | 'global') => void;
+    globalNotes: GlobalNoteDto[];
+    isLoadingGlobal: boolean;
+    onOpenGeocache: (geocacheId: number, name: string) => void;
+    onGlobalCreateWaypoint: (geocacheId: number, coordinate: NoteCoordinate) => void;
+    onGlobalSetCorrected: (geocacheId: number, coordinate: NoteCoordinate) => void;
+    onRefreshGlobal: () => void;
 }
 
 // Formatting via Intl (toLocaleString) is relatively costly and timestamps are stable
@@ -530,10 +540,6 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
     const [hypStatusFilter, setHypStatusFilter] = React.useState<HypothesisStatusFilter>('all');
     const [query, setQuery] = React.useState('');
 
-    if (!props.geocacheId) {
-        return renderEmptyState();
-    }
-
     const personalNoteTimestamp = getPersonalNoteTimestamp(
         props.gcPersonalNoteSyncedAt,
         props.gcPersonalNoteLastPushedAt
@@ -572,6 +578,38 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                 ) : undefined}
             </header>
 
+            <div className='geo-carnet__tabs' role='tablist'>
+                <button
+                    role='tab'
+                    aria-selected={props.activeTab === 'current'}
+                    className={`geo-carnet__tab${props.activeTab === 'current' ? ' geo-carnet__tab--active' : ''}`}
+                    onClick={() => props.onTabChange('current')}
+                >
+                    Géocache
+                </button>
+                <button
+                    role='tab'
+                    aria-selected={props.activeTab === 'global'}
+                    className={`geo-carnet__tab${props.activeTab === 'global' ? ' geo-carnet__tab--active' : ''}`}
+                    onClick={() => props.onTabChange('global')}
+                >
+                    Toutes les caches
+                </button>
+            </div>
+
+            {props.activeTab === 'global' ? (
+                <GlobalNotesView
+                    notes={props.globalNotes}
+                    isLoading={props.isLoadingGlobal}
+                    onOpenGeocache={props.onOpenGeocache}
+                    onCreateWaypointAtCoordinate={props.onGlobalCreateWaypoint}
+                    onSetCorrectedCoordinates={props.onGlobalSetCorrected}
+                    onRefresh={props.onRefreshGlobal}
+                />
+            ) : !props.geocacheId ? (
+                renderEmptyState()
+            ) : (
+            <>
             <NewNoteSection
                 content={props.newNoteContent}
                 noteType={props.newNoteType}
@@ -772,43 +810,8 @@ export function GeocacheNotesView(props: GeocacheNotesViewProps): React.JSX.Elem
                     onClose={closeCoordinateMenu}
                 />
             ) : undefined}
+            </>
+            )}
         </div>
-    );
-}
-
-/** Menu contextuel des coordonnées cliquables : positionné au point de clic,
- * refermé par un clic n'importe où ailleurs (overlay transparent). */
-function CoordinateMenu(props: {
-    coordinate: NoteCoordinate;
-    x: number;
-    y: number;
-    onCopy: () => void;
-    onCreateWaypoint: () => void;
-    onSetCorrected: () => void;
-    onClose: () => void;
-}): React.JSX.Element {
-    // Garde le menu dans la fenêtre (largeur ~240px, hauteur ~130px).
-    const left = Math.max(4, Math.min(props.x, window.innerWidth - 244));
-    const top = Math.max(4, Math.min(props.y, window.innerHeight - 134));
-    return (
-        <>
-            <div
-                className='geo-coord-menu-overlay'
-                onClick={props.onClose}
-                onContextMenu={event => { event.preventDefault(); props.onClose(); }}
-            />
-            <div className='geo-coord-menu' style={{ left, top }} role='menu'>
-                <div className='geo-coord-menu__title'>{props.coordinate.raw}</div>
-                <button className='geo-coord-menu__item' role='menuitem' onClick={props.onCopy}>
-                    <span className='codicon codicon-copy' aria-hidden='true' /> Copier
-                </button>
-                <button className='geo-coord-menu__item' role='menuitem' onClick={props.onCreateWaypoint}>
-                    <span className='codicon codicon-location' aria-hidden='true' /> Créer un waypoint
-                </button>
-                <button className='geo-coord-menu__item' role='menuitem' onClick={props.onSetCorrected}>
-                    <span className='codicon codicon-target' aria-hidden='true' /> Définir comme coordonnées corrigées
-                </button>
-            </div>
-        </>
     );
 }

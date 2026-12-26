@@ -122,6 +122,44 @@ def _push_content_to_geocaching(geocache: Geocache, payload_content: str):
     return None, None
 
 
+@bp.get("/api/notes")
+def list_all_notes():
+    """Carnet global : toutes les notes, toutes géocaches confondues.
+
+    Chaque note porte le contexte de sa géocache (code, nom, statut de
+    résolution, zone) — le filtrage fin (catégorie, zone, état…) est fait
+    côté client, les volumes de notes personnelles restant modestes.
+    Tri : plus récemment modifiée d'abord.
+    """
+    try:
+        from ..models import Zone
+
+        rows = (
+            db.session.query(Note, Geocache, Zone.name)
+            .join(GeocacheNote, GeocacheNote.note_id == Note.id)
+            .join(Geocache, Geocache.id == GeocacheNote.geocache_id)
+            .join(Zone, Zone.id == Geocache.zone_id)
+            .order_by(Note.updated_at.desc())
+            .all()
+        )
+        notes = []
+        for note, geocache, zone_name in rows:
+            item = note.to_dict()
+            item['geocache'] = {
+                'id': geocache.id,
+                'gc_code': geocache.gc_code,
+                'name': geocache.name,
+                'solved': geocache.solved,
+                'zone_id': geocache.zone_id,
+                'zone_name': zone_name,
+            }
+            notes.append(item)
+        return jsonify({"notes": notes})
+    except Exception as e:  # pragma: no cover
+        logger.error("Error listing all notes: %s", e)
+        raise
+
+
 @bp.get("/api/geocaches/<int:geocache_id>/notes")
 def get_geocache_notes(geocache_id: int):
     try:

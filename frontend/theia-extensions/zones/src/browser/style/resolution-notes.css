@@ -291,3 +291,96 @@
     background: var(--theia-menu-selectionBackground, var(--theia-list-hoverBackground));
     color: var(--theia-menu-selectionForeground, inherit);
 }
+
+/* Onglets du carnet (geocache courante / toutes les caches) */
+.geo-carnet__tabs {
+    display: flex;
+    gap: 2px;
+    border-bottom: 1px solid var(--theia-panel-border);
+    margin-bottom: 8px;
+}
+.geo-carnet__tab {
+    padding: 4px 12px;
+    border: none;
+    background: transparent;
+    color: var(--theia-descriptionForeground);
+    font-size: 12px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+}
+.geo-carnet__tab:hover {
+    color: var(--theia-foreground);
+}
+.geo-carnet__tab--active {
+    color: var(--theia-foreground);
+    border-bottom-color: var(--theia-textLink-foreground);
+    font-weight: 600;
+}
+
+/* Carnet global */
+.geo-carnet-global {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.geo-carnet-global__count {
+    padding-left: 2px;
+}
+.geo-carnet-global__list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.geo-carnet-global__item {
+    border: 1px solid var(--theia-panel-border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.geo-carnet-global__item-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 12px;
+}
+.geo-carnet-global__cache-link {
+    border: none;
+    background: transparent;
+    color: var(--theia-textLink-foreground);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 0;
+    text-align: left;
+}
+.geo-carnet-global__cache-link:hover {
+    text-decoration: underline;
+}
+.geo-carnet-global__zone {
+    font-size: 11px;
+    color: var(--theia-descriptionForeground);
+    background: var(--theia-sideBar-background);
+    border-radius: 8px;
+    padding: 0 6px;
+    line-height: 16px;
+}
+.geo-carnet-global__solved {
+    font-size: 11px;
+    border-radius: 8px;
+    padding: 0 6px;
+    line-height: 16px;
+}
+.geo-carnet-global__solved--solved {
+    background: rgba(46, 160, 67, 0.18);
+    color: var(--theia-testing-iconPassed, #2ea043);
+}
+.geo-carnet-global__solved--in_progress {
+    background: rgba(219, 171, 9, 0.18);
+    color: var(--theia-testing-iconQueued, #dbab09);
+}
+.geo-carnet-global__item-head .geo-carnet__meta {
+    margin-left: auto;
+}

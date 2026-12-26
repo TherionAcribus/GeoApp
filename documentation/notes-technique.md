@@ -38,6 +38,9 @@ backend/gc_backend/services/geocaching_personal_notes.py
 | `geocache-note-preview.tsx` | Apercu depliable des notes sous le header de la fiche : compteur issu des extras (`notes_count`/`has_personal_note`), contenu fetche paresseusement au premier depliage. Le Markdown est rendu (`renderLogMarkdown`, comme le panneau) avec l'icone propre a chaque type ; l'extrait est coupe en hauteur (`max-height`), line-clamp ne bornant pas les blocs imbriques du rendu. |
 | `geocache-details-notes-controller.ts` | Pendant cote fiche : chargement du compteur de notes et auto-sync GC.com quand la preference est `onDetailsOpen`. |
 | `note-coordinates.ts` | Detection et formatage de coordonnees GPS dans le texte des notes (DDM/DMS cardinaux), pur et teste. Voir « Coordonnees cliquables ». |
+| `note-coordinate-menu.tsx` | Menu contextuel des coordonnees cliquables, partage entre le carnet et le carnet global. |
+| `geocache-global-notes-view.tsx` | Vue du carnet global (onglet « Toutes les caches ») : filtres, liste, navigation. |
+| `global-notes-filter.ts` | Filtrage et tri du carnet global, pur et teste (`tests/global-notes-filter.test.ts`). |
 
 Separation des responsabilites : **View** (rendu) -> **Widget** (etat + orchestration) -> **Controller** (metier) -> **Service** (HTTP). Le controller et la view ne dependent pas l'un de l'autre.
 
@@ -86,6 +89,7 @@ Toutes les routes renvoient du JSON. Les erreurs serveur sont `500 { error }`.
 
 | Methode | Route | Role |
 |---|---|---|
+| GET | `/api/notes` | Carnet global : toutes les notes avec le contexte de leur geocache (code, nom, zone, statut de resolution), plus recentes d'abord. |
 | GET | `/api/geocaches/<geocache_id>/notes` | Liste les notes applicatives (triees `created_at DESC`) + etat de la note GC.com. |
 | POST | `/api/geocaches/<geocache_id>/notes` | Cree une note applicative et la lie a la cache. |
 | PUT | `/api/notes/<note_id>` | Modifie une note (contenu / type). **Notes `source == user` uniquement.** |
@@ -205,6 +209,16 @@ Les boutons « Valider » / « Ecarter » d'une hypothese en cours — et « Rou
 ### Filtres et recherche
 
 La vue propose : un selecteur de **categorie** (toutes/notes libres/indices/hypotheses/calculs/resultats/systeme, avec compteurs — « Systeme » n'apparait que s'il existe de telles notes), un sous-filtre d'**etat** quand la categorie Hypotheses est active (en cours/validees/ecartees), et une **recherche** plein texte insensible a la casse et aux accents (`noteMatchesQuery`) sur le contenu et le label. Une note en cours d'edition reste montee quel que soit le filtre : filtrer ne doit jamais faire perdre une saisie.
+
+### Carnet global (toutes les caches)
+
+Le widget Carnet a deux onglets : « Geocache » (la cache courante) et « Toutes les caches ». L'onglet global est en **consultation et navigation** — pas d'edition inline : cliquer le nom d'une cache ouvre sa fiche (`GeocacheTabsManager.openGeocacheDetails`), et c'est la que la note s'edite.
+
+- **Backend** : `GET /api/notes` — toutes les notes jointes a leur geocache et leur zone, triees par `updated_at` decroissant. Pas de pagination : les volumes de notes personnelles restent modestes et le filtrage riche est cote client.
+- **Chargement** : a chaque activation de l'onglet (les notes ont pu changer pendant qu'il etait invisible — chat IA, autre cache), plus recharge en direct si une mutation de notes est signalee (`geoapp-geocache-notes-updated`) pendant qu'il est visible. Bouton de rechargement manuel dans la barre de filtres. Un token invalide les chargements en vol, meme logique que `loadNotes`.
+- **Filtres** (`global-notes-filter.ts`, pur et teste) : categorie, sous-etat d'hypothese, zone (peuplee des zones presentes dans les notes), statut de resolution de la cache, recherche accent-insensible sur le contenu + nom de cache + code GC + nom de zone, tri (plus recentes / plus anciennes / par cache).
+- **Accessible sans cache selectionnee** : le bandeau d'onglets est toujours rendu ; l'etat vide « Selectionnez une geocache » ne concerne que l'onglet Geocache.
+- Chaque note affiche son icone de type, sa cache cliquable (code + nom), sa zone, le statut de resolution, la date relative, et le contenu Markdown rendu — **coordonnees cliquables incluses**, les actions (waypoint, correction) s'appliquant a la cache de la note et non a la cache courante.
 
 ### Coordonnees cliquables
 

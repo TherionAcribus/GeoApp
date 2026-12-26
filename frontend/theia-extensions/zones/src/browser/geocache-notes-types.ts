@@ -15,6 +15,22 @@ export interface GeocacheNoteDto {
     updated_at: string | null;
 }
 
+/** Note du carnet global : le DTO enrichi du contexte de sa géocache. */
+export interface GlobalNoteDto extends GeocacheNoteDto {
+    geocache: {
+        id: number;
+        gc_code: string;
+        name: string;
+        solved: string;
+        zone_id: number;
+        zone_name: string;
+    };
+}
+
+export interface GlobalNotesResponse {
+    notes: GlobalNoteDto[];
+}
+
 export interface GeocacheNotesApiResponse {
     geocache_id: number;
     gc_code: string;
