@@ -1629,12 +1629,11 @@ def refresh_geocache_logs_batch():
         failed_ids: list[int] = []
 
         for index, geocache_id in enumerate(ids):
-            # Le client (AbortController) a fermé la connexion : on s'arrête
-            # proprement — chaque cache déjà traitée est commitée.
-            if request.environ.get('werkzeug.socket.disconnected'):
-                logger.info(f"Logs batch refresh aborted by client after {index} geocache(s)")
-                break
-
+            # Déconnexion : la clé `werkzeug.socket.disconnected` n'existe pas
+            # (du code mort l'utilisait ici). La détection réelle est write-based :
+            # l'écriture du prochain chunk sur la connexion fermée lève et le
+            # générateur est clos — l'arrêt se fait donc au yield suivant la
+            # déconnexion, c'est-à-dire après la cache en cours au plus tard.
             geocache = db.session.get(Geocache, geocache_id)
             if not geocache:
                 failed_ids.append(geocache_id)

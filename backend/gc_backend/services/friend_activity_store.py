@@ -12,6 +12,7 @@ parsing (testable sans base), ce module fait la base (testable sans réseau).
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, Optional
@@ -123,6 +124,14 @@ def store_items(
     return created, updated
 
 
+# Deux synchros concurrentes — le scheduler en tâche de fond et une synchro
+# manuelle depuis le widget — inséreraient les mêmes logs en double : la
+# seconde transaction échoue sur la clé unique de `log_reference_code` et la
+# requête de l'utilisateur part en erreur 500. Le verrou les sérialise : la
+# synchro qui attend ne voit plus que des lignes existantes (idempotent).
+_sync_lock = threading.Lock()
+
+
 def sync(
     since_days: int = 7,
     activity_type: int = ACTIVITY_TYPE_FRIENDS,
@@ -131,29 +140,30 @@ def sync(
     """Récupère le flux distant et l'accumule en base."""
     from .geocaching_friend_activity import get_friend_activity_client
 
-    client = client or get_friend_activity_client()
-    self_username = _get_self_username()
-    items = client.fetch(since_days=since_days, activity_type=activity_type)
-    created, updated = store_items(
-        items,
-        activity_type=activity_type,
-        self_username=self_username,
-    )
-    _backfill_self_flags(self_username)
-    finds_projected = project_finds()
+    with _sync_lock:
+        client = client or get_friend_activity_client()
+        self_username = _get_self_username()
+        items = client.fetch(since_days=since_days, activity_type=activity_type)
+        created, updated = store_items(
+            items,
+            activity_type=activity_type,
+            self_username=self_username,
+        )
+        _backfill_self_flags(self_username)
+        finds_projected = project_finds()
 
-    synced_at = datetime.now(timezone.utc)
-    AppConfig.set_value(LAST_SYNC_KEY, synced_at.isoformat())
-    db.session.commit()
+        synced_at = datetime.now(timezone.utc)
+        AppConfig.set_value(LAST_SYNC_KEY, synced_at.isoformat())
+        db.session.commit()
 
-    return SyncReport(
-        fetched=len(items),
-        created=created,
-        updated=updated,
-        since_days=since_days,
-        synced_at=synced_at,
-        finds_projected=finds_projected,
-    )
+        return SyncReport(
+            fetched=len(items),
+            created=created,
+            updated=updated,
+            since_days=since_days,
+            synced_at=synced_at,
+            finds_projected=finds_projected,
+        )
 
 
 def project_finds() -> int:

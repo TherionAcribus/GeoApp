@@ -144,7 +144,59 @@ class GeocachingFriendsClient:
                 "Fetched %d friends from geocaching.com (reported: %s, pages: %d)",
                 len(result.friends), result.reported_count, result.pages_fetched
             )
+            self._purge_ex_friends(result)
             return result
+
+    def get_cached_friends(self) -> FriendsResult:
+        """
+        La liste en mémoire, **sans jamais aller sur le réseau** — même expirée.
+
+        Les chemins de lecture « locale » (état des scans, enrichissement de la
+        fiche cache) documentaient « pas de réseau » tout en appelant
+        ``get_friends()`` — qui rescrape dès que le cache de 15 min a expiré.
+        Une liste un peu ancienne vaut toujours mieux qu'une lecture soi-disant
+        locale qui bloque sur un scraping ; et si rien n'a encore été récupéré,
+        une liste vide dégradée vaut mieux qu'une requête surprise. Le
+        rafraîchissement reste l'affaire des chemins réseau (scans, synchros).
+        """
+        with self._lock:
+            if self._cache is not None:
+                return self._cache
+        return FriendsResult(
+            friends=[],
+            fetched_at=None,
+            reported_count=None,
+            pending_requests=None,
+            truncated=False,
+            pages_fetched=0,
+        )
+
+    def _purge_ex_friends(self, result: FriendsResult) -> None:
+        """
+        Supprime les données des pseudos disparus de la liste — choix assumé et
+        irréversible : un ex-ami ne doit pas rester éternellement sur la carte
+        et dans les suggestions.
+
+        Garde-fous, parce qu'une page mal parsée ne doit pas effacer des années
+        d'historique :
+
+        - liste **vide** : rien ne prouve que le compte n'a pas d'amis — une
+          regression de parsing rendrait la même chose ;
+        - liste **tronquée** (moins de pseudos parsés que le compteur annoncé)
+          : elle est incomplète, des amis réels y manquent ;
+        - pas de contexte applicatif ou erreur de purge : la récupération de la
+          liste, elle, a réussi — elle ne doit pas en pâtir.
+        """
+        if not result.friends or result.truncated:
+            return
+        try:
+            from flask import has_app_context
+            if not has_app_context():
+                return
+            from .geocaching_friend_finds import purge_ex_friends
+            purge_ex_friends([friend.username for friend in result.friends])
+        except Exception:
+            logger.exception("Ex-friend purge failed (data kept)")
 
     def invalidate_cache(self) -> None:
         with self._lock:

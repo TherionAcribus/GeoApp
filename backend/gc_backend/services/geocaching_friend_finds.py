@@ -1059,6 +1059,66 @@ def count_codes_to_import() -> int:
     )
 
 
+def purge_ex_friends(current_usernames: Iterable[str]) -> dict[str, int]:
+    """
+    Supprime les données des pseudos qui ne sont plus dans la liste d'amis.
+
+    Tout est indexé par pseudo : sans purge, les trouvailles, scans et activités
+    d'un ami retiré de la liste restaient indéfiniment sur la carte, dans les
+    suggestions et les notifications. Appelée après chaque récupération réussie
+    de la liste — irréversible par nature (un ami retiré puis ré-ajouté repart
+    de zéro), c'est le comportement choisi.
+
+    Garde-fous côté appelant : ne jamais appeler sur une liste vide ou tronquée
+    (une page mal parsée ne doit pas effacer des années d'historique). Mes
+    propres logs d'activité (``is_self``) ne sont jamais touchés.
+
+    Retourne le nombre de lignes supprimées par table.
+    """
+    from ..database import db
+    from ..models import FriendActivity, FriendFind, FriendScanCoverage, FriendZoneScan
+
+    current = set(current_usernames)
+    purged: dict[str, int] = {}
+    ex_usernames: set[str] = set()
+
+    friend_tables = (
+        ('friend_find', FriendFind, FriendFind.friend_username),
+        ('friend_zone_scan', FriendZoneScan, FriendZoneScan.friend_username),
+        ('friend_scan_coverage', FriendScanCoverage, FriendScanCoverage.friend_username),
+    )
+    for table_name, model, column in friend_tables:
+        existing = {row[0] for row in db.session.query(column).distinct().all()}
+        ex = existing - current
+        if ex:
+            ex_usernames |= ex
+            count = model.query.filter(column.in_(ex)).delete(synchronize_session=False)
+            purged[table_name] = count
+
+    # Le flux d'activité : même logique, en épargnant mes propres logs.
+    existing_authors = {
+        row[0] for row in db.session.query(FriendActivity.author_username)
+        .filter(db.or_(FriendActivity.is_self.is_(False), FriendActivity.is_self.is_(None)))
+        .distinct().all()
+    }
+    ex_authors = existing_authors - current
+    if ex_authors:
+        ex_usernames |= ex_authors
+        count = FriendActivity.query.filter(
+            FriendActivity.author_username.in_(ex_authors),
+            db.or_(FriendActivity.is_self.is_(False), FriendActivity.is_self.is_(None)),
+        ).delete(synchronize_session=False)
+        purged['friend_activity'] = count
+
+    if purged:
+        db.session.commit()
+        logger.warning(
+            "Purged data of ex-friend(s) %s: %s",
+            sorted(ex_usernames), purged,
+        )
+    return purged
+
+
 # ----------------------------------------------- Heuristique logbook vs zone
 
 # Coût d'une cache via le logbook : 1 page HTML (userToken) + 1 appel logs
@@ -1225,9 +1285,18 @@ def iter_finds_via_logbook(zone_id: int, gc_codes: list[str]):
         except GeocachingLogsError as exc:
             logger.warning("Failed to fetch logs for %s: %s", gc_code, exc)
             errors.append(gc_code)
-            # Détecter le rate limiting (message ou statut).
+            # 429 : le budget de requêtes est épuisé, les caches restantes
+            # iront au même échec — inutile de marteler le serveur pour rien.
+            # On s'arrête là : les caches non vérifiées ne sont ni couvertes
+            # ni purgées, elles seront reprises au prochain scan.
             if '429' in str(exc) or 'rate' in str(exc).lower():
                 rate_limited = True
+                logger.warning(
+                    "Rate limited during logbook scan, stopping with %d cache(s) remaining",
+                    total - index - 1,
+                )
+                yield {'done': index + 1, 'total': total, 'gc_code': gc_code}
+                break
 
         except LookupError:
             # Cache supprimée ou inaccessible (404).
@@ -1973,14 +2042,14 @@ def query_freshness() -> dict:
         db.session.query(db.func.count(db.distinct(FriendFind.friend_username))).scalar() or 0
     )
 
-    # --- Liste d'amis (cache mémoire, pas de réseau) ---
+    # --- Liste d'amis (cache mémoire, pas de réseau — même expiré) ---
     friends_fetched_at: str | None = None
     friends_count: int = 0
     friends_reported_count: int | None = None
     friends_truncated: bool = False
     friends_pages_fetched: int = 1
     try:
-        result = get_friends_client().get_friends()
+        result = get_friends_client().get_cached_friends()
         friends_fetched_at = result.fetched_at.isoformat() if result.fetched_at else None
         friends_count = len(result.friends)
         friends_reported_count = result.reported_count
@@ -2057,6 +2126,14 @@ def _is_stale(last: datetime | None, now: datetime, hours: int = 1) -> bool:
 
 NOTIFICATIONS_SEEN_KEY = 'friends.notifications.last_seen_at'
 
+# Au-delà de ce volume de lignes non lues, il ne s'agit plus d'actualité mais
+# d'un remplissage d'historique (récupération de profil, première analyse de
+# zone) : une semaine d'activité réelle d'une dizaine d'amis produit au plus
+# quelques dizaines de trouvailles. Tout est alors marqué lu d'office et le
+# frontend n'affiche qu'un résumé — sinon le badge resterait collé à des
+# centaines de « nouvelles » sans valeur.
+BULK_NOTIFICATION_THRESHOLD = 100
+
 
 def query_notifications(min_friends: int = 1, limit: int = 50) -> dict:
     """
@@ -2097,6 +2174,27 @@ def query_notifications(min_friends: int = 1, limit: int = 50) -> dict:
         total_new_finds_query = total_new_finds_query.filter(
             FriendFind.first_seen_at > last_seen)
     total_new_finds = total_new_finds_query.scalar() or 0
+
+    # Rafale : un volume pareil ne peut pas être de l'actualité — c'est un
+    # import d'historique. Tout est marqué lu immédiatement (le résumé renvoyé
+    # ici est la seule trace visible) : l'utilisateur ne devrait pas avoir à
+    # purger à la main des centaines de notifications sans valeur, ni à les
+    # subir dans le badge.
+    if total_new_finds > BULK_NOTIFICATION_THRESHOLD:
+        logger.info(
+            "Bulk friend finds detected (%d rows), auto-marking as seen",
+            total_new_finds,
+        )
+        mark_notifications_seen()
+        return {
+            'items': [],
+            'count': 0,
+            'total_count': 0,
+            'truncated': False,
+            'total_new_finds': total_new_finds,
+            'bulk': True,
+            'last_seen_at': AppConfig.get_value(NOTIFICATIONS_SEEN_KEY),
+        }
 
     # Regroupement par cache, filtre min_friends et comptage en SQL : charger
     # toute la jointure en mémoire pour grouper en Python multipliait le coût
@@ -2172,6 +2270,7 @@ def query_notifications(min_friends: int = 1, limit: int = 50) -> dict:
         'total_count': total_count,
         'truncated': total_count > len(items),
         'total_new_finds': total_new_finds,
+        'bulk': False,
         'last_seen_at': last_seen_str,
     }
 

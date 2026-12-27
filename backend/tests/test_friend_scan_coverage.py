@@ -462,3 +462,52 @@ def test_logbook_purge_reaches_friends_skipped_as_fresh(app, monkeypatch):
     }, to_scan=['ami1'], all_friends=['ami1', 'ami2'], gc_codes=['GC1'])
 
     assert FriendFind.query.count() == 0
+
+# ------------------------------------------------------- Purge des ex-amis
+
+def test_purge_ex_friends_removes_all_their_data(app):
+    """Les trouvailles, scans, couverture et activité d'un ex-ami sont purgées ;
+    celles des amis actuels et mes propres logs sont épargnés."""
+    from gc_backend.models import FriendActivity, FriendZoneScan
+    from gc_backend.services.geocaching_friend_finds import purge_ex_friends, record_coverage
+    from gc_backend.services.geocaching_friend_finds import record_scan
+    from gc_backend.services.geocaching_friend_finds import ZoneBox
+
+    box = ZoneBox(lat_max=49.3, lon_min=6.0, lat_min=49.2, lon_max=6.2)
+    for username in ('ami_actuel', 'ex_ami'):
+        store_finds(username, ['GC1'], source='zone_search')
+        record_scan(username, zone_id=app.zone_id, box=box, found_count=1, baseline_total=1, zone_matches=1, truncated=False)
+        record_coverage(username, ['GC1'])
+    now = datetime.now(timezone.utc)
+    db.session.add(FriendActivity(
+        log_reference_code='GL1', activity_type=2, author_username='ex_ami',
+        is_self=False, log_type_id=2, log_date=now, last_seen_at=now,
+    ))
+    db.session.add(FriendActivity(
+        log_reference_code='GL2', activity_type=2, author_username='moi',
+        is_self=True, log_type_id=2, log_date=now, last_seen_at=now,
+    ))
+    db.session.commit()
+
+    purged = purge_ex_friends(['ami_actuel'])
+
+    assert purged.get('friend_find') == 1
+    assert purged.get('friend_zone_scan') == 1
+    assert purged.get('friend_scan_coverage') == 1
+    assert purged.get('friend_activity') == 1
+
+    # ami_actuel est intact, mes logs aussi.
+    assert {row.friend_username for row in FriendFind.query.all()} == {'ami_actuel'}
+    assert FriendScanCoverage.query.count() == 1
+    assert {row.author_username for row in FriendActivity.query.all()} == {'moi'}
+
+
+def test_purge_ex_friends_nothing_when_everyone_is_current(app):
+    """Liste conforme : aucune suppression."""
+    from gc_backend.services.geocaching_friend_finds import purge_ex_friends
+
+    store_finds('ami1', ['GC1'])
+
+    assert purge_ex_friends(['ami1']) == {}
+    assert FriendFind.query.count() == 1
+

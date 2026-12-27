@@ -264,6 +264,39 @@ def test_scan_logbook_progress_callback(app, monkeypatch):
     ]
 
 
+def test_scan_logbook_stops_at_first_rate_limit(app, monkeypatch):
+    """
+    Un 429 épuise le budget de requêtes : marteler les caches restantes irait
+    au même échec. Le scan s'arrête là — avant, il continuait sur toutes les
+    caches restantes pour ne rien vérifier de plus.
+    """
+    from gc_backend.services.geocaching_logs import GeocachingLogsError
+
+    class _RateLimitedClient:
+        def __init__(self):
+            self.calls = []
+
+        def fetch_logbook(self, gc_code: str, count: int = 25, **kwargs):
+            self.calls.append(gc_code)
+            if gc_code != 'GC1':
+                raise GeocachingLogsError("429 Too Many Requests")
+            return _FakeLogbookResult([], set(), 0)
+
+    client = _RateLimitedClient()
+    monkeypatch.setattr(
+        'gc_backend.services.geocaching_logs.GeocachingLogsClient',
+        lambda: client,
+    )
+
+    result = scan_finds_via_logbook(app.zone_id, ['GC1', 'GC2', 'GC3', 'GC4'])
+
+    assert result['rate_limited'] is True
+    # GC1 vérifiée, GC2 en échec 429 : arrêt — GC3/GC4 jamais demandées.
+    assert client.calls == ['GC1', 'GC2']
+    assert result['covered'] == ['GC1']
+    assert result['errors'] == ['GC2']
+
+
 def test_scan_logbook_sf_failure_counts_as_error(app, monkeypatch):
     """
     Un échec sf=true laisse la couverture inconnue pour cette cache : elle

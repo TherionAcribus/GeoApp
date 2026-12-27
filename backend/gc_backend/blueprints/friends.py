@@ -765,12 +765,14 @@ def sync_zone_finds_stream():
         rate_limited = False
 
         for index, friend in enumerate(to_scan):
-            # Détection de déconnexion : si le client a fermé la connexion,
-            # on s'arrête proprement sans perdre ce qui a déjà été collecté.
-            if request.environ.get('werkzeug.socket.disconnected'):
-                logger.info("Client disconnected during zone scan, stopping after %d friends", scanned)
-                break
-
+            # Déconnexion : la clé `werkzeug.socket.disconnected` n'existe pas
+            # (du code mort l'utilisait ici). En WSGI, la détection est
+            # write-based : le serveur écrit chaque chunk au fil des yields, et
+            # l'écriture sur une connexion fermée lève — le générateur est alors
+            # clos (GeneratorExit). L'arrêt se fait donc au premier yield après
+            # la déconnexion, soit à la fin de l'ami en cours : les événements
+            # de progression par ami sont nos seuls points de détection, sans
+            # granularité intra-ami.
             try:
                 result = client.find_codes_found_by_multi(friend, boxes)
                 # Le replace_scope est l'union des baselines de tous les
@@ -1116,12 +1118,14 @@ def zone_scans(zone_id: int):
 
     fresh_only = request.args.get("fresh_only", "false").lower() in ("true", "1", "yes")
 
-    # La liste d'amis vient du cache mémoire (pas de réseau) ; si elle
-    # échoue, on retourne quand même les scans connus.
+    # La liste d'amis vient du cache mémoire (pas de réseau, même expiré) ;
+    # si elle est vide (jamais récupérée), on retourne quand même les scans
+    # connus. Appeler `get_friends()` ici ferait d'une lecture « locale » un
+    # scraping surprise dès l'expiration du cache de 15 minutes.
     friends_list: list[str] = []
     try:
         if get_auth_service().is_logged_in():
-            result = get_friends_client().get_friends()
+            result = get_friends_client().get_cached_friends()
             friends_list = [f.username for f in result.friends]
     except Exception as exc:
         logger.debug("Friends list unavailable for zone scans: %s", exc)
@@ -1368,7 +1372,9 @@ def geocache_finds(geocache_id: int):
 
     profiles: dict[str, dict] = {}
     try:
-        for friend in get_friends_client().get_friends().friends:
+        # Cache mémoire uniquement : cet enrichissement est un bonus de lecture
+        # locale, il ne doit pas bloquer la fiche cache sur un scraping.
+        for friend in get_friends_client().get_cached_friends().friends:
             profiles[friend.username] = {
                 "profile_url": friend.profile_url,
                 "avatar_url": friend.avatar_url,

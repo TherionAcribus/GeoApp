@@ -7,7 +7,7 @@ import { MapWidgetFactory } from './map/map-widget-factory';
 import { MapGeocache } from './map/map-layer-manager';
 import { GeoAppWidgetEventsService } from './geoapp-widget-events-service';
 import { BackendApiClient, BackendApiError, getErrorMessage } from './backend-api-client';
-import { CommandService } from '@theia/core';
+import { CommandService, MessageService } from '@theia/core';
 import { FriendsService } from './friends-service';
 import { GeocacheTabsManager } from './geocache-tabs-manager';
 import { FriendsListPanel } from './friends-list-panel';
@@ -95,6 +95,9 @@ export class GeocachingFriendsWidget extends ReactWidget {
 
     @inject(CommandService)
     protected readonly commandService: CommandService;
+
+    @inject(MessageService)
+    protected readonly messages: MessageService;
 
     @inject(GeocacheTabsManager)
     protected readonly geocacheTabsManager: GeocacheTabsManager;
@@ -1144,10 +1147,22 @@ export class GeocachingFriendsWidget extends ReactWidget {
             const params = new URLSearchParams({ min_friends: String(minFriends), limit: '50' });
             const result = await this.friendsService.loadNotifications(params);
             if (result.success) {
-                this.notifications = result.items || [];
-                // `total_count` compte les non-lues avant limitation ; `count`
-                // ne compte que les éléments retournés (≤ limit).
-                this.notificationsCount = result.total_count ?? result.count ?? 0;
+                if (result.bulk) {
+                    // Rafale (récupération de profil, première analyse) : tout a
+                    // déjà été marqué lu côté serveur — un résumé suffit, ces
+                    // centaines de lignes ne sont pas de l'actualité.
+                    this.messages.info(
+                        `${result.total_new_finds} trouvailles d'amis enregistrées d'un coup `
+                        + `(import d'historique) — non affichées dans les notifications.`
+                    );
+                    this.notifications = [];
+                    this.notificationsCount = 0;
+                } else {
+                    this.notifications = result.items || [];
+                    // `total_count` compte les non-lues avant limitation ; `count`
+                    // ne compte que les éléments retournés (≤ limit).
+                    this.notificationsCount = result.total_count ?? result.count ?? 0;
+                }
             }
         } catch {
             // Silencieux : les notifications sont un bonus.

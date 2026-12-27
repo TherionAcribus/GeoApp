@@ -303,6 +303,11 @@ export interface FriendNotificationsResponse {
     /** La limitation a masqué des notifications. */
     truncated?: boolean;
     total_new_finds?: number;
+    /**
+     * Rafale détectée (remplissage d'historique, pas actualité) : tout a été
+     * marqué lu côté serveur, `total_new_finds` porte le volume du résumé.
+     */
+    bulk?: boolean;
     last_seen_at?: string | null;
     error?: string;
     error_message?: string;

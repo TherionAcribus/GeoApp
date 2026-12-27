@@ -286,3 +286,42 @@ def test_route_seen_marks_notifications(app):
     response = client.get('/api/friends/notifications')
     data = response.get_json()
     assert data['count'] == 0
+
+# ------------------------------------------------------------- Rafale (bulk)
+
+def test_bulk_finds_are_auto_marked_as_seen(app):
+    """
+    Une récupération de profil crée des centaines de « nouvelles » d'un coup :
+    ce n'est pas de l'actualité mais du remplissage d'historique. Au-delà du
+    seuil, tout est marqué lu et la réponse porte le résumé — sinon le badge
+    resterait collé à des centaines de notifications sans valeur.
+    """
+    for index in range(150):
+        _find('ami1', f'GC{index:05d}')
+    db.session.commit()
+
+    result = query_notifications()
+
+    assert result['bulk'] is True
+    assert result['total_new_finds'] == 150
+    assert result['items'] == []
+    assert result['count'] == 0
+
+    # Tout a été marqué lu : la requête suivante ne voit plus rien.
+    followup = query_notifications()
+    assert followup['bulk'] is False
+    assert followup['total_new_finds'] == 0
+
+
+def test_below_threshold_is_not_bulk(app):
+    """Le compte-goutte de l'activité réelle notifie normalement."""
+    for index in range(30):
+        _find('ami1', f'GC{index:05d}')
+    db.session.commit()
+
+    result = query_notifications()
+
+    assert result['bulk'] is False
+    assert result['total_new_finds'] == 30
+    assert result['count'] == 30
+
